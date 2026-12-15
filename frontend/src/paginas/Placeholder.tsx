@@ -13,7 +13,7 @@ export function Placeholder({ titulo }: { titulo: string }) {
         <div className="flex flex-col gap-[3px]">
           <p className="text-[13px] leading-[19px] font-semibold text-nv-ink">Placeholder · pendente de referência</p>
           <p className="text-[12px] leading-[17px] text-nv-muted">
-            Esta tela aguarda referência visual (D-50). Nesta entrega do protótipo, só Nova elaboração, Formalização e assinaturas e Gestão operacional estão desenhadas.
+            Esta tela aguarda referência visual (D-50). Ela será desenhada quando houver arquivo em docs/figma/.
           </p>
         </div>
       </div>

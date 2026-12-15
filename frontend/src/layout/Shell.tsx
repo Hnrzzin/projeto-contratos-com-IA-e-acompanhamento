@@ -65,9 +65,11 @@ function ItemLateral({ item, fim }: { item: ItemMenu; fim?: boolean }) {
       end={fim}
       className={({ isActive }) =>
         `flex w-full items-center gap-[9px] rounded-[7px] p-[10px] text-[12px] ${
-          isActive
+          item.para === "/elaboracao/nova"
             ? "bg-nv-primary font-semibold text-white"
-            : "font-medium text-nv-ink hover:bg-nv-tint"
+            : isActive
+              ? "bg-nv-tint font-semibold text-nv-primary"
+              : "font-medium text-nv-ink hover:bg-nv-tint"
         }`
       }
     >

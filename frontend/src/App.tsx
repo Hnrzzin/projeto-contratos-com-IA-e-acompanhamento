@@ -1,6 +1,8 @@
-﻿import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./layout/Shell";
+import { Biblioteca, Configuracoes, Empresas, Funcionarios } from "./paginas/Base";
 import { Formalizacao, Operacao } from "./paginas/Dominios";
+import { EmAndamento, Finalizados, Historico } from "./paginas/Listas";
 import { NovaElaboracao } from "./paginas/NovaElaboracao";
 import { Placeholder } from "./paginas/Placeholder";
 
@@ -15,13 +17,14 @@ export function App() {
         <Route path="/formalizacao" element={<Formalizacao />} />
         <Route path="/operacao" element={<Operacao />} />
         <Route path="/elaboracao/revisao" element={<Placeholder titulo="Revisão da minuta" />} />
-        <Route path="/elaboracao/em-andamento" element={<Placeholder titulo="Em andamento" />} />
-        <Route path="/elaboracao/historico" element={<Placeholder titulo="Histórico" />} />
-        <Route path="/elaboracao/finalizados" element={<Placeholder titulo="Contratos finalizados" />} />
-        <Route path="/elaboracao/empresas" element={<Placeholder titulo="Empresas" />} />
-        <Route path="/elaboracao/funcionarios" element={<Placeholder titulo="Funcionários" />} />
-        <Route path="/elaboracao/biblioteca" element={<Placeholder titulo="Biblioteca de documentos" />} />
-        <Route path="/elaboracao/configuracoes" element={<Placeholder titulo="Configurações" />} />
+        <Route path="/elaboracao/minuta-prazo-aprovado" element={<Placeholder titulo="Minuta · Prazo aprovado" />} />
+        <Route path="/elaboracao/em-andamento" element={<EmAndamento />} />
+        <Route path="/elaboracao/historico" element={<Historico />} />
+        <Route path="/elaboracao/finalizados" element={<Finalizados />} />
+        <Route path="/elaboracao/empresas" element={<Empresas />} />
+        <Route path="/elaboracao/funcionarios" element={<Funcionarios />} />
+        <Route path="/elaboracao/biblioteca" element={<Biblioteca />} />
+        <Route path="/elaboracao/configuracoes" element={<Configuracoes />} />
         <Route path="*" element={<Navigate to="/elaboracao/nova" replace />} />
       </Route>
     </Routes>
