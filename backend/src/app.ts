@@ -84,5 +84,14 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     banco.aprovarClausula(req.params.codigo, req.params.numero),
   );
 
+  app.post<{ Params: { codigo: string; numero: string }; Body: { motivo?: unknown } }>("/contratos/:codigo/clausulas/:numero/rejeitar", async (req) => {
+    const m = req.body?.motivo;
+    if (m !== undefined && (typeof m !== "string" || m.length > 500)) throw new ErroDominio("Motivo inválido (até 500 caracteres).", 422);
+    return banco.rejeitarClausula(req.params.codigo, req.params.numero, m?.trim() || undefined);
+  });
+  app.post<{ Params: { codigo: string; numero: string }; Body: { texto?: unknown } }>("/contratos/:codigo/clausulas/:numero/alterar", async (req) =>
+    banco.alterarClausula(req.params.codigo, req.params.numero, textoValido(req.body?.texto)),
+  );
+
   return app;
 }

@@ -1,9 +1,10 @@
 import { Check } from "lucide-react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, useContrato, type Contrato as ContratoT } from "../api/contratos";
+import { api, useContrato, type Clausula, type Contrato as ContratoT } from "../api/contratos";
 import { Carregando, ChipAssinatura, ChipElaboracao } from "../componentes/estados";
 import { Estacao, EtapasCiclo, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
-import { Botao, Etiqueta, Status } from "../componentes/ui";
+import { Botao, Etiqueta, Status, type TomStatus } from "../componentes/ui";
 
 const NUM_ETAPA = { contexto: 1, revisao: 2, formalizacao: 3, gestao: 4 } as const;
 
@@ -96,6 +97,92 @@ function Acoes({ c, executar }: { c: ContratoT; executar: (f: () => Promise<Cont
   }
 }
 
+const TOM_CLAUSULA: Record<Clausula["estado"], TomStatus> = { Pendente: "pendente", Aprovada: "aprovada", Rejeitada: "rejeitada", Alterada: "andamento" };
+const BTN = "cursor-pointer rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] leading-[17px] font-semibold text-nv-btn-ink hover:bg-nv-step-off";
+
+function CartaoClausula({ x, revisavel, executar, codigo }: { x: Clausula; revisavel: boolean; executar: (f: () => Promise<ContratoT>) => Promise<void>; codigo: string }) {
+  const [modo, setModo] = useState<"ver" | "alterar" | "rejeitar">("ver");
+  const [texto, setTexto] = useState(x.texto);
+  const [motivo, setMotivo] = useState("");
+  const fechar = () => setModo("ver");
+  const abrirAlterar = () => {
+    setTexto(x.texto);
+    setModo("alterar");
+  };
+  const textoInvalido = texto.trim().length === 0 || texto.trim() === x.texto || texto.length > 2000;
+  const campo = "w-full rounded-[7px] border border-nv-btn-line bg-white px-2 py-[6px] text-[12px] leading-[17px] text-nv-ink";
+  return (
+    <div className="flex shrink-0 flex-col items-start gap-[3px] rounded-[7px] border border-nv-line bg-white px-[10px] py-[7px]">
+      <div className="flex w-full items-center gap-2">
+        <p className="flex-1 text-[10px] leading-[14px] font-bold tracking-[1.3px] text-nv-primary">CLÁUSULA {x.numero}</p>
+        <Status tom={TOM_CLAUSULA[x.estado]}>{x.estado}</Status>
+      </div>
+      <p className="text-[12px] leading-[17px] font-semibold text-nv-ink">{x.titulo}</p>
+      {modo === "alterar" ? (
+        <>
+          <label className="sr-only" htmlFor={`texto-${x.numero}`}>Texto da cláusula {x.numero}</label>
+          <textarea id={`texto-${x.numero}`} className={`${campo} min-h-[72px]`} maxLength={2000} value={texto} onChange={(e) => setTexto(e.target.value)} />
+          <div className="mt-[5px] flex gap-2">
+            <Botao
+              desabilitado={textoInvalido}
+              onClick={() => {
+                void executar(() => api.alterarClausula(codigo, x.numero, texto.trim()));
+                fechar();
+              }}
+            >
+              Salvar alteração
+            </Botao>
+            <button type="button" className={BTN} onClick={fechar}>Cancelar</button>
+          </div>
+        </>
+      ) : (
+        <p className="text-[11px] leading-4 text-nv-muted">{x.texto}</p>
+      )}
+      {x.estado === "Rejeitada" && x.motivo && <p className="text-[11px] leading-4 text-nv-rej-fg">Motivo da rejeição: {x.motivo}</p>}
+      {x.estado === "Alterada" && x.textoOriginal && (
+        <p className="text-[10px] leading-[14px] text-nv-muted">
+          Texto original: <span className="line-through">{x.textoOriginal}</span>
+        </p>
+      )}
+      {modo === "rejeitar" && (
+        <>
+          <label className="sr-only" htmlFor={`motivo-${x.numero}`}>Motivo da rejeição (opcional)</label>
+          <input id={`motivo-${x.numero}`} className={campo} maxLength={500} placeholder="Motivo da rejeição (opcional)" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+          <div className="mt-[5px] flex gap-2">
+            <Botao
+              onClick={() => {
+                void executar(() => api.rejeitarClausula(codigo, x.numero, motivo.trim() || undefined));
+                fechar();
+              }}
+            >
+              Confirmar rejeição
+            </Botao>
+            <button type="button" className={BTN} onClick={fechar}>Cancelar</button>
+          </div>
+        </>
+      )}
+      {revisavel && modo === "ver" && x.estado !== "Aprovada" && (
+        <div className="mt-[5px] flex flex-wrap gap-2">
+          <button type="button" className={BTN} onClick={() => void executar(() => api.aprovarClausula(codigo, x.numero))}>Manter cláusula</button>
+          <button type="button" className={BTN} onClick={abrirAlterar}>Alterar</button>
+          {x.estado !== "Rejeitada" && (
+            <button
+              type="button"
+              className={BTN}
+              onClick={() => {
+                setMotivo("");
+                setModo("rejeitar");
+              }}
+            >
+              Rejeitar
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Contrato() {
   const { codigo } = useParams();
   const { contrato: c, erro, executar } = useContrato(codigo);
@@ -175,23 +262,7 @@ export function Contrato() {
             </>
           )}
           {c.clausulas.map((x) => (
-            <div key={x.numero} className="flex shrink-0 flex-col items-start gap-[3px] rounded-[7px] border border-nv-line bg-white px-[10px] py-[7px]">
-              <div className="flex w-full items-center gap-2">
-                <p className="flex-1 text-[10px] leading-[14px] font-bold tracking-[1.3px] text-nv-primary">CLÁUSULA {x.numero}</p>
-                <Status tom={x.estado === "Aprovada" ? "aprovada" : "pendente"}>{x.estado}</Status>
-              </div>
-              <p className="text-[12px] leading-[17px] font-semibold text-nv-ink">{x.titulo}</p>
-              <p className="text-[11px] leading-4 text-nv-muted">{x.texto}</p>
-              {podeAprovar && x.estado !== "Aprovada" && (
-                <button
-                  type="button"
-                  onClick={() => void executar(() => api.aprovarClausula(c.codigo, x.numero))}
-                  className="mt-[5px] cursor-pointer rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] leading-[17px] font-semibold text-nv-btn-ink hover:bg-nv-step-off"
-                >
-                  Manter cláusula
-                </button>
-              )}
-            </div>
+            <CartaoClausula key={`${c.codigo}-${x.numero}-${x.estado}-${x.texto}`} x={x} revisavel={podeAprovar} executar={executar} codigo={c.codigo} />
           ))}
         </PainelDocumento>
       </Estacao>

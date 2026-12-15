@@ -9,4 +9,6 @@ export interface BancoContratos {
   avancarEtapa(codigo: string): Promise<Contrato>;
   avancarSituacao(codigo: string): Promise<Contrato>;
   aprovarClausula(codigo: string, numero: string): Promise<Contrato>;
+  rejeitarClausula(codigo: string, numero: string, motivo?: string): Promise<Contrato>;
+  alterarClausula(codigo: string, numero: string, texto: string): Promise<Contrato>;
 }

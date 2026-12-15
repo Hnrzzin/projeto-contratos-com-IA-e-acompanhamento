@@ -6,7 +6,8 @@ export type Etapa = "contexto" | "revisao" | "formalizacao" | "gestao";
 export type EstadoElaboracao = "Em andamento" | "Aguardando informações" | "Em revisão" | "Aprovada internamente" | "Arquivada";
 export type EstadoAssinatura = "Aguardando envio" | "Enviada" | "Parcialmente assinada" | "Assinada" | "Formalizada";
 
-export type Clausula = { numero: string; titulo: string; texto: string; estado: "Pendente" | "Aprovada" };
+export type EstadoClausula = "Pendente" | "Aprovada" | "Rejeitada" | "Alterada";
+export type Clausula = { numero: string; titulo: string; texto: string; estado: EstadoClausula; motivo?: string; textoOriginal?: string };
 export type Mensagem = { papel: "usuario" | "assistente"; autor: string; hora: string; texto: string; anexo?: { arquivo: string; tamanho: string } };
 
 export type Contrato = {
@@ -51,6 +52,8 @@ export const api = {
   avancarEtapa: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}/avancar-etapa`, "POST"),
   avancarSituacao: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}/avancar-situacao`, "POST"),
   aprovarClausula: (codigo: string, numero: string) => chamar<Contrato>(`/contratos/${codigo}/clausulas/${numero}/aprovar`, "POST"),
+  rejeitarClausula: (codigo: string, numero: string, motivo?: string) => chamar<Contrato>(`/contratos/${codigo}/clausulas/${numero}/rejeitar`, "POST", { motivo }),
+  alterarClausula: (codigo: string, numero: string, texto: string) => chamar<Contrato>(`/contratos/${codigo}/clausulas/${numero}/alterar`, "POST", { texto }),
 };
 
 export function useContratos() {

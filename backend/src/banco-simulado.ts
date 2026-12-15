@@ -1,5 +1,5 @@
 import type { BancoContratos } from "./banco.js";
-import { aprovarClausulaRegra, avancarEtapaRegra, avancarSituacaoRegra } from "./regras.js";
+import { alterarClausulaRegra, aprovarClausulaRegra, rejeitarClausulaRegra, avancarEtapaRegra, avancarSituacaoRegra } from "./regras.js";
 import { ErroDominio, type Clausula, type Contrato, type Mensagem } from "./tipos.js";
 
 // Banco simulado: só memória (lista). Nada vai para arquivo; ao reiniciar, volta ao estado inicial.
@@ -124,6 +124,18 @@ export function criarBancoSimulado(): BancoContratos {
     async aprovarClausula(codigo, numero) {
       const c = obter(codigo);
       aprovarClausulaRegra(c, numero);
+      c.atualizadoEm = hoje();
+      return copia(c);
+    },
+    async rejeitarClausula(codigo, numero, motivo) {
+      const c = obter(codigo);
+      rejeitarClausulaRegra(c, numero, motivo);
+      c.atualizadoEm = hoje();
+      return copia(c);
+    },
+    async alterarClausula(codigo, numero, texto) {
+      const c = obter(codigo);
+      alterarClausulaRegra(c, numero, texto);
       c.atualizadoEm = hoje();
       return copia(c);
     },

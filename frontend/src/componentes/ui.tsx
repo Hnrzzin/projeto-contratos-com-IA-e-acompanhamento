@@ -38,6 +38,7 @@ const TONS = {
   pendente: "bg-nv-pend-bg text-nv-pend-fg",
   aprovada: "bg-nv-ok-bg text-nv-ok-fg",
   andamento: "bg-nv-prog-bg text-nv-primary",
+  rejeitada: "bg-nv-rej-bg text-nv-rej-fg",
   arquivado: "bg-nv-arq-bg text-nv-arq-fg",
 } as const;
 

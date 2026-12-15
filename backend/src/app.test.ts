@@ -86,3 +86,37 @@ test("bancos independentes: reiniciar volta ao estado inicial", async () => {
   const b = app();
   assert.equal((await b.inject({ method: "GET", url: "/contratos" })).json().length, 4);
 });
+
+test("cláusula: rejeitar, alterar e aprovar; só Aprovada libera o avanço", async () => {
+  const a = app();
+  const post = (url: string, payload?: unknown) => a.inject({ method: "POST", url, payload: payload as object });
+  const base = "/contratos/CTR-001/clausulas";
+  const estado = async (n: string) => (await a.inject({ method: "GET", url: "/contratos/CTR-001" })).json().clausulas.find((x: { numero: string }) => x.numero === n);
+  // rejeitar com motivo
+  let r = await post(`${base}/02/rejeitar`, { motivo: "Prazo incorreto" });
+  assert.equal(r.statusCode, 200);
+  assert.equal((await estado("02")).estado, "Rejeitada");
+  assert.equal((await estado("02")).motivo, "Prazo incorreto");
+  // alterar guarda o original e vira Alterada
+  const original = (await estado("02")).texto;
+  r = await post(`${base}/02/alterar`, { texto: "Vigência de 24 meses." });
+  assert.equal(r.statusCode, 200);
+  assert.equal((await estado("02")).estado, "Alterada");
+  assert.equal((await estado("02")).textoOriginal, original);
+  assert.equal((await estado("02")).motivo, undefined);
+  // texto igual / vazio recusados
+  assert.equal((await post(`${base}/02/alterar`, { texto: "Vigência de 24 meses." })).statusCode, 422);
+  assert.equal((await post(`${base}/02/alterar`, { texto: "  " })).statusCode, 422);
+  // Alterada e Rejeitada não liberam o avanço
+  await post(`${base}/03/rejeitar`);
+  assert.equal((await post("/contratos/CTR-001/avancar-etapa")).statusCode, 409);
+  assert.equal((await post(`${base}/99/rejeitar`)).statusCode, 404);
+  // aprovar libera; aprovada não pode mais ser rejeitada/alterada
+  assert.equal((await post(`${base}/02/aprovar`)).statusCode, 200);
+  assert.equal((await post(`${base}/03/aprovar`)).statusCode, 200);
+  assert.equal((await post(`${base}/02/rejeitar`)).statusCode, 409);
+  assert.equal((await post(`${base}/01/alterar`, { texto: "x" })).statusCode, 409);
+  assert.equal((await post("/contratos/CTR-001/avancar-etapa")).json().etapa, "formalizacao");
+  // fora da revisão
+  assert.equal((await post("/contratos/CTR-004/clausulas/01/rejeitar")).statusCode, 409);
+});

@@ -7,9 +7,10 @@ export type EstadoElaboracao = "Em andamento" | "Aguardando informações" | "Em
 export type EstadoAssinatura = "Aguardando envio" | "Enviada" | "Parcialmente assinada" | "Assinada" | "Formalizada";
 export type EstadoVigencia = "Vigente internamente" | "Substituída";
 export type EstadoOperacao = "Pendente" | "Em andamento" | "Concluída" | "Atrasada" | "Reaberta";
-export type EstadoClausula = "Pendente" | "Aprovada";
+export type EstadoClausula = "Pendente" | "Aprovada" | "Rejeitada" | "Alterada";
 
-export type Clausula = { numero: string; titulo: string; texto: string; estado: EstadoClausula };
+/** `motivo`: motivo da rejeição (opcional). `textoOriginal`: texto antes da primeira alteração. */
+export type Clausula = { numero: string; titulo: string; texto: string; estado: EstadoClausula; motivo?: string; textoOriginal?: string };
 
 export type Mensagem = { papel: "usuario" | "assistente"; autor: string; hora: string; texto: string; anexo?: { arquivo: string; tamanho: string } };
 

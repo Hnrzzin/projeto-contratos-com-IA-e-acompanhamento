@@ -56,6 +56,31 @@ export function aprovarClausulaRegra(c: Contrato, numero: string): void {
   const cl = c.clausulas.find((x) => x.numero === numero);
   if (!cl) throw new ErroDominio("Cláusula não encontrada.", 404);
   cl.estado = "Aprovada";
+  delete cl.motivo;
+}
+
+function clausulaEditavel(c: Contrato, numero: string) {
+  exigirAtivo(c);
+  if (c.etapa !== "revisao") throw new ErroDominio("Cláusulas só são revisadas na etapa de revisão.", 409);
+  const cl = c.clausulas.find((x) => x.numero === numero);
+  if (!cl) throw new ErroDominio("Cláusula não encontrada.", 404);
+  if (cl.estado === "Aprovada") throw new ErroDominio("Cláusula aprovada não pode ser rejeitada ou alterada.", 409);
+  return cl;
+}
+
+export function rejeitarClausulaRegra(c: Contrato, numero: string, motivo?: string): void {
+  const cl = clausulaEditavel(c, numero);
+  cl.estado = "Rejeitada";
+  cl.motivo = motivo;
+}
+
+export function alterarClausulaRegra(c: Contrato, numero: string, texto: string): void {
+  const cl = clausulaEditavel(c, numero);
+  if (texto === cl.texto) throw new ErroDominio("O novo texto é igual ao atual.", 422);
+  cl.textoOriginal ??= cl.texto;
+  cl.texto = texto;
+  cl.estado = "Alterada";
+  delete cl.motivo;
 }
 
 export function indiceEtapa(c: Contrato): number {
