@@ -82,7 +82,7 @@ export function PainelDocumento({ subtitulo, etiqueta, children, rodape }: { sub
         <Etiqueta cor="roxa">{etiqueta}</Etiqueta>
       </div>
       <div className="h-px shrink-0 bg-nv-line" />
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto px-[14px] py-3">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col gap-[9px] overflow-auto px-[14px] py-3">{children}</div>
       {rodape}
     </section>
   );

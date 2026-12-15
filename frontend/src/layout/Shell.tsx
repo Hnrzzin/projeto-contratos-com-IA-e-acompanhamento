@@ -59,19 +59,22 @@ function Titulo({ children }: { children: string }) {
 
 function ItemLateral({ item, fim }: { item: ItemMenu; fim?: boolean }) {
   const Icone = item.icone;
+  const { pathname } = useLocation();
+  const naRevisao = item.para === "/elaboracao/em-andamento" && pathname === "/elaboracao/revisao";
   return (
     <NavLink
       to={item.para}
       end={fim}
-      className={({ isActive }) =>
-        `flex w-full items-center gap-[9px] rounded-[7px] p-[10px] text-[12px] ${
+      className={({ isActive: ativoRota }) => {
+        const isActive = ativoRota || naRevisao;
+        return `flex w-full items-center gap-[9px] rounded-[7px] p-[10px] text-[12px] ${
           item.para === "/elaboracao/nova"
             ? "bg-nv-primary font-semibold text-white"
             : isActive
               ? "bg-nv-tint font-semibold text-nv-primary"
               : "font-medium text-nv-ink hover:bg-nv-tint"
-        }`
-      }
+        }`;
+      }}
     >
       <Icone size={16} />
       {item.rotulo}

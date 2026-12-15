@@ -51,3 +51,9 @@ export const CONVERSA = [
   { autor: "Funcionário Exemplo", hora: "09:45", lado: "usuario" as const, texto: "A vigência é de 12 meses e o valor é de R$ 8.500,00 por mês." },
   { autor: "Assistente Novale", hora: "09:46", lado: "assistente" as const, texto: "Preparei a minuta inicial. Revise as cláusulas no painel ao lado; as mudanças serão registradas no histórico." },
 ];
+
+export const CLAUSULAS = [
+  { numero: "01", titulo: "Objeto do contrato", texto: "Prestação de serviços de suporte técnico conforme o escopo acordado entre as partes." },
+  { numero: "02", titulo: "Prazo de vigência", texto: "O contrato terá vigência de 12 meses, contados a partir da assinatura pelas partes." },
+  { numero: "03", titulo: "Remuneração e pagamento", texto: "A contratante pagará R$ 8.500,00 por mês pela prestação dos serviços." },
+];
