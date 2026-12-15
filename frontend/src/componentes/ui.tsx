@@ -1,0 +1,194 @@
+import type { LucideIcon } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+
+type BotaoProps = {
+  children: ReactNode;
+  variante?: "primario" | "secundario";
+  para?: string;
+  onClick?: () => void;
+  desabilitado?: boolean;
+  className?: string;
+};
+
+export function Botao({ children, variante = "primario", para, onClick, desabilitado, className = "" }: BotaoProps) {
+  const base = "inline-flex shrink-0 items-center rounded-[7px] px-3 py-2 text-[12px] font-semibold leading-[17px] whitespace-nowrap";
+  const estilo =
+    variante === "primario"
+      ? "bg-nv-primary text-white hover:brightness-110"
+      : "border border-nv-btn-line bg-white text-nv-btn-ink hover:bg-nv-step-off";
+  const off = desabilitado ? "cursor-not-allowed opacity-50" : "cursor-pointer";
+  const cls = `${base} ${estilo} ${off} ${className}`;
+  if (para && !desabilitado) {
+    return (
+      <Link to={para} className={cls}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" className={cls} onClick={onClick} disabled={desabilitado}>
+      {children}
+    </button>
+  );
+}
+
+const TONS = {
+  pendente: "bg-nv-pend-bg text-nv-pend-fg",
+  aprovada: "bg-nv-ok-bg text-nv-ok-fg",
+  andamento: "bg-nv-prog-bg text-nv-primary",
+  arquivado: "bg-nv-arq-bg text-nv-arq-fg",
+} as const;
+
+export type TomStatus = keyof typeof TONS;
+
+/** Status com ponto (Pendente, Aprovada, Em andamento, Finalizado, Arquivado). */
+export function Status({ tom, children }: { tom: TomStatus; children: ReactNode }) {
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-[5px] rounded-[20px] px-2 py-1 text-[10px] leading-[14px] font-semibold whitespace-nowrap ${TONS[tom]}`}>
+      <span className="size-[5px] rounded-full bg-current" />
+      {children}
+    </span>
+  );
+}
+
+/** Etiqueta retangular (A enviar, Assinado, Vigente, Minuta V1...). */
+export function Etiqueta({ cor = "neutra", children }: { cor?: "neutra" | "roxa" | "envio" | "assinado"; children: ReactNode }) {
+  const cores = {
+    neutra: "bg-nv-chip text-nv-muted",
+    roxa: "bg-nv-tint text-nv-primary",
+    envio: "bg-nv-envio-bg text-nv-envio-fg",
+    assinado: "bg-nv-assin-bg text-nv-assin-fg",
+  };
+  return (
+    <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-1 text-[11px] leading-4 font-semibold whitespace-nowrap ${cores[cor]}`}>
+      {children}
+    </span>
+  );
+}
+
+export function CabecalhoPagina({ trilha, titulo, subtitulo, acao }: { trilha: string; titulo: string; subtitulo: string; acao?: ReactNode }) {
+  return (
+    <div className="flex w-full items-center gap-5">
+      <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
+        <p className="text-[10px] leading-[14px] font-bold tracking-[1.45px] whitespace-pre text-nv-primary">{trilha}</p>
+        <h1 className="text-[34px] leading-[49px] font-semibold whitespace-nowrap text-nv-ink">{titulo}</h1>
+        <p className="text-[14px] leading-5 text-nv-muted">{subtitulo}</p>
+      </div>
+      {acao}
+    </div>
+  );
+}
+
+export function Pagina({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-5 px-[34px] pt-[31px] pb-[22px]">{children}</div>;
+}
+
+export type Coluna<T> = { rotulo: string; largura?: number; celula: (linha: T) => ReactNode };
+
+export function Tabela<T>({ titulo, contagem, colunas, linhas }: { titulo: string; contagem: string; colunas: Coluna<T>[]; linhas: T[] }) {
+  const estiloColuna = (c: Coluna<T>) => (c.largura ? { width: c.largura, flexShrink: 0 } : { flex: "1 0 0", minWidth: 1 });
+  return (
+    <section className="flex w-full flex-col overflow-hidden rounded-[10px] border border-nv-line bg-white">
+      <div className="flex items-center gap-2 px-[18px] py-[14px]">
+        <h2 className="flex-1 text-[16px] leading-[23px] font-semibold text-nv-ink">{titulo}</h2>
+        <Etiqueta>{contagem}</Etiqueta>
+      </div>
+      <div className="h-px bg-nv-line" />
+      <div className="flex items-center gap-3 bg-nv-thead px-[18px] py-[9px]">
+        {colunas.map((c) => (
+          <div key={c.rotulo} style={estiloColuna(c)} className="text-[10px] leading-[14px] font-bold tracking-[1.45px] text-nv-muted">
+            {c.rotulo}
+          </div>
+        ))}
+      </div>
+      {linhas.map((linha, i) => (
+        <div key={i} className="flex min-h-[62px] items-center gap-3 border-t border-nv-line px-[18px] py-[15px]">
+          {colunas.map((c) => (
+            <div key={c.rotulo} style={estiloColuna(c)} className="min-w-0">
+              {c.celula(linha)}
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function CelulaPrincipal({ titulo, codigo }: { titulo: string; codigo?: string }) {
+  return (
+    <div className="flex flex-col gap-[3px]">
+      <span className="text-[13px] leading-[19px] font-semibold text-nv-ink">{titulo}</span>
+      {codigo && <span className="text-[11px] leading-4 text-nv-muted">{codigo}</span>}
+    </div>
+  );
+}
+
+export function Texto({ children }: { children: ReactNode }) {
+  return <span className="text-[12px] leading-[17px] font-medium text-nv-muted">{children}</span>;
+}
+
+export function LinkAcao({ para, children }: { para: string; children: ReactNode }) {
+  return (
+    <Link to={para} className="inline-flex items-center gap-[5px] py-[6px] text-[12px] leading-[17px] font-semibold text-nv-primary">
+      {children}
+      <ArrowRight size={13} />
+    </Link>
+  );
+}
+
+export function NotaContexto({ icone: Icone, titulo, texto, acao }: { icone: LucideIcon; titulo: string; texto: string; acao?: ReactNode }) {
+  return (
+    <section className="flex w-full items-center gap-[14px] rounded-[10px] border border-nv-line bg-white px-[18px] py-[14px]">
+      <div className="rounded-lg bg-nv-tint p-[10px] text-nv-primary">
+        <Icone size={17} />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+        <p className="text-[13px] leading-[19px] font-semibold text-nv-ink">{titulo}</p>
+        <p className="text-[12px] leading-[17px] text-nv-muted">{texto}</p>
+      </div>
+      {acao}
+    </section>
+  );
+}
+
+export function Destaque({
+  icone: Icone,
+  sobretitulo,
+  titulo,
+  texto,
+  acao,
+  indicadores,
+}: {
+  icone: LucideIcon;
+  sobretitulo: string;
+  titulo: string;
+  texto: string;
+  acao?: ReactNode;
+  indicadores?: { valor: string; rotulo: string }[];
+}) {
+  return (
+    <section className="flex w-full items-center gap-5 rounded-xl bg-nv-hero px-6 py-[19px]">
+      <div className="rounded-[9px] bg-nv-hero-icon p-3 text-white">
+        <Icone size={22} />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="text-[10px] leading-[14px] font-bold tracking-[1.45px] whitespace-pre text-nv-hero-sub">{sobretitulo}</p>
+        <p className="text-[21px] leading-[30px] font-semibold text-white">{titulo}</p>
+        <p className="text-[13px] leading-[19px] text-nv-hero-sub">{texto}</p>
+      </div>
+      {indicadores && (
+        <div className="flex items-center gap-[10px]">
+          {indicadores.map((i) => (
+            <div key={i.rotulo} className="flex flex-col gap-[3px] rounded-lg bg-nv-hero-stat px-[14px] py-2">
+              <span className="text-[20px] leading-[29px] font-semibold text-white">{i.valor}</span>
+              <span className="text-[11px] leading-4 font-medium text-nv-hero-sub">{i.rotulo}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {acao}
+    </section>
+  );
+}
