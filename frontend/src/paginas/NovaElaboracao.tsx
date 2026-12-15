@@ -1,14 +1,28 @@
 import { FileText } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "../api/contratos";
 import { Estacao, EtapasCiclo, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
 import { Botao, Etiqueta } from "../componentes/ui";
 
 export function NovaElaboracao() {
+  const navegar = useNavigate();
+  const [erro, setErro] = useState<string | null>(null);
+  const criar = async (mensagem: string) => {
+    setErro(null);
+    try {
+      const c = await api.criar(mensagem);
+      navegar(`/elaboracao/contrato/${c.codigo}`);
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  };
   return (
     <PaginaEstacao>
       <TituloElaboracao trilha={"ELABORAÇÃO  /  NOVA"} titulo="Nova elaboração" status={<Etiqueta>Rascunho não iniciado</Etiqueta>} />
       <EtapasCiclo atual={1} />
       <Estacao>
-        <PainelConversa placeholder="Descreva o contrato que você precisa…">
+        <PainelConversa placeholder="Descreva o contrato que você precisa…" onEnviar={criar}>
           <div className="flex flex-1 flex-col justify-center gap-[14px] px-[18px] py-[22px]">
             <div className="flex flex-col items-start gap-[10px] rounded-[10px] border border-nv-line bg-nv-panel px-[18px] py-[17px]">
               <p className="text-[10px] leading-[14px] font-bold tracking-[1.3px] text-nv-primary">COMECE PELA CONVERSA</p>
@@ -16,7 +30,8 @@ export function NovaElaboracao() {
               <p className="text-[13px] leading-[19px] text-nv-muted">
                 Descreva o que você precisa ou envie documentos para começar. Vou ajudar a organizar as informações e preparar uma minuta para você revisar.
               </p>
-              <Botao para="/elaboracao/revisao">Ver elaboração de exemplo →</Botao>
+              <Botao para="/elaboracao/contrato/CTR-001">Ver elaboração de exemplo →</Botao>
+              {erro && <p role="alert" className="text-[12px] leading-[17px] text-nv-pend-fg">{erro}</p>}
             </div>
             <div className="flex flex-col gap-[5px] px-1 py-px text-[12px] leading-[17px]">
               <p className="font-semibold text-nv-ink">O que vale informar</p>

@@ -1,17 +1,18 @@
 import { Clock, FileText, PenLine, ShieldCheck } from "lucide-react";
-import { Botao, CabecalhoPagina, CelulaPrincipal, Destaque, LinkAcao, NotaContexto, Pagina, Status, Tabela, Texto } from "../componentes/ui";
-import { CONTRATOS, type Contrato } from "../fixtures/dados";
+import type { Contrato } from "../api/contratos";
+import { useContratos } from "../api/contratos";
+import { Carregando, ChipElaboracao } from "../componentes/estados";
+import { Botao, CabecalhoPagina, CelulaPrincipal, Destaque, LinkAcao, NotaContexto, Pagina, Tabela, Texto } from "../componentes/ui";
 
 const TRILHA = "01  /  ELABORAÇÃO CONTRATUAL";
-
-function StatusContratoChip({ c }: { c: Contrato }) {
-  if (c.status === "andamento") return <Status tom="andamento">Em andamento</Status>;
-  if (c.status === "finalizado") return <Status tom="aprovada">Finalizado</Status>;
-  return <Status tom="arquivado">Arquivado</Status>;
-}
+const rotulo = (n: number) => (n === 1 ? "1 registro" : `${n} registros`);
+const abrir = (c: Contrato) => `/elaboracao/contrato/${c.codigo}`;
 
 export function EmAndamento() {
-  const atual = CONTRATOS.filter((c) => c.status === "andamento");
+  const { contratos, erro } = useContratos();
+  if (!contratos) return <Carregando erro={erro} />;
+  const atual = contratos.filter((c) => ["Em andamento", "Aguardando informações", "Em revisão"].includes(c.elaboracao));
+  const ultima = [...atual].reverse()[0];
   return (
     <Pagina>
       <CabecalhoPagina
@@ -20,60 +21,54 @@ export function EmAndamento() {
         subtitulo="Retome uma elaboração e acompanhe o estado da revisão."
         acao={<Botao para="/elaboracao/nova">Nova elaboração</Botao>}
       />
-      <Destaque
-        icone={FileText}
-        sobretitulo={"ÚLTIMA ELABORAÇÃO  /  CTR-001"}
-        titulo="Contrato de prestação de serviços"
-        texto="Empresa Exemplo Ltda. · Última atualização em 18/06/2026"
-        acao={<Botao variante="secundario" para="/elaboracao/revisao">Retomar elaboração</Botao>}
-      />
+      {ultima && (
+        <Destaque
+          icone={FileText}
+          sobretitulo={`ÚLTIMA ELABORAÇÃO  /  ${ultima.codigo}`}
+          titulo={ultima.titulo}
+          texto={`${ultima.empresa} · Última atualização em ${ultima.atualizadoEm}`}
+          acao={<Botao variante="secundario" para={abrir(ultima)}>Retomar elaboração</Botao>}
+        />
+      )}
       <Tabela
         titulo="Elaborações atuais"
-        contagem={`${atual.length} registro`}
+        contagem={rotulo(atual.length)}
         linhas={atual}
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={c.codigo} /> },
           { rotulo: "EMPRESA", largura: 190, celula: (c) => <Texto>{c.empresa}</Texto> },
           { rotulo: "RESPONSÁVEL", largura: 153, celula: (c) => <Texto>{c.responsavel}</Texto> },
-          { rotulo: "STATUS", largura: 113, celula: (c) => <StatusContratoChip c={c} /> },
-          { rotulo: "ATUALIZAÇÃO", largura: 105, celula: (c) => <Texto>{c.atualizacao}</Texto> },
-          { rotulo: "ACESSO", largura: 70, celula: () => <LinkAcao para="/elaboracao/revisao">Abrir</LinkAcao> },
+          { rotulo: "STATUS", largura: 130, celula: (c) => <ChipElaboracao c={c} /> },
+          { rotulo: "ATUALIZAÇÃO", largura: 105, celula: (c) => <Texto>{c.atualizadoEm}</Texto> },
+          { rotulo: "ACESSO", largura: 70, celula: (c) => <LinkAcao para={abrir(c)}>Abrir</LinkAcao> },
         ]}
       />
-      <NotaContexto
-        icone={ShieldCheck}
-        titulo="A elaboração continua na revisão humana"
-        texto="A minuta só é finalizada depois da aprovação de todas as cláusulas."
-      />
+      <NotaContexto icone={ShieldCheck} titulo="A elaboração continua na revisão humana" texto="A minuta só é aprovada internamente depois da aprovação de todas as cláusulas." />
     </Pagina>
   );
 }
 
 export function Historico() {
+  const { contratos, erro } = useContratos();
+  if (!contratos) return <Carregando erro={erro} />;
   return (
     <Pagina>
       <CabecalhoPagina trilha={TRILHA} titulo="Histórico" subtitulo="Consulte os contratos em qualquer estado e localize suas elaborações anteriores." />
       <Tabela
         titulo="Todos os contratos"
-        contagem={`${CONTRATOS.length} registros`}
-        linhas={CONTRATOS}
+        contagem={rotulo(contratos.length)}
+        linhas={contratos}
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={c.codigo} /> },
           { rotulo: "EMPRESA", largura: 196, celula: (c) => <Texto>{c.empresa}</Texto> },
           { rotulo: "RESPONSÁVEL", largura: 145, celula: (c) => <Texto>{c.responsavel}</Texto> },
-          { rotulo: "STATUS", largura: 112, celula: (c) => <StatusContratoChip c={c} /> },
-          { rotulo: "ATUALIZAÇÃO", largura: 110, celula: (c) => <Texto>{c.atualizacao}</Texto> },
+          { rotulo: "STATUS", largura: 150, celula: (c) => <ChipElaboracao c={c} /> },
+          { rotulo: "ATUALIZAÇÃO", largura: 110, celula: (c) => <Texto>{c.atualizadoEm}</Texto> },
           {
             rotulo: "ACESSO",
-            largura: 75,
+            largura: 90,
             celula: (c) =>
-              c.status === "andamento" ? (
-                <LinkAcao para="/elaboracao/revisao">Abrir</LinkAcao>
-              ) : c.status === "finalizado" ? (
-                <LinkAcao para="/elaboracao/finalizados">Ver lista</LinkAcao>
-              ) : (
-                <Texto>—</Texto>
-              ),
+              c.elaboracao === "Arquivada" ? <Texto>—</Texto> : <LinkAcao para={abrir(c)}>{c.elaboracao === "Aprovada internamente" ? "Ver" : "Abrir"}</LinkAcao>,
           },
         ]}
       />
@@ -83,7 +78,9 @@ export function Historico() {
 }
 
 export function Finalizados() {
-  const lista = CONTRATOS.filter((c) => c.status === "finalizado");
+  const { contratos, erro } = useContratos();
+  if (!contratos) return <Carregando erro={erro} />;
+  const lista = contratos.filter((c) => c.elaboracao === "Aprovada internamente");
   return (
     <Pagina>
       <CabecalhoPagina
@@ -94,15 +91,16 @@ export function Finalizados() {
       />
       <Tabela
         titulo="Contratos concluídos"
-        contagem={`${lista.length} registro`}
+        contagem={rotulo(lista.length)}
         linhas={lista}
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={c.codigo} /> },
           { rotulo: "EMPRESA", largura: 192, celula: (c) => <Texto>{c.empresa}</Texto> },
           { rotulo: "RESPONSÁVEL", largura: 140, celula: (c) => <Texto>{c.responsavel}</Texto> },
-          { rotulo: "CRIAÇÃO", largura: 105, celula: (c) => <Texto>{c.criacao ?? "—"}</Texto> },
-          { rotulo: "FINALIZAÇÃO", largura: 106, celula: (c) => <Texto>{c.finalizacao ?? "—"}</Texto> },
-          { rotulo: "STATUS", largura: 98, celula: (c) => <StatusContratoChip c={c} /> },
+          { rotulo: "CRIAÇÃO", largura: 105, celula: (c) => <Texto>{c.criadoEm}</Texto> },
+          { rotulo: "FINALIZAÇÃO", largura: 106, celula: (c) => <Texto>{c.atualizadoEm}</Texto> },
+          { rotulo: "STATUS", largura: 98, celula: (c) => <ChipElaboracao c={c} comoFinalizado /> },
+          { rotulo: "ACESSO", largura: 60, celula: (c) => <LinkAcao para={abrir(c)}>Ver</LinkAcao> },
         ]}
       />
       <NotaContexto

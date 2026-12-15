@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useState } from "react";
+
+// Cliente da API local. As chamadas passam pelo proxy do Vite (/api -> backend). Sem chaves no frontend.
+
+export type Etapa = "contexto" | "revisao" | "formalizacao" | "gestao";
+export type EstadoElaboracao = "Em andamento" | "Aguardando informações" | "Em revisão" | "Aprovada internamente" | "Arquivada";
+export type EstadoAssinatura = "Aguardando envio" | "Enviada" | "Parcialmente assinada" | "Assinada" | "Formalizada";
+
+export type Clausula = { numero: string; titulo: string; texto: string; estado: "Pendente" | "Aprovada" };
+export type Mensagem = { papel: "usuario" | "assistente"; autor: string; hora: string; texto: string; anexo?: { arquivo: string; tamanho: string } };
+
+export type Contrato = {
+  codigo: string;
+  titulo: string;
+  empresa: string;
+  responsavel: string;
+  etapa: Etapa;
+  elaboracao: EstadoElaboracao;
+  assinatura?: EstadoAssinatura;
+  vigencia?: "Vigente internamente" | "Substituída";
+  operacao?: "Pendente" | "Em andamento" | "Concluída" | "Atrasada" | "Reaberta";
+  vigenciaAte?: string;
+  proximoMarco?: { titulo: string; detalhe: string };
+  criadoEm: string;
+  atualizadoEm: string;
+  clausulas: Clausula[];
+  mensagens: Mensagem[];
+};
+
+async function chamar<T>(caminho: string, metodo = "GET", corpo?: unknown): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`/api${caminho}`, {
+      method: metodo,
+      headers: corpo ? { "content-type": "application/json" } : undefined,
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+  } catch {
+    throw new Error("Não foi possível falar com o backend. Ele está em execução?");
+  }
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((dados as { erro?: string }).erro ?? `Erro ${r.status}`);
+  return dados as T;
+}
+
+export const api = {
+  listar: () => chamar<Contrato[]>("/contratos"),
+  buscar: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}`),
+  criar: (mensagem: string) => chamar<Contrato>("/elaboracoes", "POST", { mensagem }),
+  enviarMensagem: (codigo: string, mensagem: string) => chamar<Contrato>(`/contratos/${codigo}/mensagens`, "POST", { mensagem }),
+  avancarEtapa: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}/avancar-etapa`, "POST"),
+  avancarSituacao: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}/avancar-situacao`, "POST"),
+  aprovarClausula: (codigo: string, numero: string) => chamar<Contrato>(`/contratos/${codigo}/clausulas/${numero}/aprovar`, "POST"),
+};
+
+export function useContratos() {
+  const [contratos, setContratos] = useState<Contrato[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    api
+      .listar()
+      .then((c) => vivo && setContratos(c))
+      .catch((e: Error) => vivo && setErro(e.message));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  return { contratos, erro };
+}
+
+export function useContrato(codigo: string | undefined) {
+  const [contrato, setContrato] = useState<Contrato | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    if (!codigo) return;
+    api
+      .buscar(codigo)
+      .then((c) => vivo && setContrato(c))
+      .catch((e: Error) => vivo && setErro(e.message));
+    return () => {
+      vivo = false;
+    };
+  }, [codigo]);
+  const executar = useCallback(async (acao: () => Promise<Contrato>) => {
+    setErro(null);
+    try {
+      setContrato(await acao());
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+  }, []);
+  return { contrato, erro, executar };
+}

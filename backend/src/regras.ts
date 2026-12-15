@@ -1,0 +1,63 @@
+import { ETAPAS, ErroDominio, type Contrato, type EstadoAssinatura } from "./tipos.js";
+
+const SEQ_ASSINATURA: EstadoAssinatura[] = ["Aguardando envio", "Enviada", "Parcialmente assinada", "Assinada"];
+
+function exigirAtivo(c: Contrato) {
+  if (c.elaboracao === "Arquivada") throw new ErroDominio("Contrato arquivado não avança.", 409);
+}
+
+/** Avança o contrato para a próxima etapa, se as condições da etapa atual forem cumpridas. Muta o objeto recebido. */
+export function avancarEtapaRegra(c: Contrato): void {
+  exigirAtivo(c);
+  switch (c.etapa) {
+    case "contexto":
+      if (c.clausulas.length === 0) throw new ErroDominio("Ainda não há minuta para revisar.", 409);
+      c.etapa = "revisao";
+      c.elaboracao = "Em revisão";
+      return;
+    case "revisao":
+      if (c.clausulas.some((x) => x.estado !== "Aprovada")) throw new ErroDominio("Aprove todas as cláusulas antes de avançar.", 409);
+      c.etapa = "formalizacao";
+      c.elaboracao = "Aprovada internamente";
+      c.assinatura = "Aguardando envio";
+      return;
+    case "formalizacao":
+      if (c.assinatura !== "Assinada" && c.assinatura !== "Formalizada") throw new ErroDominio("O documento ainda não foi assinado.", 409);
+      c.etapa = "gestao";
+      c.vigencia = "Vigente internamente";
+      c.operacao = "Pendente";
+      return;
+    case "gestao":
+      throw new ErroDominio("O contrato já está na última etapa.", 409);
+  }
+}
+
+/** Avança a situação dentro da etapa (assinatura na formalização; operação na gestão). */
+export function avancarSituacaoRegra(c: Contrato): void {
+  exigirAtivo(c);
+  if (c.etapa === "formalizacao") {
+    const i = SEQ_ASSINATURA.indexOf(c.assinatura ?? "Aguardando envio");
+    if (i < 0 || i >= SEQ_ASSINATURA.length - 1) throw new ErroDominio("A assinatura já está concluída.", 409);
+    c.assinatura = SEQ_ASSINATURA[i + 1];
+    return;
+  }
+  if (c.etapa === "gestao") {
+    if (c.operacao === "Pendente") c.operacao = "Em andamento";
+    else if (c.operacao === "Em andamento") c.operacao = "Concluída";
+    else throw new ErroDominio("A operação já está concluída.", 409);
+    return;
+  }
+  throw new ErroDominio("Esta etapa não tem situação a avançar.", 409);
+}
+
+export function aprovarClausulaRegra(c: Contrato, numero: string): void {
+  exigirAtivo(c);
+  if (c.etapa !== "revisao") throw new ErroDominio("Cláusulas só são aprovadas na etapa de revisão.", 409);
+  const cl = c.clausulas.find((x) => x.numero === numero);
+  if (!cl) throw new ErroDominio("Cláusula não encontrada.", 404);
+  cl.estado = "Aprovada";
+}
+
+export function indiceEtapa(c: Contrato): number {
+  return ETAPAS.indexOf(c.etapa);
+}

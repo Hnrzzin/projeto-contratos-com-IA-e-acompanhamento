@@ -1,0 +1,41 @@
+// Tipos do domínio. Vocabulário de estados da C-01 (sem "Finalizado").
+export type Etapa = "contexto" | "revisao" | "formalizacao" | "gestao";
+
+export const ETAPAS: Etapa[] = ["contexto", "revisao", "formalizacao", "gestao"];
+
+export type EstadoElaboracao = "Em andamento" | "Aguardando informações" | "Em revisão" | "Aprovada internamente" | "Arquivada";
+export type EstadoAssinatura = "Aguardando envio" | "Enviada" | "Parcialmente assinada" | "Assinada" | "Formalizada";
+export type EstadoVigencia = "Vigente internamente" | "Substituída";
+export type EstadoOperacao = "Pendente" | "Em andamento" | "Concluída" | "Atrasada" | "Reaberta";
+export type EstadoClausula = "Pendente" | "Aprovada";
+
+export type Clausula = { numero: string; titulo: string; texto: string; estado: EstadoClausula };
+
+export type Mensagem = { papel: "usuario" | "assistente"; autor: string; hora: string; texto: string; anexo?: { arquivo: string; tamanho: string } };
+
+export type Contrato = {
+  codigo: string;
+  titulo: string;
+  empresa: string;
+  responsavel: string;
+  etapa: Etapa;
+  elaboracao: EstadoElaboracao;
+  assinatura?: EstadoAssinatura;
+  vigencia?: EstadoVigencia;
+  operacao?: EstadoOperacao;
+  vigenciaAte?: string;
+  proximoMarco?: { titulo: string; detalhe: string };
+  criadoEm: string;
+  atualizadoEm: string;
+  clausulas: Clausula[];
+  mensagens: Mensagem[];
+};
+
+export class ErroDominio extends Error {
+  constructor(
+    mensagem: string,
+    public status: 404 | 409 | 422,
+  ) {
+    super(mensagem);
+  }
+}

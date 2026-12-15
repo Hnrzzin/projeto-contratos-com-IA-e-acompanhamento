@@ -60,7 +60,7 @@ function Titulo({ children }: { children: string }) {
 function ItemLateral({ item, fim }: { item: ItemMenu; fim?: boolean }) {
   const Icone = item.icone;
   const { pathname } = useLocation();
-  const naRevisao = item.para === "/elaboracao/em-andamento" && pathname === "/elaboracao/revisao";
+  const naRevisao = item.para === "/elaboracao/em-andamento" && pathname.startsWith("/elaboracao/contrato/");
   return (
     <NavLink
       to={item.para}

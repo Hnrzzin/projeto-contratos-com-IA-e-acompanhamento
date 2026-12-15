@@ -4,7 +4,7 @@ import { Biblioteca, Configuracoes, Empresas, Funcionarios } from "./paginas/Bas
 import { Formalizacao, Operacao } from "./paginas/Dominios";
 import { EmAndamento, Finalizados, Historico } from "./paginas/Listas";
 import { NovaElaboracao } from "./paginas/NovaElaboracao";
-import { Revisao } from "./paginas/Revisao";
+import { Contrato } from "./paginas/Contrato";
 import { Placeholder } from "./paginas/Placeholder";
 
 // Telas principais (D-50): Nova elaboração, Formalização e assinaturas, Gestão operacional.
@@ -17,7 +17,8 @@ export function App() {
         <Route path="/elaboracao/nova" element={<NovaElaboracao />} />
         <Route path="/formalizacao" element={<Formalizacao />} />
         <Route path="/operacao" element={<Operacao />} />
-        <Route path="/elaboracao/revisao" element={<Revisao />} />
+        <Route path="/elaboracao/contrato/:codigo" element={<Contrato />} />
+        <Route path="/elaboracao/revisao" element={<Navigate to="/elaboracao/contrato/CTR-001" replace />} />
         <Route path="/elaboracao/minuta-prazo-aprovado" element={<Placeholder titulo="Minuta · Prazo aprovado" />} />
         <Route path="/elaboracao/em-andamento" element={<EmAndamento />} />
         <Route path="/elaboracao/historico" element={<Historico />} />

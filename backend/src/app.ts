@@ -1,0 +1,88 @@
+import Fastify from "fastify";
+import type { BancoContratos } from "./banco.js";
+import { criarBancoSimulado } from "./banco-simulado.js";
+import { montarMinuta, responderAssistente } from "./respostas-ia.js";
+import { ErroDominio, type Mensagem } from "./tipos.js";
+
+const AUTOR_USUARIO = "Funcionário Exemplo";
+const AUTOR_IA = "Assistente Novale";
+
+function hora(): string {
+  return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function textoValido(v: unknown): string {
+  if (typeof v !== "string" || v.trim().length === 0 || v.length > 2000) throw new ErroDominio("Informe uma mensagem de até 2000 caracteres.", 422);
+  return v.trim();
+}
+
+export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false) {
+  const app = Fastify({ logger });
+  const urlBaseServicoIa = process.env.URL_SERVICO_IA ?? "http://127.0.0.1:8000";
+
+  app.setErrorHandler((erro, _req, resposta) => {
+    if (erro instanceof ErroDominio) return resposta.status(erro.status).send({ erro: erro.message });
+    return resposta.status(500).send({ erro: "Erro interno." });
+  });
+
+  app.get("/health", async () => {
+    let servicoIa: { status: string; detalhe?: string } = { status: "indisponivel" };
+    try {
+      const r = await fetch(new URL("/health", urlBaseServicoIa).toString(), { signal: AbortSignal.timeout(2000) });
+      servicoIa = r.ok ? { status: "ok" } : { status: "indisponivel", detalhe: `HTTP ${r.status}` };
+    } catch {
+      servicoIa = { status: "indisponivel" };
+    }
+    return { status: "ok", servico: "backend", servicoIa };
+  });
+
+  app.get("/contratos", async () => banco.listarContratos());
+
+  app.get<{ Params: { codigo: string } }>("/contratos/:codigo", async (req) => {
+    const c = await banco.buscarContrato(req.params.codigo);
+    if (!c) throw new ErroDominio("Contrato não encontrado.", 404);
+    return c;
+  });
+
+  // Função principal: a mensagem em "Nova elaboração" cria o contrato na etapa "Contexto e minuta".
+  app.post<{ Body: { mensagem?: unknown } }>("/elaboracoes", async (req, resposta) => {
+    const texto = textoValido(req.body?.mensagem);
+    const minuta = montarMinuta(texto);
+    const resp = await responderAssistente(texto, 0);
+    const mensagens: Mensagem[] = [
+      { papel: "usuario", autor: AUTOR_USUARIO, hora: hora(), texto },
+      { papel: "assistente", autor: AUTOR_IA, hora: hora(), texto: resp },
+    ];
+    const c = await banco.criarContrato({
+      titulo: minuta.titulo,
+      empresa: minuta.empresa,
+      responsavel: AUTOR_USUARIO,
+      etapa: "contexto",
+      elaboracao: "Em andamento",
+      clausulas: minuta.clausulas,
+      mensagens,
+    });
+    return resposta.status(201).send(c);
+  });
+
+  app.post<{ Params: { codigo: string }; Body: { mensagem?: unknown } }>("/contratos/:codigo/mensagens", async (req) => {
+    const texto = textoValido(req.body?.mensagem);
+    const atual = await banco.buscarContrato(req.params.codigo);
+    if (!atual) throw new ErroDominio("Contrato não encontrado.", 404);
+    if (atual.etapa !== "contexto" || atual.elaboracao === "Arquivada") throw new ErroDominio("A conversa só aceita mensagens na etapa Contexto e minuta.", 409);
+    const respostas = atual.mensagens.filter((m) => m.papel === "assistente").length;
+    const resp = await responderAssistente(texto, respostas);
+    return banco.adicionarMensagens(atual.codigo, [
+      { papel: "usuario", autor: AUTOR_USUARIO, hora: hora(), texto },
+      { papel: "assistente", autor: AUTOR_IA, hora: hora(), texto: resp },
+    ]);
+  });
+
+  app.post<{ Params: { codigo: string } }>("/contratos/:codigo/avancar-etapa", async (req) => banco.avancarEtapa(req.params.codigo));
+  app.post<{ Params: { codigo: string } }>("/contratos/:codigo/avancar-situacao", async (req) => banco.avancarSituacao(req.params.codigo));
+  app.post<{ Params: { codigo: string; numero: string } }>("/contratos/:codigo/clausulas/:numero/aprovar", async (req) =>
+    banco.aprovarClausula(req.params.codigo, req.params.numero),
+  );
+
+  return app;
+}

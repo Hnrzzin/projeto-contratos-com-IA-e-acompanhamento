@@ -1,10 +1,10 @@
 import { ArrowUp, FileText, Paperclip, Sparkles } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Etiqueta } from "./ui";
 
 const ETAPAS = ["Contexto e minuta", "Revisão humana", "Formalização", "Gestão operacional"];
 
-export function EtapasCiclo({ atual }: { atual: 1 | 2 }) {
+export function EtapasCiclo({ atual }: { atual: 1 | 2 | 3 | 4 }) {
   return (
     <div className="flex w-full shrink-0 items-center gap-3 rounded-[9px] border border-nv-line bg-white px-3 py-[9px]">
       {ETAPAS.map((nome, i) => {
@@ -34,7 +34,25 @@ export function TituloElaboracao({ trilha, titulo, status }: { trilha: string; t
   );
 }
 
-export function PainelConversa({ children, placeholder }: { children: ReactNode; placeholder: string }) {
+export function PainelConversa({
+  children,
+  placeholder,
+  onEnviar,
+  desabilitado,
+}: {
+  children: ReactNode;
+  placeholder: string;
+  onEnviar?: (texto: string) => void | Promise<void>;
+  desabilitado?: boolean;
+}) {
+  const [texto, setTexto] = useState("");
+  const ativo = !!onEnviar && !desabilitado;
+  const enviar = async () => {
+    const t = texto.trim();
+    if (!ativo || !t) return;
+    setTexto("");
+    await onEnviar?.(t);
+  };
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-nv-line bg-white">
       <div className="flex shrink-0 items-center gap-[10px] px-4 py-[13px]">
@@ -51,15 +69,35 @@ export function PainelConversa({ children, placeholder }: { children: ReactNode;
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
       <div className="flex shrink-0 flex-col gap-[7px] px-4 py-[11px]">
         <div className="flex flex-col gap-2 rounded-lg border border-nv-line bg-white px-3 py-[10px]">
-          <p className="text-[13px] leading-[19px] text-nv-muted">{placeholder}</p>
+          <textarea
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void enviar();
+              }
+            }}
+            disabled={!ativo}
+            rows={2}
+            placeholder={placeholder}
+            aria-label="Mensagem para o assistente"
+            className="w-full resize-none bg-transparent text-[13px] leading-[19px] text-nv-ink outline-none placeholder:text-nv-muted disabled:cursor-not-allowed"
+          />
           <div className="flex items-center gap-2">
             <div className="flex flex-1 items-center gap-[6px] text-[11px] leading-4 font-semibold text-nv-muted">
               <Paperclip size={15} />
               Anexar
             </div>
-            <div className="rounded-md bg-nv-send p-[7px] text-nv-primary" title="Exemplo visual: o protótipo não envia mensagens">
+            <button
+              type="button"
+              onClick={() => void enviar()}
+              disabled={!ativo || !texto.trim()}
+              aria-label="Enviar mensagem"
+              className="rounded-md bg-nv-send p-[7px] text-nv-primary enabled:cursor-pointer enabled:hover:brightness-95 disabled:opacity-60"
+            >
               <ArrowUp size={14} />
-            </div>
+            </button>
           </div>
         </div>
         <p className="text-[10px] leading-[14px] text-nv-muted">Revise as informações sugeridas antes de confirmar o contrato.</p>
