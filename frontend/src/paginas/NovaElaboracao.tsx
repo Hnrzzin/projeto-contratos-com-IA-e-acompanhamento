@@ -1,0 +1,41 @@
+import { FileText } from "lucide-react";
+import { Estacao, EtapasCiclo, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
+import { Botao, Etiqueta } from "../componentes/ui";
+
+export function NovaElaboracao() {
+  return (
+    <PaginaEstacao>
+      <TituloElaboracao trilha={"ELABORAÇÃO  /  NOVA"} titulo="Nova elaboração" status={<Etiqueta>Rascunho não iniciado</Etiqueta>} />
+      <EtapasCiclo atual={1} />
+      <Estacao>
+        <PainelConversa placeholder="Descreva o contrato que você precisa…">
+          <div className="flex flex-1 flex-col justify-center gap-[14px] px-[18px] py-[22px]">
+            <div className="flex flex-col items-start gap-[10px] rounded-[10px] border border-nv-line bg-nv-panel px-[18px] py-[17px]">
+              <p className="text-[10px] leading-[14px] font-bold tracking-[1.3px] text-nv-primary">COMECE PELA CONVERSA</p>
+              <p className="text-[25px] leading-9 font-semibold text-nv-ink">Vamos elaborar um contrato?</p>
+              <p className="text-[13px] leading-[19px] text-nv-muted">
+                Descreva o que você precisa ou envie documentos para começar. Vou ajudar a organizar as informações e preparar uma minuta para você revisar.
+              </p>
+              <Botao para="/elaboracao/revisao">Ver elaboração de exemplo →</Botao>
+            </div>
+            <div className="flex flex-col gap-[5px] px-1 py-px text-[12px] leading-[17px]">
+              <p className="font-semibold text-nv-ink">O que vale informar</p>
+              <p className="text-nv-muted">Partes envolvidas, objeto, vigência e valores.</p>
+            </div>
+          </div>
+        </PainelConversa>
+        <PainelDocumento subtitulo="Prévia da elaboração" etiqueta="Sem versão">
+          <div className="flex flex-1 flex-col justify-center">
+            <div className="flex flex-col items-center gap-[10px] rounded-[9px] border border-nv-line bg-white px-[18px] py-5">
+              <div className="rounded-[9px] bg-nv-tint p-[11px] text-nv-primary">
+                <FileText size={22} />
+              </div>
+              <p className="text-[17px] leading-6 font-semibold text-nv-ink">Nenhuma minuta ainda</p>
+              <p className="text-center text-[12px] leading-[17px] text-nv-muted">O contrato aparecerá aqui à medida que você avançar na conversa.</p>
+            </div>
+          </div>
+        </PainelDocumento>
+      </Estacao>
+    </PaginaEstacao>
+  );
+}
