@@ -1,4 +1,4 @@
-﻿import { Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   DOMINIOS,
