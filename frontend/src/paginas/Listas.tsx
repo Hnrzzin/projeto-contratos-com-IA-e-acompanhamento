@@ -68,7 +68,13 @@ export function Historico() {
             rotulo: "ACESSO",
             largura: 90,
             celula: (c) =>
-              c.elaboracao === "Arquivada" ? <Texto>—</Texto> : <LinkAcao para={abrir(c)}>{c.elaboracao === "Aprovada internamente" ? "Ver" : "Abrir"}</LinkAcao>,
+              c.elaboracao === "Arquivada" ? (
+                <Texto>—</Texto>
+              ) : c.etapa === "formalizacao" ? (
+                <LinkAcao para="/formalizacao">Ver lista</LinkAcao>
+              ) : (
+                <LinkAcao para={abrir(c)}>{c.elaboracao === "Aprovada internamente" ? "Ver" : "Abrir"}</LinkAcao>
+              ),
           },
         ]}
       />
@@ -100,7 +106,6 @@ export function Finalizados() {
           { rotulo: "CRIAÇÃO", largura: 105, celula: (c) => <Texto>{c.criadoEm}</Texto> },
           { rotulo: "FINALIZAÇÃO", largura: 106, celula: (c) => <Texto>{c.atualizadoEm}</Texto> },
           { rotulo: "STATUS", largura: 98, celula: (c) => <ChipElaboracao c={c} comoFinalizado /> },
-          { rotulo: "ACESSO", largura: 60, celula: (c) => <LinkAcao para={abrir(c)}>Ver</LinkAcao> },
         ]}
       />
       <NotaContexto
