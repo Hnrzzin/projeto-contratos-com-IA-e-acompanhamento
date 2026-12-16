@@ -1,0 +1,89 @@
+// T-031: acesso ao Postgres (PostgREST, chave de serviço só no backend). Sem pacote novo.
+import type { ContratoResumo, EtapaDoFuncionario, LinhaAcompanhamento, ModuloAceite, RepositorioGestao } from "./tipos-gestao.js";
+
+interface Config {
+  url: string;
+  chavePublica: string;
+  chaveServico: string;
+}
+
+type LinhaEtapa = {
+  id: string;
+  nome: string;
+  prazo: string | null;
+  criterio_aceite: string | null;
+  concluida: boolean;
+  modulos: { numero: number; nome: string; contratos: { codigo: string } };
+};
+
+const SELECT_ETAPA = "etapas(id,nome,prazo,criterio_aceite,concluida,modulos(numero,nome,contratos(codigo)))";
+
+function paraEtapa(e: LinhaEtapa): EtapaDoFuncionario {
+  return {
+    id: e.id,
+    contrato: e.modulos.contratos.codigo,
+    modulo: `Módulo ${e.modulos.numero} · ${e.modulos.nome}`,
+    etapa: e.nome,
+    criterio: e.criterio_aceite,
+    prazo: e.prazo,
+    concluida: e.concluida,
+  };
+}
+
+export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): RepositorioGestao {
+  const cab = { apikey: cfg.chaveServico, Authorization: `Bearer ${cfg.chaveServico}`, "Content-Type": "application/json" };
+  const rest = (caminho: string, init: RequestInit = {}) =>
+    f(`${cfg.url}/rest/v1${caminho}`, { ...init, headers: { ...cab, ...(init.headers as object) }, signal: AbortSignal.timeout(10_000) });
+  const ler = async <T>(caminho: string): Promise<T> => {
+    const r = await rest(caminho);
+    if (!r.ok) throw new Error(`Falha ao consultar o banco (HTTP ${r.status}).`);
+    return (await r.json()) as T;
+  };
+  const q = encodeURIComponent;
+
+  return {
+    async etapasDoFuncionario(funcionarioId) {
+      const l = await ler<Array<{ etapas: LinhaEtapa }>>(`/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&select=${SELECT_ETAPA}`);
+      return l.map((a) => paraEtapa(a.etapas));
+    },
+    async concluirEtapa(funcionarioId, etapaId, tokenDoFuncionario) {
+      const a = await ler<unknown[]>(`/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&etapa_id=eq.${q(etapaId)}&select=etapa_id`);
+      if (a.length === 0) return "nao_encontrada";
+      // Com a chave de serviço o gatilho de `etapas` falha (sem acesso ao schema privado), e seria o código, não o banco,
+      // a decidir. Com a sessão do funcionário valem a RLS e o gatilho restringe_update_etapa.
+      const r = await f(`${cfg.url}/rest/v1/etapas?id=eq.${q(etapaId)}&concluida=eq.false`, {
+        method: "PATCH",
+        headers: { apikey: cfg.chavePublica, Authorization: `Bearer ${tokenDoFuncionario}`, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify({ concluida: true }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!r.ok) throw new Error(`Falha ao concluir a etapa (HTTP ${r.status}).`);
+      return ((await r.json()) as unknown[]).length === 1 ? "ok" : "ja_concluida";
+    },
+    async acompanhamento() {
+      const l = await ler<Array<{ etapas: LinhaEtapa; funcionarios: { nome: string } }>>(`/atribuicoes?select=${SELECT_ETAPA},funcionarios(nome)`);
+      return l.map((a): LinhaAcompanhamento => ({ ...paraEtapa(a.etapas), funcionario: a.funcionarios.nome }));
+    },
+    async modulos() {
+      const l = await ler<Array<{ id: string; numero: number; nome: string; aceite_em: string | null; contratos: { codigo: string } }>>(
+        `/modulos?select=id,numero,nome,aceite_em,contratos(codigo)&order=numero`,
+      );
+      return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.codigo, modulo: `Módulo ${m.numero} · ${m.nome}`, aceito: m.aceite_em !== null }));
+    },
+    async registrarAceite(moduloId, quando) {
+      const r = await rest(`/modulos?id=eq.${q(moduloId)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ aceite_em: quando.toISOString() }),
+      });
+      if (!r.ok) throw new Error(`Falha ao registrar o aceite (HTTP ${r.status}).`);
+      return ((await r.json()) as unknown[]).length === 1;
+    },
+    async contratos() {
+      const l = await ler<Array<{ id: string; codigo: string; titulo: string; empresas: { nome: string } }>>(
+        `/contratos?ativo=eq.true&select=id,codigo,titulo,empresas!contratos_empresa_id_fkey(nome)&order=numero`,
+      );
+      return l.map((c): ContratoResumo => ({ id: c.id, codigo: c.codigo, titulo: c.titulo, empresa: c.empresas.nome }));
+    },
+  };
+}

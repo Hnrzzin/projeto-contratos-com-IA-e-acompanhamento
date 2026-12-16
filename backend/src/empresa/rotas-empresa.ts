@@ -21,7 +21,12 @@ export function mascararUrl(url: string): string {
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 
 function nomeSeguro(v: unknown): string {
-  const s = typeof v === "string" ? v : "";
+  let s = typeof v === "string" ? v : "";
+  try {
+    s = decodeURIComponent(s); // o front envia o nome codificado (acentos não cabem em cabeçalho HTTP)
+  } catch {
+    /* nome malformado: segue com o texto original e a limpeza abaixo */
+  }
   const limpo = s.replace(/[^\p{L}\p{N}._ -]/gu, "").trim().slice(0, 120);
   return limpo || "assinado.pdf";
 }

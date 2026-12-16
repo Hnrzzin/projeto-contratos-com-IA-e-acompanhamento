@@ -1,5 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { chamar, ErroApi, sessao } from "../api/backend";
+
+type Entrada = { accessToken: string };
+const msg = (e: unknown) => (e instanceof ErroApi ? e.message : "Não foi possível concluir. Tente de novo.");
 
 function Cartao({ titulo, texto, children }: { titulo: string; texto: string; children: ReactNode }) {
   return (
@@ -38,16 +42,22 @@ const Aviso = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-/** Entrada do ADM: e-mail e senha (D-53). Demonstração: ainda não chama o backend (T-031). */
+/** Entrada do ADM: e-mail e senha (D-53). */
 export function EntrarAdm() {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState("");
   const ir = useNavigate();
-  const enviar = (e: FormEvent) => {
+  const enviar = async (e: FormEvent) => {
     e.preventDefault();
     if (!email.includes("@") || !senha) return setErro("Informe e-mail e senha.");
-    ir("/elaboracao/nova");
+    try {
+      const r = await chamar<Entrada>("/auth/adm/entrar", { metodo: "POST", corpo: { email, senha }, autenticado: false });
+      sessao.guardar(r.accessToken);
+      ir("/elaboracao/nova");
+    } catch (x) {
+      setErro(msg(x));
+    }
   };
   return (
     <Cartao titulo="Entrar como administrador" texto="Use o e-mail e a senha do administrador.">
@@ -66,23 +76,34 @@ export function EntrarAdm() {
   );
 }
 
-/** Entrada do funcionário: e-mail → código de 6 dígitos (D-53). Demonstração: ainda não chama o backend (T-031). */
+/** Entrada do funcionário: e-mail → código de 6 dígitos (D-53). */
 export function EntrarFuncionario() {
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
   const [enviado, setEnviado] = useState(false);
   const [erro, setErro] = useState("");
   const ir = useNavigate();
-  const pedir = (e: FormEvent) => {
+  const pedir = async (e: FormEvent) => {
     e.preventDefault();
     if (!email.includes("@")) return setErro("Informe um e-mail válido.");
-    setErro("");
-    setEnviado(true);
+    try {
+      await chamar("/auth/funcionario/codigo", { metodo: "POST", corpo: { email }, autenticado: false });
+      setErro("");
+      setEnviado(true);
+    } catch (x) {
+      setErro(msg(x));
+    }
   };
-  const verificar = (e: FormEvent) => {
+  const verificar = async (e: FormEvent) => {
     e.preventDefault();
     if (!/^\d{6}$/.test(codigo)) return setErro("O código tem 6 dígitos.");
-    ir("/funcionario");
+    try {
+      const r = await chamar<Entrada>("/auth/funcionario/verificar", { metodo: "POST", corpo: { email, codigo }, autenticado: false });
+      sessao.guardar(r.accessToken);
+      ir("/funcionario");
+    } catch (x) {
+      setErro(msg(x));
+    }
   };
   return (
     <Cartao titulo="Entrar como funcionário" texto="Enviaremos um código de 6 dígitos para o seu e-mail cadastrado.">

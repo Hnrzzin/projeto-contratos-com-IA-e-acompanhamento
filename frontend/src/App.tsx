@@ -9,7 +9,8 @@ import { Contrato } from "./paginas/Contrato";
 import { Acompanhamento } from "./paginas/Acompanhamento";
 import { Empresa } from "./paginas/Empresa";
 import { EntrarAdm, EntrarFuncionario } from "./paginas/Entrar";
-import { DetalheEtapa, EtapasDoContrato, MoldeFuncionario, Pendencias, ProvedorFuncionario } from "./paginas/Funcionario";
+import { Protegido } from "./componentes/Protegido";
+import { DetalheEtapa, EtapasDoContrato, MoldeFuncionario, Pendencias } from "./paginas/Funcionario";
 import { Placeholder } from "./paginas/Placeholder";
 
 // Telas principais (D-50): Nova elaboração, Formalização e assinaturas, Gestão operacional.
@@ -20,18 +21,14 @@ export function App() {
       <Route path="/entrar" element={<EntrarAdm />} />
       <Route path="/entrar/funcionario" element={<EntrarFuncionario />} />
       <Route path="/empresa/:token" element={<Empresa />} />
-      <Route
-        path="/funcionario"
-        element={
-          <ProvedorFuncionario>
-            <MoldeFuncionario />
-          </ProvedorFuncionario>
-        }
-      >
-        <Route index element={<Pendencias />} />
-        <Route path="contrato/:codigo" element={<EtapasDoContrato />} />
-        <Route path="etapa/:id" element={<DetalheEtapa />} />
+      <Route element={<Protegido papel="funcionario" />}>
+        <Route path="/funcionario" element={<MoldeFuncionario />}>
+          <Route index element={<Pendencias />} />
+          <Route path="contrato/:codigo" element={<EtapasDoContrato />} />
+          <Route path="etapa/:id" element={<DetalheEtapa />} />
+        </Route>
       </Route>
+      <Route element={<Protegido papel="adm" />}>
       <Route element={<Shell />}>
         <Route index element={<Navigate to="/elaboracao/nova" replace />} />
         <Route path="/elaboracao/nova" element={<NovaElaboracao />} />
@@ -49,6 +46,7 @@ export function App() {
         <Route path="/elaboracao/biblioteca" element={<Biblioteca />} />
         <Route path="/elaboracao/configuracoes" element={<Configuracoes />} />
         <Route path="*" element={<Navigate to="/elaboracao/nova" replace />} />
+      </Route>
       </Route>
     </Routes>
   );
