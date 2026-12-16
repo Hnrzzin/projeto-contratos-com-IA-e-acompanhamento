@@ -6,7 +6,8 @@ import { ErroDominio, type Clausula, type Contrato, type Mensagem } from "./tipo
 
 const CL = (n: string, titulo: string, texto: string, ok = false): Clausula => ({ numero: n, titulo, texto, estado: ok ? "Aprovada" : "Pendente" });
 
-function dadosIniciais(): Contrato[] {
+/** Dados fictícios iniciais; também usados para popular o SQLite quando vazio. */
+export function dadosIniciais(): Contrato[] {
   const clausulas = (aprov: number): Clausula[] => [
     CL("01", "Objeto do contrato", "Prestação de serviços de suporte técnico conforme o escopo acordado entre as partes.", aprov >= 1),
     CL("02", "Prazo de vigência", "O contrato terá vigência de 12 meses, contados a partir da assinatura pelas partes.", aprov >= 2),
@@ -74,7 +75,7 @@ function dadosIniciais(): Contrato[] {
   ];
 }
 
-function hoje(): string {
+export function hoje(): string {
   return new Date().toLocaleDateString("pt-BR");
 }
 

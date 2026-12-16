@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { criarApp } from "./app.js";
+import { criarBancoSqlite } from "./banco-sqlite.js";
+import { criarBancoSimulado } from "./banco-simulado.js";
+
+function pastaTemp() {
+  const pasta = mkdtempSync(join(tmpdir(), "banco-sqlite-"));
+  return { caminho: join(pasta, "teste.db"), limpar: () => rmSync(pasta, { recursive: true, force: true }) };
+}
+
+test("SQLite vazio recebe os mesmos dados fictícios do banco simulado", async () => {
+  const b = criarBancoSqlite(":memory:");
+  assert.deepEqual(await b.listarContratos(), await criarBancoSimulado().listarContratos());
+  b.fechar();
+});
+
+test("criar, listar, buscar e avançar etapa", async () => {
+  const b = criarBancoSqlite(":memory:");
+  const novo = await b.criarContrato({
+    titulo: "Contrato de teste",
+    empresa: "Empresa Exemplo Ltda.",
+    responsavel: "Funcionário Exemplo",
+    etapa: "contexto",
+    elaboracao: "Em andamento",
+    clausulas: [{ numero: "01", titulo: "Objeto", texto: "Texto.", estado: "Pendente" }],
+    mensagens: [{ papel: "usuario", autor: "Funcionário Exemplo", hora: "10:00", texto: "Oi", anexo: { arquivo: "a.pdf", tamanho: "1 KB" } }],
+  });
+  assert.equal(novo.codigo, "CTR-005");
+  assert.equal((await b.listarContratos()).length, 5);
+  assert.deepEqual(await b.buscarContrato("CTR-005"), novo);
+  assert.equal(await b.buscarContrato("CTR-999"), undefined);
+  assert.equal((await b.avancarEtapa("CTR-005")).etapa, "revisao");
+  await assert.rejects(() => b.avancarEtapa("CTR-005"), /Aprove todas/);
+  assert.equal((await b.aprovarClausula("CTR-005", "01")).clausulas[0].estado, "Aprovada");
+  assert.equal((await b.avancarEtapa("CTR-005")).etapa, "formalizacao");
+  const ms = await b.adicionarMensagens("CTR-005", [{ papel: "assistente", autor: "Assistente Novale", hora: "10:01", texto: "Ok" }]);
+  assert.equal(ms.mensagens.length, 2);
+  await assert.rejects(() => b.avancarEtapa("CTR-999"), /não encontrado/);
+  b.fechar();
+});
+
+test("reiniciar o processo mantém os dados (reabrir o arquivo)", async () => {
+  const t = pastaTemp();
+  try {
+    const a = criarBancoSqlite(t.caminho);
+    const c = await a.criarContrato({ titulo: "Persistente", empresa: "E", responsavel: "R", etapa: "contexto", elaboracao: "Em andamento", clausulas: [{ numero: "01", titulo: "T", texto: "x", estado: "Pendente" }], mensagens: [] });
+    await a.avancarEtapa(c.codigo);
+    await a.rejeitarClausula(c.codigo, "01", "Motivo");
+    await a.alterarClausula("CTR-001", "02", "Vigência de 24 meses.");
+    a.fechar();
+
+    const b = criarBancoSqlite(t.caminho);
+    assert.equal((await b.listarContratos()).length, 5, "não repete os dados iniciais");
+    const lido = await b.buscarContrato(c.codigo);
+    assert.equal(lido?.etapa, "revisao");
+    assert.equal(lido?.clausulas[0].estado, "Rejeitada");
+    assert.equal(lido?.clausulas[0].motivo, "Motivo");
+    const cl = (await b.buscarContrato("CTR-001"))?.clausulas[1];
+    assert.equal(cl?.estado, "Alterada");
+    assert.equal(cl?.texto, "Vigência de 24 meses.");
+    assert.match(cl?.textoOriginal ?? "", /12 meses/);
+    b.fechar();
+
+    const bd = new DatabaseSync(t.caminho);
+    assert.equal((bd.prepare("SELECT COUNT(*) AS n FROM migracoes_aplicadas").get() as { n: number }).n, 1, "migração aplicada uma vez");
+    bd.close();
+  } finally {
+    t.limpar();
+  }
+});
+
+test("restrições do esquema recusam estado inválido", () => {
+  const b = criarBancoSqlite(":memory:", { semDadosIniciais: true });
+  b.fechar();
+  const t = pastaTemp();
+  try {
+    criarBancoSqlite(t.caminho, { semDadosIniciais: true }).fechar();
+    const bd = new DatabaseSync(t.caminho);
+    assert.throws(() => bd.exec("INSERT INTO contratos (codigo, numero, titulo, empresa, responsavel, etapa, elaboracao, criado_em, atualizado_em) VALUES ('X', 1, 't', 'e', 'r', 'invalida', 'Em andamento', 'a', 'b')"), /CHECK/);
+    bd.close();
+  } finally {
+    t.limpar();
+  }
+});
+
+test("API com SQLite: mesmas rotas e respostas; fluxo de revisão com rejeitar/alterar", async () => {
+  const banco = criarBancoSqlite(":memory:");
+  const a = criarApp(banco);
+  const post = (url: string, payload?: object) => a.inject({ method: "POST", url, payload });
+  assert.equal((await a.inject({ method: "GET", url: "/contratos" })).json().length, 4);
+  const c = (await post("/elaboracoes", { mensagem: "Contrato de serviços" })).json();
+  assert.equal(c.codigo, "CTR-005");
+  assert.equal((await post(`/contratos/${c.codigo}/avancar-etapa`)).json().etapa, "revisao");
+  assert.equal((await post(`/contratos/${c.codigo}/clausulas/01/rejeitar`, { motivo: "x" })).json().clausulas[0].estado, "Rejeitada");
+  assert.equal((await post(`/contratos/${c.codigo}/clausulas/02/alterar`, { texto: "Novo texto." })).json().clausulas[1].estado, "Alterada");
+  assert.equal((await post(`/contratos/${c.codigo}/avancar-etapa`)).statusCode, 409);
+  for (const n of ["01", "02", "03"]) assert.equal((await post(`/contratos/${c.codigo}/clausulas/${n}/aprovar`)).statusCode, 200);
+  assert.equal((await post(`/contratos/${c.codigo}/avancar-etapa`)).json().etapa, "formalizacao");
+  assert.equal((await post("/contratos/CTR-003/avancar-etapa")).statusCode, 409);
+  assert.equal((await a.inject({ method: "GET", url: "/contratos/CTR-999" })).statusCode, 404);
+  banco.fechar();
+});
+
+test("sem CAMINHO_BANCO os testes não criam arquivo de banco", () => {
+  assert.equal(existsSync(join(process.cwd(), "dados")), false);
+});
