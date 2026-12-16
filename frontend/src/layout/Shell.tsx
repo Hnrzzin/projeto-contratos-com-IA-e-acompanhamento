@@ -1,8 +1,7 @@
 import { Lock } from "lucide-react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { MENU_BASE, MENU_ELABORACAO, type ItemMenu } from "../navegacao";
-import { BarChart3, FileSignature, Folder, PenLine, Users } from "lucide-react";
-import { SeloVisao } from "../componentes/visao";
+import { Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -18,12 +17,11 @@ function Marca() {
   );
 }
 
-function Grupo({ titulo, visao, children }: { titulo: string; visao?: boolean; children: ReactNode }) {
+function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <div className="flex w-full flex-col gap-[3px]">
       <div className="flex items-center gap-2 px-2 pb-1">
         <p className="text-[10px] font-bold tracking-[1.4px] text-nv-side-muted">{titulo}</p>
-        {visao && <SeloVisao escuro />}
       </div>
       {children}
     </div>
@@ -46,11 +44,10 @@ function Item({ rotulo, para, icone: Icone, ativo }: { rotulo: string; para: str
 }
 
 function BarraLateral() {
-  const { pathname, search } = useLocation();
-  const aba = new URLSearchParams(search).get("aba");
+  const { pathname } = useLocation();
   const naRevisao = pathname.startsWith("/elaboracao/contrato/");
   const ativoElab = (m: ItemMenu) =>
-    m.para === "/elaboracao/nova" ? false : pathname === m.para || (m.para === "/elaboracao/em-andamento" && naRevisao);
+    m.para === "/elaboracao/nova" ? false : pathname === m.para || (m.para === "/elaboracao/em-andamento" && naRevisao) || (m.para === "/elaboracao/historico" && pathname.startsWith("/contratos/"));
   return (
     <aside className="flex w-[244px] shrink-0 flex-col gap-5 overflow-auto bg-nv-navy px-3 pt-5 pb-4">
       <Marca />
@@ -67,13 +64,7 @@ function BarraLateral() {
           <Item key={m.para} rotulo={m.rotulo} para={m.para} icone={m.icone} ativo={ativoElab(m)} />
         ))}
       </Grupo>
-      <Grupo titulo="FORMALIZAÇÃO" visao>
-        <Item rotulo="Documentos gerados" para="/formalizacao" icone={FileSignature} ativo={pathname === "/formalizacao" && !aba} />
-        <Item rotulo="Em assinatura" para="/formalizacao?aba=assinatura" icone={PenLine} ativo={pathname === "/formalizacao" && aba === "assinatura"} />
-        <Item rotulo="Documentos assinados" para="/formalizacao?aba=assinados" icone={Folder} ativo={pathname === "/formalizacao" && aba === "assinados"} />
-      </Grupo>
-      <Grupo titulo="GESTÃO OPERACIONAL" visao>
-        <Item rotulo="Carteira de contratos" para="/operacao" icone={BarChart3} ativo={pathname === "/operacao"} />
+      <Grupo titulo="ACOMPANHAMENTO">
         <Item rotulo="Acompanhamento" para="/acompanhamento" icone={Users} ativo={pathname === "/acompanhamento"} />
       </Grupo>
       <Grupo titulo="BASE DE ELABORAÇÃO">

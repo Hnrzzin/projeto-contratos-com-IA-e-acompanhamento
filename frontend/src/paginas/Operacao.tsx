@@ -205,7 +205,7 @@ export function Operacao() {
           icone={Check}
           titulo="Contrato não encontrado"
           texto="O código informado não está na carteira de demonstração."
-          acao={<Botao variante="secundario" para="/operacao">Ver a carteira</Botao>}
+          acao={<Botao variante="secundario" para="/elaboracao/historico">Ir ao histórico</Botao>}
         />
       </Pagina>
     );
@@ -214,7 +214,6 @@ export function Operacao() {
 }
 
 function CarteiraContrato({ contrato }: { contrato: ContratoGestao }) {
-  const [, setParams] = useSearchParams();
   const [filtro, setFiltro] = useState<"Todas" | Categoria>("Todas");
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const [sobrescritas, setSobrescritas] = useState<Sobrescritas>({});
@@ -252,24 +251,6 @@ function CarteiraContrato({ contrato }: { contrato: ContratoGestao }) {
           { valor: dois(contagem.aceitos), rotulo: "Aceito" },
         ]}
       />
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Contrato">
-        {GESTAO.map((c) => {
-          const ativo = c.codigo === contrato.codigo;
-          return (
-            <button
-              key={c.codigo}
-              type="button"
-              aria-pressed={ativo}
-              onClick={() => setParams({ contrato: c.codigo })}
-              className={`cursor-pointer rounded-full border px-[14px] py-[7px] text-[12px] font-semibold ${
-                ativo ? "border-nv-primary bg-nv-primary text-white" : "border-nv-line bg-white text-nv-ink hover:bg-nv-step-off"
-              }`}
-            >
-              {`${c.titulo} — ${c.empresa}`}
-            </button>
-          );
-        })}
-      </div>
       <Hierarquia c={contrato} />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Categoria da atividade">
         <span className="text-[12px] text-nv-muted">Atividades:</span>
@@ -305,9 +286,9 @@ function CarteiraContrato({ contrato }: { contrato: ContratoGestao }) {
       </p>
       <NotaContexto
         icone={Check}
-        titulo="O documento assinado permanece na formalização"
-        texto="Volte à fila de assinaturas para consultar a situação do documento e sua origem."
-        acao={<Botao variante="secundario" para="/formalizacao?aba=assinados">Voltar à formalização</Botao>}
+        titulo="Tudo deste contrato está nos detalhes"
+        texto="Volte aos detalhes para ver a elaboração e a formalização."
+        acao={<Botao variante="secundario" para={`/contratos/${contrato.codigo}`}>Voltar aos detalhes</Botao>}
       />
     </Pagina>
   );

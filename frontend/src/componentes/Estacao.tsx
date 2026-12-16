@@ -2,26 +2,6 @@ import { ArrowUp, FileText, Paperclip, Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Etiqueta } from "./ui";
 
-const ETAPAS = ["Contexto e minuta", "Revisão humana", "Formalização", "Gestão operacional"];
-
-export function EtapasCiclo({ atual }: { atual: 1 | 2 | 3 | 4 }) {
-  return (
-    <div className="flex w-full shrink-0 items-center gap-3 rounded-[9px] border border-nv-line bg-white px-3 py-[9px]">
-      {ETAPAS.map((nome, i) => {
-        const ativa = i + 1 === atual;
-        return (
-          <div key={nome} className={`flex min-w-0 flex-1 items-center gap-2 rounded-[5px] px-[9px] py-[5px] ${ativa ? "bg-nv-tint" : ""}`}>
-            <span className={`rounded-md px-2 py-1 text-[11px] leading-4 font-semibold ${ativa ? "bg-nv-primary text-white" : "bg-nv-step-off text-nv-muted"}`}>
-              {String(i + 1).padStart(2, "0")}
-            </span>
-            <span className={`text-[12px] leading-[17px] whitespace-nowrap ${ativa ? "font-semibold text-nv-primary" : "font-medium text-nv-muted"}`}>{nome}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export function TituloElaboracao({ trilha, titulo, status }: { trilha: string; titulo: string; status: ReactNode }) {
   return (
     <div className="flex w-full shrink-0 items-center gap-3">

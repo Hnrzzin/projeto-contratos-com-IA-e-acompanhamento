@@ -2,7 +2,7 @@ import { FileText } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/contratos";
-import { Estacao, EtapasCiclo, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
+import { Estacao, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
 import { Botao, Etiqueta } from "../componentes/ui";
 
 export function NovaElaboracao() {
@@ -20,7 +20,6 @@ export function NovaElaboracao() {
   return (
     <PaginaEstacao>
       <TituloElaboracao trilha={"ELABORAÇÃO  /  NOVA"} titulo="Nova elaboração" status={<Etiqueta>Rascunho não iniciado</Etiqueta>} />
-      <EtapasCiclo atual={1} />
       <Estacao>
         <PainelConversa placeholder="Descreva o contrato que você precisa…" onEnviar={criar}>
           <div className="flex flex-1 flex-col justify-center gap-[14px] px-[18px] py-[22px]">

@@ -3,10 +3,8 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, useContrato, type Clausula, type Contrato as ContratoT } from "../api/contratos";
 import { Carregando, ChipAssinatura, ChipElaboracao } from "../componentes/estados";
-import { Estacao, EtapasCiclo, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
+import { Estacao, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
 import { Botao, Etiqueta, Status, type TomStatus } from "../componentes/ui";
-
-const NUM_ETAPA = { contexto: 1, revisao: 2, formalizacao: 3, gestao: 4 } as const;
 
 function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
@@ -196,7 +194,6 @@ export function Contrato() {
   return (
     <PaginaEstacao>
       <TituloElaboracao trilha={`ELABORAÇÃO  /  ${c.codigo}`} titulo={c.titulo} status={<ChipElaboracao c={c} />} />
-      <EtapasCiclo atual={NUM_ETAPA[c.etapa]} />
       {erro && (
         <p role="alert" className="shrink-0 rounded-md bg-nv-pend-bg px-3 py-2 text-[12px] leading-[17px] text-nv-pend-fg">
           {erro}

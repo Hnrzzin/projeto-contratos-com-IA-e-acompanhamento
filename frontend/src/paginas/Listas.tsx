@@ -1,4 +1,5 @@
 import { Clock, FileText, PenLine, ShieldCheck } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import type { Contrato } from "../api/contratos";
 import { useContratos } from "../api/contratos";
 import { Carregando, ChipElaboracao } from "../componentes/estados";
@@ -6,9 +7,10 @@ import { Botao, CabecalhoPagina, CelulaPrincipal, Destaque, LinkAcao, NotaContex
 
 const TRILHA = "01  /  ELABORAÇÃO CONTRATUAL";
 const rotulo = (n: number) => (n === 1 ? "1 registro" : `${n} registros`);
-const abrir = (c: Contrato) => `/elaboracao/contrato/${c.codigo}`;
+const detalhes = (c: Contrato) => `/contratos/${c.codigo}`;
 
 export function EmAndamento() {
+  const ir = useNavigate();
   const { contratos, erro } = useContratos();
   if (!contratos) return <Carregando erro={erro} />;
   const atual = contratos.filter((c) => ["Em andamento", "Aguardando informações", "Em revisão"].includes(c.elaboracao));
@@ -27,20 +29,21 @@ export function EmAndamento() {
           sobretitulo={`ÚLTIMA ELABORAÇÃO  /  ${ultima.codigo}`}
           titulo={ultima.titulo}
           texto={`${ultima.empresa} · Última atualização em ${ultima.atualizadoEm}`}
-          acao={<Botao variante="secundario" para={abrir(ultima)}>Retomar elaboração</Botao>}
+          acao={<Botao variante="secundario" para={`/elaboracao/contrato/${ultima.codigo}`}>Retomar elaboração</Botao>}
         />
       )}
       <Tabela
         titulo="Elaborações atuais"
         contagem={rotulo(atual.length)}
         linhas={atual}
+        aoClicar={(c) => ir(detalhes(c))}
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={c.codigo} /> },
           { rotulo: "EMPRESA", largura: 190, celula: (c) => <Texto>{c.empresa}</Texto> },
           { rotulo: "RESPONSÁVEL", largura: 153, celula: (c) => <Texto>{c.responsavel}</Texto> },
           { rotulo: "STATUS", largura: 130, celula: (c) => <ChipElaboracao c={c} /> },
           { rotulo: "ATUALIZAÇÃO", largura: 105, celula: (c) => <Texto>{c.atualizadoEm}</Texto> },
-          { rotulo: "ACESSO", largura: 70, celula: (c) => <LinkAcao para={abrir(c)}>Abrir</LinkAcao> },
+          { rotulo: "ACESSO", largura: 90, celula: (c) => <LinkAcao para={detalhes(c)}>Detalhes</LinkAcao> },
         ]}
       />
       <NotaContexto icone={ShieldCheck} titulo="A elaboração continua na revisão humana" texto="A minuta só é aprovada internamente depois da aprovação de todas as cláusulas." />
@@ -49,6 +52,7 @@ export function EmAndamento() {
 }
 
 export function Historico() {
+  const ir = useNavigate();
   const { contratos, erro } = useContratos();
   if (!contratos) return <Carregando erro={erro} />;
   return (
@@ -58,24 +62,14 @@ export function Historico() {
         titulo="Todos os contratos"
         contagem={rotulo(contratos.length)}
         linhas={contratos}
+        aoClicar={(c) => ir(detalhes(c))}
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={c.codigo} /> },
           { rotulo: "EMPRESA", largura: 196, celula: (c) => <Texto>{c.empresa}</Texto> },
           { rotulo: "RESPONSÁVEL", largura: 145, celula: (c) => <Texto>{c.responsavel}</Texto> },
           { rotulo: "STATUS", largura: 150, celula: (c) => <ChipElaboracao c={c} /> },
           { rotulo: "ATUALIZAÇÃO", largura: 110, celula: (c) => <Texto>{c.atualizadoEm}</Texto> },
-          {
-            rotulo: "ACESSO",
-            largura: 90,
-            celula: (c) =>
-              c.elaboracao === "Arquivada" ? (
-                <Texto>—</Texto>
-              ) : c.etapa === "formalizacao" ? (
-                <LinkAcao para="/formalizacao">Ver lista</LinkAcao>
-              ) : (
-                <LinkAcao para={abrir(c)}>{c.elaboracao === "Aprovada internamente" ? "Ver" : "Abrir"}</LinkAcao>
-              ),
-          },
+          { rotulo: "ACESSO", largura: 90, celula: (c) => <LinkAcao para={detalhes(c)}>Detalhes</LinkAcao> },
         ]}
       />
       <NotaContexto icone={Clock} titulo="Arquivar preserva o registro" texto="A versão arquivada e os registros anteriores permanecem no histórico contratual." />
@@ -84,6 +78,7 @@ export function Historico() {
 }
 
 export function Finalizados() {
+  const ir = useNavigate();
   const { contratos, erro } = useContratos();
   if (!contratos) return <Carregando erro={erro} />;
   const lista = contratos.filter((c) => c.elaboracao === "Aprovada internamente");
@@ -93,12 +88,12 @@ export function Finalizados() {
         trilha={TRILHA}
         titulo="Contratos finalizados"
         subtitulo="Consulte as minutas concluídas. A assinatura é acompanhada em um domínio separado."
-        acao={<Botao para="/formalizacao">Fila de assinaturas →</Botao>}
       />
       <Tabela
         titulo="Contratos concluídos"
         contagem={rotulo(lista.length)}
         linhas={lista}
+        aoClicar={(c) => ir(detalhes(c))}
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={c.codigo} /> },
           { rotulo: "EMPRESA", largura: 192, celula: (c) => <Texto>{c.empresa}</Texto> },
@@ -106,14 +101,10 @@ export function Finalizados() {
           { rotulo: "CRIAÇÃO", largura: 105, celula: (c) => <Texto>{c.criadoEm}</Texto> },
           { rotulo: "FINALIZAÇÃO", largura: 106, celula: (c) => <Texto>{c.atualizadoEm}</Texto> },
           { rotulo: "STATUS", largura: 98, celula: (c) => <ChipElaboracao c={c} comoFinalizado /> },
+          { rotulo: "ACESSO", largura: 90, celula: (c) => <LinkAcao para={detalhes(c)}>Detalhes</LinkAcao> },
         ]}
       />
-      <NotaContexto
-        icone={PenLine}
-        titulo="Finalizado não significa assinado"
-        texto="O PDF definitivo conclui a elaboração. O envio e o retorno das assinaturas ficam na fila de formalização."
-        acao={<Botao variante="secundario" para="/formalizacao">Acompanhar assinaturas</Botao>}
-      />
+      <NotaContexto icone={PenLine} titulo="Finalizado não significa assinado" texto="Abra os detalhes do contrato para ver a assinatura e a gestão operacional." />
     </Pagina>
   );
 }

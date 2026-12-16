@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./layout/Shell";
 import { Biblioteca, Configuracoes, Empresas, Funcionarios } from "./paginas/Base";
-import { Formalizacao } from "./paginas/Formalizacao";
+import { DetalheContrato } from "./paginas/DetalheContrato";
 import { Operacao } from "./paginas/Operacao";
 import { EmAndamento, Finalizados, Historico } from "./paginas/Listas";
 import { NovaElaboracao } from "./paginas/NovaElaboracao";
@@ -32,7 +32,8 @@ export function App() {
       <Route element={<Shell />}>
         <Route index element={<Navigate to="/elaboracao/nova" replace />} />
         <Route path="/elaboracao/nova" element={<NovaElaboracao />} />
-        <Route path="/formalizacao" element={<Formalizacao />} />
+        <Route path="/contratos/:codigo" element={<DetalheContrato />} />
+        <Route path="/formalizacao" element={<Navigate to="/elaboracao/historico" replace />} />
         <Route path="/operacao" element={<Operacao />} />
         <Route path="/acompanhamento" element={<Acompanhamento />} />
         <Route path="/elaboracao/contrato/:codigo" element={<Contrato />} />

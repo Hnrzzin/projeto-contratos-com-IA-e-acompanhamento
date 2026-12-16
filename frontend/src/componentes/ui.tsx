@@ -88,7 +88,7 @@ export function Pagina({ children }: { children: ReactNode }) {
 
 export type Coluna<T> = { rotulo: string; largura?: number; celula: (linha: T) => ReactNode };
 
-export function Tabela<T>({ titulo, contagem, colunas, linhas }: { titulo: string; contagem: string; colunas: Coluna<T>[]; linhas: T[] }) {
+export function Tabela<T>({ titulo, contagem, colunas, linhas, aoClicar }: { titulo: string; contagem: string; colunas: Coluna<T>[]; linhas: T[]; aoClicar?: (linha: T) => void }) {
   const estiloColuna = (c: Coluna<T>) => (c.largura ? { width: c.largura, flexShrink: 0 } : { flex: "1 0 0", minWidth: 1 });
   return (
     <section className="flex w-full flex-col overflow-hidden rounded-[10px] border border-nv-line bg-white">
@@ -105,7 +105,11 @@ export function Tabela<T>({ titulo, contagem, colunas, linhas }: { titulo: strin
         ))}
       </div>
       {linhas.map((linha, i) => (
-        <div key={i} className="flex min-h-[62px] items-center gap-3 border-t border-nv-line px-[18px] py-[15px]">
+        <div
+          key={i}
+          onClick={aoClicar ? () => aoClicar(linha) : undefined}
+          className={`flex min-h-[62px] items-center gap-3 border-t border-nv-line px-[18px] py-[15px] ${aoClicar ? "cursor-pointer hover:bg-nv-panel" : ""}`}
+        >
           {colunas.map((c) => (
             <div key={c.rotulo} style={estiloColuna(c)} className="min-w-0">
               {c.celula(linha)}
