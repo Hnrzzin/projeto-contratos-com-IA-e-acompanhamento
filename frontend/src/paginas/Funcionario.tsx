@@ -1,0 +1,157 @@
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { Link, Outlet, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
+import { Etiqueta, Pagina, Status, Tabela, CelulaPrincipal, Texto, LinkAcao, NotaContexto } from "../componentes/ui";
+import { formatarData, MINHAS_ETAPAS, prioridadeDoPrazo, type EtapaFuncionario, type Prioridade } from "../fixtures/perfis";
+
+const TOM: Record<Prioridade, "rejeitada" | "pendente" | "arquivado"> = { Alta: "rejeitada", Média: "pendente", Baixa: "arquivado" };
+
+/** Moldura do funcionário: sem menu do ADM, só as próprias pendências. */
+export function MoldeFuncionario() {
+  const ir = useNavigate();
+  return (
+    <div className="flex h-full flex-col bg-nv-bg">
+      <header className="flex items-center gap-3 bg-nv-navy px-6 py-3">
+        <Link to="/funcionario" className="text-[16px] font-bold text-white">novale <span className="text-[9px] tracking-[1.8px] text-nv-side-text">CONTRATOS</span></Link>
+        <span className="flex-1 text-[12px] text-nv-side-text">Minhas pendências</span>
+        <button type="button" onClick={() => ir("/entrar/funcionario")} className="inline-flex items-center gap-2 text-[12px] font-semibold text-nv-side-text hover:text-white">
+          <LogOut size={14} /> Sair
+        </button>
+      </header>
+      <main className="min-w-0 flex-1 overflow-auto">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+// Estado local do protótipo: a conclusão só vale nesta sessão do navegador (T-031 liga ao backend).
+function useEtapas() {
+  const [etapas, setEtapas] = useState<EtapaFuncionario[]>(MINHAS_ETAPAS);
+  const concluir = (id: string) => setEtapas((l) => l.map((e) => (e.id === id ? { ...e, concluida: true } : e)));
+  return { etapas, concluir };
+}
+
+const Ctx = createContext<ReturnType<typeof useEtapas> | null>(null);
+export function ProvedorFuncionario({ children }: { children: ReactNode }) {
+  const v = useEtapas();
+  return <Ctx.Provider value={v}>{children}</Ctx.Provider>;
+}
+const useMinhas = () => {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("fora do provedor");
+  return v;
+};
+
+/** Lista de pendências agrupada por contrato: código, etapas pendentes, próxima entrega e prioridade. */
+export function Pendencias() {
+  const { etapas } = useMinhas();
+  const pendentes = etapas.filter((e) => !e.concluida);
+  const porContrato = [...new Set(pendentes.map((e) => e.contrato))].map((codigo) => {
+    const lista = pendentes.filter((e) => e.contrato === codigo);
+    const proxima = lista.reduce((a, b) => (a.prazo <= b.prazo ? a : b));
+    return { codigo, qtd: lista.length, proxima, primeira: proxima.id };
+  });
+  porContrato.sort((a, b) => a.proxima.prazo.getTime() - b.proxima.prazo.getTime());
+  return (
+    <Pagina>
+      <h1 className="text-[28px] leading-[40px] font-semibold text-nv-ink">Minhas pendências</h1>
+      {porContrato.length === 0 ? (
+        <NotaContexto icone={CheckCircle2} titulo="Nenhuma pendência" texto="Você não tem etapas pendentes." />
+      ) : (
+        <Tabela
+          titulo="Contratos com etapas atribuídas a você"
+          contagem={`${porContrato.length} ${porContrato.length === 1 ? "contrato" : "contratos"}`}
+          linhas={porContrato}
+          colunas={[
+            { rotulo: "CONTRATO", celula: (l) => <CelulaPrincipal titulo={l.codigo} /> },
+            { rotulo: "ETAPAS PENDENTES", largura: 140, celula: (l) => <Texto>{l.qtd}</Texto> },
+            { rotulo: "PRÓXIMA ENTREGA", largura: 140, celula: (l) => <Texto>{formatarData(l.proxima.prazo)}</Texto> },
+            { rotulo: "PRIORIDADE", largura: 110, celula: (l) => <Status tom={TOM[prioridadeDoPrazo(l.proxima.prazo)]}>{prioridadeDoPrazo(l.proxima.prazo)}</Status> },
+            { rotulo: "ACESSO", largura: 80, celula: (l) => <LinkAcao para={`/funcionario/contrato/${l.codigo}`}>Abrir</LinkAcao> },
+          ]}
+        />
+      )}
+      <NotaContexto icone={ShieldCheck} titulo="Só o que é seu" texto="Aqui aparecem apenas as etapas atribuídas a você. A prioridade é calculada pelo prazo." />
+    </Pagina>
+  );
+}
+
+/** Etapas do contrato, só as do funcionário. */
+export function EtapasDoContrato() {
+  const { codigo } = useParams();
+  const { etapas } = useMinhas();
+  const lista = etapas.filter((e) => e.contrato === codigo);
+  if (lista.length === 0) return (
+    <Pagina>
+      <Voltar para="/funcionario" />
+      <NotaContexto icone={ShieldCheck} titulo="Contrato não encontrado" texto="Este contrato não tem etapas atribuídas a você." />
+    </Pagina>
+  );
+  return (
+    <Pagina>
+      <Voltar para="/funcionario" />
+      <h1 className="text-[28px] leading-[40px] font-semibold text-nv-ink">{codigo}</h1>
+      <Tabela
+        titulo="Suas etapas"
+        contagem={`${lista.length}`}
+        linhas={lista}
+        colunas={[
+          { rotulo: "ETAPA", celula: (e) => <CelulaPrincipal titulo={e.etapa} codigo={e.modulo} /> },
+          { rotulo: "PRAZO", largura: 110, celula: (e) => <Texto>{formatarData(e.prazo)}</Texto> },
+          { rotulo: "SITUAÇÃO", largura: 120, celula: (e) => (e.concluida ? <Status tom="aprovada">Concluída</Status> : <Status tom={TOM[prioridadeDoPrazo(e.prazo)]}>{prioridadeDoPrazo(e.prazo)}</Status>) },
+          { rotulo: "ACESSO", largura: 80, celula: (e) => <LinkAcao para={`/funcionario/etapa/${e.id}`}>Abrir</LinkAcao> },
+        ]}
+      />
+    </Pagina>
+  );
+}
+
+function Voltar({ para }: { para: string }) {
+  return (
+    <Link to={para} className="inline-flex items-center gap-2 text-[12px] font-semibold text-nv-primary">
+      <ArrowLeft size={14} /> Voltar
+    </Link>
+  );
+}
+
+/** Detalhe da etapa: só campos permitidos e a ação de concluir. Nunca valores ou colegas. */
+export function DetalheEtapa() {
+  const { id } = useParams();
+  const { etapas, concluir } = useMinhas();
+  const e = etapas.find((x) => x.id === id);
+  if (!e) return (
+    <Pagina>
+      <Voltar para="/funcionario" />
+      <NotaContexto icone={ShieldCheck} titulo="Etapa não encontrada" texto="Esta etapa não está atribuída a você." />
+    </Pagina>
+  );
+  const campos: [string, string][] = [
+    ["Contrato", e.contrato],
+    ["Módulo", e.modulo],
+    ["Etapa", e.etapa],
+    ["Critério de aceite", e.criterio ?? "Não informado"],
+    ["Data", formatarData(e.prazo)],
+  ];
+  return (
+    <Pagina>
+      <Voltar para={`/funcionario/contrato/${e.contrato}`} />
+      <h1 className="text-[28px] leading-[40px] font-semibold text-nv-ink">{e.etapa}</h1>
+      <section className="flex w-full max-w-[640px] flex-col overflow-hidden rounded-[11px] border border-nv-line bg-white">
+        {campos.map(([r, v]) => (
+          <div key={r} className="flex items-center gap-[10px] border-t border-nv-line px-[18px] py-[13px] first:border-t-0">
+            <span className="w-[150px] text-[12px] font-medium text-nv-muted">{r}</span>
+            <span className="text-[13px] font-semibold text-nv-ink">{v}</span>
+          </div>
+        ))}
+      </section>
+      {e.concluida ? (
+        <Etiqueta cor="assinado">Etapa concluída</Etiqueta>
+      ) : (
+        <button type="button" onClick={() => concluir(e.id)} className="w-fit rounded-[7px] bg-nv-primary px-4 py-2 text-[13px] font-semibold text-white hover:brightness-110">
+          Concluir etapa
+        </button>
+      )}
+    </Pagina>
+  );
+}

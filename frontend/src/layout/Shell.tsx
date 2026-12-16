@@ -1,7 +1,7 @@
 import { Lock } from "lucide-react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { MENU_BASE, MENU_ELABORACAO, type ItemMenu } from "../navegacao";
-import { BarChart3, FileSignature, Folder, PenLine } from "lucide-react";
+import { BarChart3, FileSignature, Folder, PenLine, Users } from "lucide-react";
 import { SeloVisao } from "../componentes/visao";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -74,6 +74,7 @@ function BarraLateral() {
       </Grupo>
       <Grupo titulo="GESTÃO OPERACIONAL" visao>
         <Item rotulo="Carteira de contratos" para="/operacao" icone={BarChart3} ativo={pathname === "/operacao"} />
+        <Item rotulo="Acompanhamento" para="/acompanhamento" icone={Users} ativo={pathname === "/acompanhamento"} />
       </Grupo>
       <Grupo titulo="BASE DE ELABORAÇÃO">
         {MENU_BASE.map((m) => (
