@@ -1,6 +1,8 @@
 import Fastify from "fastify";
 import type { BancoContratos } from "./banco.js";
 import { criarBancoSimulado } from "./banco-simulado.js";
+import { registrarRotasAuth } from "./auth/rotas-auth.js";
+import type { DependenciasAuth } from "./auth/tipos-auth.js";
 import { montarMinuta, responderAssistente } from "./respostas-ia.js";
 import { ErroDominio, type Mensagem } from "./tipos.js";
 
@@ -16,7 +18,7 @@ function textoValido(v: unknown): string {
   return v.trim();
 }
 
-export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false) {
+export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth) {
   const app = Fastify({ logger });
   const urlBaseServicoIa = process.env.URL_SERVICO_IA ?? "http://127.0.0.1:8000";
 
@@ -24,6 +26,8 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     if (erro instanceof ErroDominio) return resposta.status(erro.status).send({ erro: erro.message });
     return resposta.status(500).send({ erro: "Erro interno." });
   });
+
+  if (auth) registrarRotasAuth(app, auth);
 
   app.get("/health", async () => {
     let servicoIa: { status: string; detalhe?: string } = { status: "indisponivel" };
