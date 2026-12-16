@@ -6,6 +6,7 @@ import type { DependenciasAuth } from "./auth/tipos-auth.js";
 import { mascararUrl, registrarRotasEmpresa } from "./empresa/rotas-empresa.js";
 import type { DependenciasEmpresa } from "./empresa/tipos-empresa.js";
 import { registrarRotasEnvio, type DependenciasEnvio } from "./envio/rotas-envio.js";
+import type { ServicoDados } from "./ia/servico.js";
 import { registrarRotasAcomp } from "./acompanhamento/rotas-acomp.js";
 import type { DependenciasAcomp } from "./acompanhamento/tipos-acomp.js";
 import { registrarRotasGestao } from "./gestao/rotas-gestao.js";
@@ -25,7 +26,7 @@ function textoValido(v: unknown): string {
   return v.trim();
 }
 
-export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa, gestao?: DependenciasGestao, envio?: DependenciasEnvio, acomp?: DependenciasAcomp) {
+export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa, gestao?: DependenciasGestao, envio?: DependenciasEnvio, acomp?: DependenciasAcomp, servicoDados?: ServicoDados) {
   // D-54: o token do link da empresa nunca aparece nos logs.
   const app = Fastify({
     logger: logger ? { serializers: { req: (r: { method: string; url: string; ip?: string }) => ({ method: r.method, url: mascararUrl(r.url), remoteAddress: r.ip }) } } : false,
@@ -44,8 +45,8 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   const identificar = auth ? registrarRotasAuth(app, auth) : undefined;
   if (empresa && identificar) registrarRotasEmpresa(app, empresa, identificar);
   if (gestao && identificar && auth) registrarRotasGestao(app, gestao, identificar, auth.cadastro);
-  if (envio && empresa && identificar) registrarRotasEnvio(app, envio, empresa.repositorio, empresa.armazenamento, banco, identificar);
-  if (acomp && envio && identificar && auth) registrarRotasAcomp(app, acomp, envio.repositorio, banco, identificar, auth.cadastro);
+  if (envio && empresa && identificar) registrarRotasEnvio(app, envio, empresa.repositorio, empresa.armazenamento, banco, identificar, servicoDados);
+  if (acomp && envio && identificar && auth) registrarRotasAcomp(app, acomp, envio.repositorio, banco, identificar, auth.cadastro, servicoDados);
 
   app.get("/health", async () => {
     let servicoIa: { status: string; detalhe?: string } = { status: "indisponivel" };

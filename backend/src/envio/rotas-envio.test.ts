@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { criarApp } from "../app.js";
+import { criarProvedorSimulado, criarServicoDados } from "../ia/servico.js";
+import { ErroDominio } from "../tipos.js";
 import { criarBancoSimulado } from "../banco-simulado.js";
 import type { CadastroAcesso, GatewayAuth } from "../auth/tipos-auth.js";
 import type { Armazenamento, LinkEmpresa, RepositorioLinks } from "../empresa/tipos-empresa.js";
 import type { DadosEnvio, RepositorioEnvio } from "./tipos-envio.js";
+import type { ServicoDados } from "../ia/servico.js";
 
 const PDF = Buffer.from("%PDF-1.4\n% fixture ficticia\n%%EOF\n", "latin1");
 const CID = "11111111-1111-4111-8111-111111111111";
 
 // Um só "banco" em memória para os dois repositórios, para o fluxo ADM → empresa → ADM passar pelas rotas reais.
-function montar(opcoes: { falhaArmazenamento?: boolean } = {}) {
+function montar(opcoes: { falhaArmazenamento?: boolean; servico?: ServicoDados } = {}) {
   let agora = 1_800_000_000_000;
   const espelhos = new Map<string, { contratoId: string; empresaId: string }>();
   let criacoes = 0;
@@ -61,7 +64,7 @@ function montar(opcoes: { falhaArmazenamento?: boolean } = {}) {
     async perfilPorId(id: string) { return id === "u-adm" ? { papel: "adm", ativo: true } : { papel: "funcionario", ativo: true }; },
     async funcionarioPorEmail() { return { id: "f1", ativo: true, perfilId: "u-f" }; },
   } as unknown as CadastroAcesso;
-  const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, { repositorio: repoLinks, armazenamento, agora: () => agora }, undefined, { repositorio: envio, agora: () => agora });
+  const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, { repositorio: repoLinks, armazenamento, agora: () => agora }, undefined, { repositorio: envio, agora: () => agora }, undefined, opcoes.servico);
   const h = { authorization: "Bearer tok-adm" };
   const pdf = (codigo: string, corpo = PDF, tipo = "application/pdf", cab = h) =>
     app.inject({ method: "PUT", url: `/adm/contratos/${codigo}/pdf`, headers: { ...cab, "content-type": tipo, "x-nome-arquivo": encodeURIComponent("Contrato açaí.pdf") }, payload: corpo });
@@ -196,4 +199,24 @@ test("resumo do contrato: só ADM e aprovado; traz valor, módulos, cláusulas e
   assert.equal(r.clausulas.length, 3);
   assert.ok(r.modulos.length >= 1 && r.pagamentos.length >= 1);
   assert.ok(r.camposEmBranco.includes("Contratante: CNPJ"));
+});
+
+test("a IA real alimenta a prévia e o resumo; falha da IA vira 502 sem derrubar nada", async () => {
+  let falhar = false;
+  const servico: ServicoDados = {
+    async dadosDoContrato(c) {
+      if (falhar) throw new ErroDominio("A IA não conseguiu preparar os dados do contrato. Tente novamente em instantes.", 502);
+      const { dados } = await criarServicoDados(criarProvedorSimulado()).dadosDoContrato(c);
+      return { dados: { ...dados, valorTotal: "R$ 7.777,00" }, fonte: "anthropic" };
+    },
+  };
+  const { app, h } = montar({ servico });
+  const r = (await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/resumo", headers: h })).json();
+  assert.equal(r.fonte, "anthropic");
+  assert.equal(r.valorTotal, "R$ 7.777,00");
+  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/pdf-gerado", headers: h })).statusCode, 200);
+  falhar = true;
+  const e = await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/resumo", headers: h });
+  assert.equal(e.statusCode, 502);
+  assert.doesNotMatch(e.body, /anthropic|HTTP|chave/i);
 });

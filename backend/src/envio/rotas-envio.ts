@@ -7,8 +7,10 @@ import { hashToken } from "../empresa/rotas-empresa.js";
 import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../empresa/tipos-empresa.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import type { EstadoLink, RepositorioEnvio } from "./tipos-envio.js";
-import { dadosComClausulasDoContrato, pdfDoContrato } from "../pdf/modelo-contrato.js";
-import { simularIA, textoDoContrato } from "../pdf/ia-simulada.js";
+import { pdfDoContrato } from "../pdf/modelo-contrato.js";
+import { simularIA } from "../pdf/ia-simulada.js";
+import { criarProvedorSimulado } from "../ia/servico.js";
+import { criarServicoDados, type ServicoDados } from "../ia/servico.js";
 
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 
@@ -34,6 +36,7 @@ export function registrarRotasEnvio(
   armazenamento: Armazenamento,
   banco: BancoContratos,
   identificar: Identificar,
+  servicoDados: ServicoDados = criarServicoDados(criarProvedorSimulado()),
 ) {
   const repo = dep.repositorio;
   const agora = dep.agora ?? Date.now;
@@ -63,7 +66,7 @@ export function registrarRotasEnvio(
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
     exigirAprovado(c);
-    const dados = dadosComClausulasDoContrato(simularIA(textoDoContrato(c)), c);
+    const { dados } = await servicoDados.dadosDoContrato(c);
     return resposta
       .header("Content-Type", "application/pdf")
       .header("Content-Disposition", `attachment; filename="${c.codigo}.pdf"`)
@@ -75,10 +78,11 @@ export function registrarRotasEnvio(
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
     exigirAprovado(c);
-    const d = dadosComClausulasDoContrato(simularIA(textoDoContrato(c)), c);
+    const { dados: d, fonte } = await servicoDados.dadosDoContrato(c);
     const falta = (rotulo: string, v?: string) => (v && v.trim() ? [] : [rotulo]);
     return {
       codigo: c.codigo,
+      fonte,
       titulo: d.titulo,
       programa: d.programa,
       contratada: d.contratada,

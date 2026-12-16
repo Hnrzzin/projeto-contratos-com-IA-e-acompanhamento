@@ -4,15 +4,14 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { CadastroAcesso, Papel } from "../auth/tipos-auth.js";
 import type { BancoContratos } from "../banco.js";
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
-import { simularIA, textoDoContrato } from "../pdf/ia-simulada.js";
-import { dadosComClausulasDoContrato } from "../pdf/modelo-contrato.js";
+import { criarProvedorSimulado, criarServicoDados, type ServicoDados } from "../ia/servico.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import { sugerirAcompanhamento } from "./sugestao.js";
 import { calcularAvisos, type DependenciasAcomp } from "./tipos-acomp.js";
 
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 
-export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp, envio: RepositorioEnvio, banco: BancoContratos, identificar: Identificar, cadastro: CadastroAcesso) {
+export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp, envio: RepositorioEnvio, banco: BancoContratos, identificar: Identificar, cadastro: CadastroAcesso, servicoDados: ServicoDados = criarServicoDados(criarProvedorSimulado())) {
   const repo = dep.repositorio;
   const agora = dep.agora ?? Date.now;
 
@@ -58,7 +57,7 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     const s = await situacao(c.codigo);
     if (!s.espelho || !s.confirmadaEm) throw new ErroDominio("O acompanhamento só é montado depois das duas assinaturas.", 409);
     if (await repo.temModulos(s.espelho.contratoId)) throw new ErroDominio("O acompanhamento deste contrato já foi montado.", 409);
-    const dados = dadosComClausulasDoContrato(simularIA(textoDoContrato(c)), c);
+    const { dados } = await servicoDados.dadosDoContrato(c);
     await repo.criarEstrutura(s.espelho.contratoId, sugerirAcompanhamento(dados, agora()));
     return resposta.status(201).send({ gerado: true });
   });
