@@ -10,7 +10,7 @@ const caminhoBanco = process.env.CAMINHO_BANCO || fileURLToPath(new URL("../dado
 const cfgSupabase = configDoAmbiente();
 const auth = cfgSupabase ? { gateway: criarGatewaySupabase(cfgSupabase), cadastro: criarCadastroPostgrest(cfgSupabase) } : undefined;
 const app = criarApp(criarBancoSqlite(caminhoBanco), true, auth);
-if (!auth) app.log.warn("Login desligado: defina URL_SUPABASE, CHAVE_PUBLICA_SUPABASE e CHAVE_SERVICO_SUPABASE no ambiente.");
+if (!auth) app.log.warn("Login desligado: defina SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e SUPABASE_SECRET_KEY no ambiente.");
 
 try {
   await app.listen({ port: porta, host: "127.0.0.1" });

@@ -205,17 +205,23 @@ test("sem token ou com formato inválido: 401; código fora do formato: 422", as
 // ---- implementação real sobre fetch, com fetch falso (nenhuma chamada de rede, chaves fictícias) ----
 const CFG = { url: "https://exemplo.invalid", chavePublica: "pub-ficticia", chaveServico: "serv-ficticia" };
 
-test("gateway real: pede o código com create_user e não vaza a chave em erros", async () => {
-  const chamadas: Array<{ url: string; corpo: any; apikey?: string }> = [];
+test("gateway real: cria o usuário pela API de admin e pede o código sem create_user; erro não vaza chave", async () => {
+  const chamadas: Array<{ url: string; corpo: any; auth?: string; apikey?: string }> = [];
+  let falhaOtp = false;
   const f = (async (url: string, init: RequestInit) => {
-    chamadas.push({ url, corpo: JSON.parse(String(init.body)), apikey: (init.headers as any).apikey });
-    return new Response("{}", { status: 500 });
+    chamadas.push({ url, corpo: JSON.parse(String(init.body)), auth: (init.headers as any).Authorization, apikey: (init.headers as any).apikey });
+    if (url.endsWith("/admin/users")) return new Response("{}", { status: 422 }); // já existe: tudo bem
+    return new Response("{}", { status: falhaOtp ? 500 : 200 });
   }) as unknown as typeof fetch;
   const g = criarGatewaySupabase(CFG as any, f);
+  await g.enviarCodigo("ana@teste.invalid");
+  assert.equal(chamadas[0]!.url, "https://exemplo.invalid/auth/v1/admin/users");
+  assert.equal(chamadas[0]!.auth, "Bearer serv-ficticia");
+  assert.equal(chamadas[1]!.url, "https://exemplo.invalid/auth/v1/otp");
+  assert.equal(chamadas[1]!.corpo.create_user, false);
+  assert.equal(chamadas[1]!.apikey, "pub-ficticia");
+  falhaOtp = true;
   await assert.rejects(() => g.enviarCodigo("ana@teste.invalid"), (e: Error) => !e.message.includes("ficticia"));
-  assert.equal(chamadas[0]!.url, "https://exemplo.invalid/auth/v1/otp");
-  assert.equal(chamadas[0]!.corpo.create_user, true);
-  assert.equal(chamadas[0]!.apikey, "pub-ficticia");
 });
 
 test("cadastro real: consulta com a chave de serviço e codifica o e-mail", async () => {
@@ -232,7 +238,7 @@ test("cadastro real: consulta com a chave de serviço e codifica o e-mail", asyn
 });
 
 test("configuração: só liga com as três variáveis e remove a barra final", () => {
-  assert.equal(configDoAmbiente({ URL_SUPABASE: "https://x.invalid/" } as NodeJS.ProcessEnv), null);
-  const c = configDoAmbiente({ URL_SUPABASE: "https://x.invalid/", CHAVE_PUBLICA_SUPABASE: "p", CHAVE_SERVICO_SUPABASE: "s" } as NodeJS.ProcessEnv);
+  assert.equal(configDoAmbiente({ SUPABASE_URL: "https://x.invalid/" } as NodeJS.ProcessEnv), null);
+  const c = configDoAmbiente({ SUPABASE_URL: "https://x.invalid/", SUPABASE_PUBLISHABLE_KEY: "p", SUPABASE_SECRET_KEY: "s" } as NodeJS.ProcessEnv);
   assert.equal(c?.url, "https://x.invalid");
 });

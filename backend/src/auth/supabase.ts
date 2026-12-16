@@ -1,5 +1,5 @@
 // T-028: implementações reais sobre `fetch`, sem pacote novo. Variáveis lidas do ambiente do processo (D-45).
-// Nomes (sugestão D-39, em validação): URL_SUPABASE, CHAVE_PUBLICA_SUPABASE, CHAVE_SERVICO_SUPABASE.
+// Nomes (sugestão D-39, em validação): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY.
 // Nenhum valor é registrado em log, resposta ou exceção.
 import type { CadastroAcesso, GatewayAuth, Sessao } from "./tipos-auth.js";
 
@@ -10,9 +10,9 @@ interface Config {
 }
 
 export function configDoAmbiente(env: NodeJS.ProcessEnv = process.env): Config | null {
-  const url = env.URL_SUPABASE;
-  const chavePublica = env.CHAVE_PUBLICA_SUPABASE;
-  const chaveServico = env.CHAVE_SERVICO_SUPABASE;
+  const url = env.SUPABASE_URL;
+  const chavePublica = env.SUPABASE_PUBLISHABLE_KEY;
+  const chaveServico = env.SUPABASE_SECRET_KEY;
   if (!url || !chavePublica || !chaveServico) return null;
   return { url: url.replace(/\/+$/, ""), chavePublica, chaveServico };
 }
@@ -46,8 +46,16 @@ export function criarGatewaySupabase(cfg: Config, f: typeof fetch = fetch): Gate
       return r.ok ? paraSessao(await json(r)) : null;
     },
     async enviarCodigo(email) {
-      // O backend já confirmou que o e-mail está cadastrado e ativo; só então o Auth pode criar o usuário.
-      const r = await chamar("/otp", { email, create_user: true });
+      // O backend já confirmou que o e-mail está cadastrado e ativo. O usuário do Auth é criado aqui, pela API de
+      // administração (chave de serviço), para que o cadastro aberto do Auth possa ficar desligado no painel.
+      const c = await f(`${cfg.url}/auth/v1/admin/users`, {
+        method: "POST",
+        headers: { apikey: cfg.chaveServico, Authorization: `Bearer ${cfg.chaveServico}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, email_confirm: true }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!c.ok && c.status !== 422 && c.status !== 409) throw new Error(`Falha ao preparar o usuário (HTTP ${c.status}).`); // 422/409: já existe
+      const r = await chamar("/otp", { email, create_user: false });
       if (!r.ok) throw new Error(`Falha ao pedir o código (HTTP ${r.status}).`);
     },
     async verificarCodigo(email, codigo) {
