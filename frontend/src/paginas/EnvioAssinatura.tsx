@@ -1,6 +1,6 @@
 import { Copy, Download, FileUp, Link2, ShieldCheck } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { chamar, ErroApi, useDados } from "../api/backend";
+import { baixarArquivo, chamar, ErroApi, useDados } from "../api/backend";
 import { Etiqueta } from "../componentes/ui";
 
 type Envio = {
@@ -97,10 +97,18 @@ export function EnvioAssinatura({ codigo }: { codigo: string }) {
   const est = dados.link ? ESTADO[dados.link.estado] : null;
   return (
     <>
+      <div className="flex items-center gap-2 px-[18px] py-[12px]">
+        <Etiqueta cor={dados.pdf ? "assinado" : "neutra"}>Contrato pronto</Etiqueta>
+        <span className="text-nv-muted">→</span>
+        <Etiqueta cor={dados.assinado ? "assinado" : "neutra"}>Contrato assinado</Etiqueta>
+      </div>
+
       <Passo n={1} titulo="PDF DO CONTRATO">
+        <p className="text-[12px] text-nv-muted">Baixe o contrato, assine pela Novale e anexe aqui o PDF já assinado por ela.</p>
+        <Botao2 onClick={() => void agir(() => baixarArquivo(`${base}/pdf-gerado`, `${codigo}.pdf`))} desabilitado={ocupado}><Download size={14} />Baixar PDF do contrato</Botao2>
         <p className="text-[13px] font-semibold text-nv-ink">{dados.pdf ? `${dados.pdf.nome} · versão ${dados.pdf.versao} · ${data(dados.pdf.em)}` : "Nenhum PDF anexado"}</p>
         <input ref={entrada} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { anexar(e.target.files?.[0]); e.target.value = ""; }} />
-        <Botao2 onClick={() => entrada.current?.click()} desabilitado={ocupado}><FileUp size={14} />{dados.pdf ? "Trocar PDF" : "Anexar PDF"}</Botao2>
+        <Botao2 onClick={() => entrada.current?.click()} desabilitado={ocupado}><FileUp size={14} />{dados.pdf ? "Trocar PDF" : "Anexar PDF assinado pela Novale"}</Botao2>
       </Passo>
 
       <Passo n={2} titulo="LINK PARA A EMPRESA ASSINAR">
@@ -120,7 +128,7 @@ export function EnvioAssinatura({ codigo }: { codigo: string }) {
               <input readOnly value={novoLink.url} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] text-nv-ink" />
               <Botao2 onClick={() => void copiar()}><Copy size={14} />{copiado ? "Copiado" : "Copiar"}</Botao2>
             </div>
-            <p className="text-[11px] text-nv-muted">Envie à empresa por e-mail ou mensagem. Só funciona neste computador (localhost).</p>
+            <p className="text-[11px] text-nv-muted">O link vale 30 dias. Envie à empresa por e-mail ou mensagem. Só funciona neste computador (localhost).</p>
           </div>
         )}
       </Passo>

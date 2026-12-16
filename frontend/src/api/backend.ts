@@ -63,3 +63,26 @@ export function useDados<T>(caminho: string | null, versao = 0) {
   }, [caminho, versao]);
   return { dados, erro };
 }
+
+/** Baixa um arquivo de rota protegida (com o token) e entrega ao navegador como download. */
+export async function baixarArquivo(caminho: string, nomeSugerido: string): Promise<void> {
+  const t = sessao.token();
+  let r: Response;
+  try {
+    r = await fetch(`/api${caminho}`, { headers: t ? { authorization: `Bearer ${t}` } : {} });
+  } catch {
+    throw new ErroApi(0, "Não foi possível falar com o servidor. Ele está em execução?");
+  }
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new ErroApi(r.status, (j as { erro?: string }).erro ?? `Erro ${r.status}`);
+  }
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nomeSugerido;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}

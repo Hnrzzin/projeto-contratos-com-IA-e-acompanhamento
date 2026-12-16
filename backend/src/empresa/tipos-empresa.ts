@@ -48,7 +48,7 @@ export interface DependenciasEmpresa {
 
 /** Valores em validação (não aprovados). */
 export const LIMITES_EMPRESA = {
-  validadePadraoDias: 7,
+  validadePadraoDias: 30,
   validadeMaximaDias: 30,
   linkTemporarioSegundos: 300,
   tamanhoMaximoBytes: 20 * 1024 * 1024,

@@ -160,3 +160,27 @@ test("falha no armazenamento: 502 e nada registrado", async () => {
   assert.equal((await pdf("CTR-002")).statusCode, 502);
   assert.equal(pdfs.length, 0);
 });
+
+test("PDF gerado pelo sistema: só ADM, só contrato aprovado, e o arquivo é um PDF válido", async () => {
+  const { app, h } = montar();
+  const f = { authorization: "Bearer tok-func" };
+  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/pdf-gerado" })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/pdf-gerado", headers: f })).statusCode, 403);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-001/pdf-gerado", headers: h })).statusCode, 409);
+  const r = await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/pdf-gerado", headers: h });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.headers["content-type"], "application/pdf");
+  const corpo = r.rawPayload;
+  assert.equal(corpo.subarray(0, 5).toString(), "%PDF-");
+  assert.match(corpo.subarray(-8).toString(), /%%EOF/);
+});
+
+test("IA simulada: a mensagem vira PDF; mensagem vazia dá 422; sem login 401", async () => {
+  const { app, h } = montar();
+  const url = "/adm/pdf-simulado";
+  assert.equal((await app.inject({ method: "POST", url, payload: { mensagem: "x" } })).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url, headers: h, payload: { mensagem: "  " } })).statusCode, 422);
+  const r = await app.inject({ method: "POST", url, headers: h, payload: { mensagem: "Contratante: Empresa Teste Ltda. 6 módulos, R$ 120.000,00. Representante: Ana Teste" } });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.rawPayload.subarray(0, 5).toString(), "%PDF-");
+});

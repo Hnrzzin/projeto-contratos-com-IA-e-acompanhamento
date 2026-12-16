@@ -7,6 +7,8 @@ import { hashToken } from "../empresa/rotas-empresa.js";
 import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../empresa/tipos-empresa.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import type { EstadoLink, RepositorioEnvio } from "./tipos-envio.js";
+import { dadosComClausulasDoContrato, pdfDoContrato } from "../pdf/modelo-contrato.js";
+import { simularIA } from "../pdf/ia-simulada.js";
 
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 
@@ -55,6 +57,26 @@ export function registrarRotasEnvio(
   };
   const estadoDoLink = (l: { expiraEm: string; revogadoEm: string | null; desativadoEm: string | null }): EstadoLink =>
     l.desativadoEm ? "usado" : l.revogadoEm ? "revogado" : new Date(l.expiraEm).getTime() <= agora() ? "vencido" : "ativo";
+
+  // PDF gerado pelo sistema no modelo da Novale, a partir das cláusulas aprovadas (provisório até a T-002).
+  app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/pdf-gerado", async (req, resposta) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    exigirAprovado(c);
+    const dados = dadosComClausulasDoContrato(simularIA(`${c.titulo}. Contratante: ${c.empresa}`), c);
+    return resposta
+      .header("Content-Type", "application/pdf")
+      .header("Content-Disposition", `attachment; filename="${c.codigo}.pdf"`)
+      .send(pdfDoContrato(dados, c.codigo));
+  });
+
+  // IA simulada: a mensagem pronta vira um contrato em PDF (para ver o modelo; não grava nada).
+  app.post<{ Body: { mensagem?: unknown } }>("/adm/pdf-simulado", async (req, resposta) => {
+    await exigirAdm(req);
+    const m = req.body?.mensagem;
+    if (typeof m !== "string" || !m.trim() || m.length > 4000) throw new ErroDominio("Mensagem inválida (1 a 4000 caracteres).", 422);
+    return resposta.header("Content-Type", "application/pdf").header("Content-Disposition", 'attachment; filename="contrato-simulado.pdf"').send(pdfDoContrato(simularIA(m)));
+  });
 
   app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/envio", async (req) => {
     await exigirAdm(req);
