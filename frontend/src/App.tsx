@@ -1,7 +1,8 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./layout/Shell";
 import { Biblioteca, Configuracoes, Empresas, Funcionarios } from "./paginas/Base";
-import { Formalizacao, Operacao } from "./paginas/Dominios";
+import { Formalizacao } from "./paginas/Formalizacao";
+import { Operacao } from "./paginas/Operacao";
 import { EmAndamento, Finalizados, Historico } from "./paginas/Listas";
 import { NovaElaboracao } from "./paginas/NovaElaboracao";
 import { Contrato } from "./paginas/Contrato";

@@ -8,6 +8,7 @@ import {
   type ItemMenu,
 } from "../navegacao";
 import { BarChart3, Folder, PenLine } from "lucide-react";
+import { SeloVisao } from "../componentes/visao";
 
 function Marca() {
   return (
@@ -42,6 +43,7 @@ function BarraGlobal() {
           >
             <Icone size={17} />
             {rotulo}
+            {id !== "elaboracao" && <SeloVisao escuro />}
           </Link>
         ))}
       </nav>
