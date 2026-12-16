@@ -120,4 +120,6 @@ export function registrarRotasAuth(app: FastifyInstance, dep: DependenciasAuth) 
     if (token) await gateway.sair(token);
     return resposta.status(204).send();
   });
+
+  return identificar;
 }

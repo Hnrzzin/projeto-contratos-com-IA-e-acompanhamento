@@ -3,6 +3,8 @@ import type { BancoContratos } from "./banco.js";
 import { criarBancoSimulado } from "./banco-simulado.js";
 import { registrarRotasAuth } from "./auth/rotas-auth.js";
 import type { DependenciasAuth } from "./auth/tipos-auth.js";
+import { mascararUrl, registrarRotasEmpresa } from "./empresa/rotas-empresa.js";
+import type { DependenciasEmpresa } from "./empresa/tipos-empresa.js";
 import { montarMinuta, responderAssistente } from "./respostas-ia.js";
 import { ErroDominio, type Mensagem } from "./tipos.js";
 
@@ -18,16 +20,24 @@ function textoValido(v: unknown): string {
   return v.trim();
 }
 
-export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth) {
-  const app = Fastify({ logger });
+export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa) {
+  // D-54: o token do link da empresa nunca aparece nos logs.
+  const app = Fastify({
+    logger: logger ? { serializers: { req: (r: { method: string; url: string; ip?: string }) => ({ method: r.method, url: mascararUrl(r.url), remoteAddress: r.ip }) } } : false,
+  });
   const urlBaseServicoIa = process.env.URL_SERVICO_IA ?? "http://127.0.0.1:8000";
 
   app.setErrorHandler((erro, _req, resposta) => {
     if (erro instanceof ErroDominio) return resposta.status(erro.status).send({ erro: erro.message });
+    const http = (erro as { statusCode?: number }).statusCode;
+    if (http === 413) return resposta.status(413).send({ erro: "Arquivo grande demais." });
+    if (http === 415) return resposta.status(415).send({ erro: "Tipo de conteúdo não aceito." });
+    if (http && http >= 400 && http < 500) return resposta.status(400).send({ erro: "Requisição inválida." });
     return resposta.status(500).send({ erro: "Erro interno." });
   });
 
-  if (auth) registrarRotasAuth(app, auth);
+  const identificar = auth ? registrarRotasAuth(app, auth) : undefined;
+  if (empresa && identificar) registrarRotasEmpresa(app, empresa, identificar);
 
   app.get("/health", async () => {
     let servicoIa: { status: string; detalhe?: string } = { status: "indisponivel" };

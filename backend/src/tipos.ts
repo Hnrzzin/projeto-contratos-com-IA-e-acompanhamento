@@ -35,7 +35,7 @@ export type Contrato = {
 export class ErroDominio extends Error {
   constructor(
     mensagem: string,
-    public status: 401 | 404 | 409 | 422 | 429 | 502,
+    public status: 401 | 403 | 404 | 409 | 410 | 415 | 422 | 429 | 502,
   ) {
     super(mensagem);
   }
