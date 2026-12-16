@@ -35,6 +35,11 @@ export function registrarRotasAuth(app: FastifyInstance, dep: DependenciasAuth) 
     if (!u) return null;
     const p = await cadastro.perfilPorId(u.id);
     if (!p || !p.ativo) return null;
+    if (p.papel === "funcionario") {
+      // Desativar o cadastro (D-11) corta a sessão já aberta, não só o próximo login.
+      const f = await cadastro.funcionarioPorEmail(u.email.toLowerCase());
+      if (!f || !f.ativo || f.perfilId !== u.id) return null;
+    }
     return { id: u.id, email: u.email, papel: p.papel };
   }
 

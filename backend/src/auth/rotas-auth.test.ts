@@ -183,6 +183,16 @@ test("funcionário desativado depois do login perde o acesso na hora", async () 
   assert.equal((await app.inject({ method: "GET", url: "/auth/eu", headers: h })).statusCode, 401);
 });
 
+test("desativar o cadastro do funcionário (não só o perfil) derruba a sessão aberta", async () => {
+  const { app, funcionarios } = montar();
+  await post(app, "/auth/funcionario/codigo", { email: "ana@teste.invalid" });
+  const r = await post(app, "/auth/funcionario/verificar", { email: "ana@teste.invalid", codigo: "123456" });
+  const h = { authorization: `Bearer ${r.json().accessToken}` };
+  assert.equal((await app.inject({ method: "GET", url: "/auth/eu", headers: h })).statusCode, 200);
+  funcionarios.set("ana@teste.invalid", { ...funcionarios.get("ana@teste.invalid")!, ativo: false });
+  assert.equal((await app.inject({ method: "GET", url: "/auth/eu", headers: h })).statusCode, 401);
+});
+
 test("sessão expira e sair invalida o token", async () => {
   const { app, avancar } = montar();
   const r = await post(app, "/auth/adm/entrar", { email: "adm@teste.invalid", senha: "senha-ficticia-1" });
