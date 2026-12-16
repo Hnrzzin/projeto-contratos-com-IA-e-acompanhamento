@@ -8,7 +8,7 @@ import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../e
 import { ErroDominio, type Contrato } from "../tipos.js";
 import type { EstadoLink, RepositorioEnvio } from "./tipos-envio.js";
 import { dadosComClausulasDoContrato, pdfDoContrato } from "../pdf/modelo-contrato.js";
-import { simularIA } from "../pdf/ia-simulada.js";
+import { simularIA, textoDoContrato } from "../pdf/ia-simulada.js";
 
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 
@@ -63,7 +63,7 @@ export function registrarRotasEnvio(
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
     exigirAprovado(c);
-    const dados = dadosComClausulasDoContrato(simularIA(`${c.titulo}. Contratante: ${c.empresa}`), c);
+    const dados = dadosComClausulasDoContrato(simularIA(textoDoContrato(c)), c);
     return resposta
       .header("Content-Type", "application/pdf")
       .header("Content-Disposition", `attachment; filename="${c.codigo}.pdf"`)

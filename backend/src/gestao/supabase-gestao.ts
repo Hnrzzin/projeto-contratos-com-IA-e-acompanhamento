@@ -13,15 +13,15 @@ type LinhaEtapa = {
   prazo: string | null;
   criterio_aceite: string | null;
   concluida: boolean;
-  modulos: { numero: number; nome: string; contratos: { codigo: string } };
+  modulos: { numero: number; nome: string; contratos: { codigo: string; origem_codigo: string | null } };
 };
 
-const SELECT_ETAPA = "etapas(id,nome,prazo,criterio_aceite,concluida,modulos(numero,nome,contratos(codigo)))";
+const SELECT_ETAPA = "etapas(id,nome,prazo,criterio_aceite,concluida,modulos(numero,nome,contratos(codigo,origem_codigo)))";
 
 function paraEtapa(e: LinhaEtapa): EtapaDoFuncionario {
   return {
     id: e.id,
-    contrato: e.modulos.contratos.codigo,
+    contrato: e.modulos.contratos.origem_codigo ?? e.modulos.contratos.codigo,
     modulo: `Módulo ${e.modulos.numero} · ${e.modulos.nome}`,
     etapa: e.nome,
     criterio: e.criterio_aceite,
@@ -65,10 +65,10 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
       return l.map((a): LinhaAcompanhamento => ({ ...paraEtapa(a.etapas), funcionario: a.funcionarios.nome }));
     },
     async modulos() {
-      const l = await ler<Array<{ id: string; numero: number; nome: string; aceite_em: string | null; contratos: { codigo: string } }>>(
-        `/modulos?select=id,numero,nome,aceite_em,contratos(codigo)&order=numero`,
+      const l = await ler<Array<{ id: string; numero: number; nome: string; aceite_em: string | null; contratos: { codigo: string; origem_codigo: string | null } }>>(
+        `/modulos?select=id,numero,nome,aceite_em,contratos(codigo,origem_codigo)&order=numero`,
       );
-      return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.codigo, modulo: `Módulo ${m.numero} · ${m.nome}`, aceito: m.aceite_em !== null }));
+      return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.origem_codigo ?? m.contratos.codigo, modulo: `Módulo ${m.numero} · ${m.nome}`, aceito: m.aceite_em !== null }));
     },
     async registrarAceite(moduloId, quando) {
       const r = await rest(`/modulos?id=eq.${q(moduloId)}`, {

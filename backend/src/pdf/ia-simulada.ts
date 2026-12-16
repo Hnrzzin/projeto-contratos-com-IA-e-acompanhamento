@@ -17,12 +17,15 @@ function achar(m: string, rotulos: string[]): string | undefined {
   return undefined;
 }
 
-const PADRAO_MODULOS = [
+const MODULOS_INTERMEDIARIOS = [
   ["Fundação", "Infraestrutura, ambientes, modelo de dados, cadastro e autenticação de usuários."],
   ["Operação", "Fluxos principais da plataforma, regras de negócio e validações."],
-  ["Gestão", "Painéis, relatórios e trilha de auditoria."],
-  ["Homologação e produção", "Testes integrados, homologação assistida e entrada em produção."],
+  ["Campanhas e regras", "Motor de campanhas e de pontuação, formulários configuráveis e catálogo."],
+  ["Carteira e resgates", "Carteira, extrato, expiração, resgates e seus status."],
+  ["Relatórios e painéis", "Rankings, relatórios gerenciais, painéis e trilha de auditoria."],
 ] as const;
+const ULTIMO_MODULO = ["Homologação e produção", "Testes integrados, testes de carga, homologação assistida e entrada em produção."] as const;
+const PADRAO_QTD = 4;
 
 const CLAUSULAS_BASE = [
   ["Objeto e escopo", ["Constitui objeto deste Contrato o fornecimento, pela CONTRATADA à CONTRATANTE, da solução descrita no Anexo I.", "O escopo funcional é o definido no documento de escopo acordado entre as partes, que é a referência principal.", "Alterações de escopo dependem de acordo escrito entre os responsáveis das partes e podem revisar prazo e valor."]],
@@ -38,14 +41,14 @@ export function simularIA(mensagem: string): DadosContrato {
   const contratante = achar(mensagem, ["contratante", "cliente", "empresa"]) ?? "Cliente Exemplo Ltda.";
   const representante = achar(mensagem, ["representante", "responsavel", "responsável"]) ?? "";
   const cnpj = achar(mensagem, ["cnpj"]);
-  const nMod = Math.min(8, Math.max(1, Number(mensagem.match(/(\d+)\s*m[oó]dulos?/i)?.[1] ?? PADRAO_MODULOS.length)));
+  const nMod = Math.min(8, Math.max(1, Number(mensagem.match(/(\d+)\s*m[oó]dulos?/i)?.[1] ?? PADRAO_QTD)));
   const valorTexto = mensagem.match(/R\$\s*([\d.]+(?:,\d{2})?)/i)?.[1];
   const valor = valorTexto ? Number(valorTexto.replace(/\./g, "").replace(",", ".")) : 100000;
   const programa = achar(mensagem, ["programa", "projeto"]) ?? (t.includes("manuten") ? "Manutenção e suporte" : "Plataforma digital");
 
   const modulos = Array.from({ length: nMod }, (_, i) => {
-    const m = PADRAO_MODULOS[Math.min(i, PADRAO_MODULOS.length - 1)]!;
-    return { n: i + 1, frente: i < PADRAO_MODULOS.length ? m[0] : `Módulo adicional ${i + 1}`, abrangencia: m[1] };
+    const m = i === nMod - 1 && nMod > 1 ? ULTIMO_MODULO : MODULOS_INTERMEDIARIOS[Math.min(i, MODULOS_INTERMEDIARIOS.length - 1)]!;
+    return { n: i + 1, frente: m[0], abrangencia: m[1] };
   });
   const hoje = new Date();
   const dia = (k: number) => new Date(hoje.getTime() + k * 14 * 86400000).toLocaleDateString("pt-BR");
@@ -65,4 +68,10 @@ export function simularIA(mensagem: string): DadosContrato {
     concorrentes: [],
     local: "São José dos Campos/SP",
   };
+}
+
+/** Texto que a IA simulada "lê" do contrato: o pedido feito na conversa (módulos, valor, representante) mais título e empresa. */
+export function textoDoContrato(c: { titulo: string; empresa: string; mensagens: { papel: string; texto: string }[] }): string {
+  const pedido = c.mensagens.filter((m) => m.papel === "usuario").map((m) => m.texto).join("\n");
+  return `${pedido}\n${c.titulo}. Contratante: ${c.empresa}`;
 }

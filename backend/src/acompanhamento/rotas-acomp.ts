@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { CadastroAcesso, Papel } from "../auth/tipos-auth.js";
 import type { BancoContratos } from "../banco.js";
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
-import { simularIA } from "../pdf/ia-simulada.js";
+import { simularIA, textoDoContrato } from "../pdf/ia-simulada.js";
 import { dadosComClausulasDoContrato } from "../pdf/modelo-contrato.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import { sugerirAcompanhamento } from "./sugestao.js";
@@ -58,7 +58,7 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     const s = await situacao(c.codigo);
     if (!s.espelho || !s.confirmadaEm) throw new ErroDominio("O acompanhamento só é montado depois das duas assinaturas.", 409);
     if (await repo.temModulos(s.espelho.contratoId)) throw new ErroDominio("O acompanhamento deste contrato já foi montado.", 409);
-    const dados = dadosComClausulasDoContrato(simularIA(`${c.titulo}. Contratante: ${c.empresa}`), c);
+    const dados = dadosComClausulasDoContrato(simularIA(textoDoContrato(c)), c);
     await repo.criarEstrutura(s.espelho.contratoId, sugerirAcompanhamento(dados, agora()));
     return resposta.status(201).send({ gerado: true });
   });
