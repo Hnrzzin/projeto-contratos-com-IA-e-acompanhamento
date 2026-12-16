@@ -1,0 +1,26 @@
+// Envio e assinatura nos detalhes do contrato (plano aprovado em 16/12/2026). Sem segredos neste arquivo.
+
+export type EstadoLink = "ativo" | "vencido" | "revogado" | "usado";
+
+export interface Espelho {
+  contratoId: string;
+  empresaId: string;
+}
+
+export interface DadosEnvio {
+  pdf: { nome: string; versao: number; em: string } | null;
+  link: { id: string; expiraEm: string; revogadoEm: string | null; desativadoEm: string | null } | null;
+  assinado: { nome: string; versao: number; em: string; hash: string | null } | null;
+}
+
+/** Acesso ao Postgres para o espelho do contrato e seus documentos (chave de serviço, só no backend). */
+export interface RepositorioEnvio {
+  /** Procura o contrato espelhado pelo código da elaboração; não cria. */
+  espelhoDoCodigo(codigo: string): Promise<Espelho | null>;
+  /** Cria (uma única vez) o contrato e a empresa no Supabase; idempotente. */
+  garantirEspelho(codigo: string, titulo: string, empresaNome: string): Promise<Espelho>;
+  dados(contratoId: string): Promise<DadosEnvio>;
+  proximoCaminhoPdf(contratoId: string): Promise<{ versao: number; caminho: string }>;
+  registrarVersaoPdf(contratoId: string, versao: number, caminho: string, hashSha256: string, nome: string): Promise<void>;
+  caminhoAssinado(contratoId: string): Promise<{ caminho: string; nome: string } | null>;
+}

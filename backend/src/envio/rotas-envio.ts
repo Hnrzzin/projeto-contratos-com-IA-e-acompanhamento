@@ -1,0 +1,118 @@
+// Envio e assinatura nos detalhes do contrato (ADM). Reaproveita links, armazenamento e regras da T-029.
+import { createHash, randomBytes } from "node:crypto";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { BancoContratos } from "../banco.js";
+import type { Papel } from "../auth/tipos-auth.js";
+import { hashToken } from "../empresa/rotas-empresa.js";
+import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../empresa/tipos-empresa.js";
+import { ErroDominio, type Contrato } from "../tipos.js";
+import type { EstadoLink, RepositorioEnvio } from "./tipos-envio.js";
+
+type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
+
+export interface DependenciasEnvio {
+  repositorio: RepositorioEnvio;
+  agora?: () => number;
+}
+
+function nomeSeguro(v: unknown): string {
+  let s = typeof v === "string" ? v : "";
+  try {
+    s = decodeURIComponent(s);
+  } catch {
+    /* segue com o texto original */
+  }
+  return s.replace(/[^\p{L}\p{N}._ -]/gu, "").trim().slice(0, 120) || "contrato.pdf";
+}
+
+export function registrarRotasEnvio(
+  app: FastifyInstance,
+  dep: DependenciasEnvio,
+  links: RepositorioLinks,
+  armazenamento: Armazenamento,
+  banco: BancoContratos,
+  identificar: Identificar,
+) {
+  const repo = dep.repositorio;
+  const agora = dep.agora ?? Date.now;
+
+  app.addHook("onSend", async (req, resposta) => {
+    if (req.url.startsWith("/adm/contratos/")) resposta.header("Cache-Control", "no-store");
+  });
+
+  async function exigirAdm(req: FastifyRequest) {
+    const q = await identificar(req);
+    if (!q) throw new ErroDominio("Sessão inválida ou expirada.", 401);
+    if (q.papel !== "adm") throw new ErroDominio("Acesso restrito ao administrador.", 403);
+  }
+  async function contratoDaElaboracao(codigo: string): Promise<Contrato> {
+    const c = await banco.buscarContrato(codigo);
+    if (!c) throw new ErroDominio("Contrato não encontrado.", 404);
+    return c;
+  }
+  const exigirAprovado = (c: Contrato) => {
+    if (c.elaboracao !== "Aprovada internamente") throw new ErroDominio("O envio só é liberado depois da aprovação interna do contrato.", 409);
+  };
+  const estadoDoLink = (l: { expiraEm: string; revogadoEm: string | null; desativadoEm: string | null }): EstadoLink =>
+    l.desativadoEm ? "usado" : l.revogadoEm ? "revogado" : new Date(l.expiraEm).getTime() <= agora() ? "vencido" : "ativo";
+
+  app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/envio", async (req) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    const podeEnviar = c.elaboracao === "Aprovada internamente";
+    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    if (!espelho) return { podeEnviar, pdf: null, link: null, assinado: null };
+    const d = await repo.dados(espelho.contratoId);
+    return {
+      podeEnviar,
+      pdf: d.pdf,
+      link: d.link ? { id: d.link.id, estado: estadoDoLink(d.link), expiraEm: d.link.expiraEm } : null,
+      assinado: d.assinado,
+    };
+  });
+
+  app.put<{ Params: { codigo: string } }>("/adm/contratos/:codigo/pdf", async (req, resposta) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    exigirAprovado(c);
+    const corpo = req.body;
+    if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o PDF do contrato.", 415);
+    if (corpo.length === 0 || corpo.subarray(0, 5).toString("latin1") !== "%PDF-") throw new ErroDominio("O arquivo não é um PDF válido.", 422);
+    const { contratoId } = await repo.garantirEspelho(c.codigo, c.titulo, c.empresa);
+    const prox = await repo.proximoCaminhoPdf(contratoId);
+    try {
+      await armazenamento.enviar(prox.caminho, corpo);
+      await repo.registrarVersaoPdf(contratoId, prox.versao, prox.caminho, createHash("sha256").update(corpo).digest("hex"), nomeSeguro(req.headers["x-nome-arquivo"]));
+    } catch {
+      await armazenamento.remover(prox.caminho).catch(() => undefined);
+      throw new ErroDominio("Não foi possível guardar o PDF agora. Tente novamente.", 502);
+    }
+    return resposta.status(201).send({ versao: prox.versao });
+  });
+
+  app.post<{ Params: { codigo: string }; Body: { validadeDias?: unknown } }>("/adm/contratos/:codigo/link", async (req, resposta) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    exigirAprovado(c);
+    const dias = req.body?.validadeDias ?? LIMITES_EMPRESA.validadePadraoDias;
+    if (typeof dias !== "number" || !Number.isInteger(dias) || dias < 1 || dias > LIMITES_EMPRESA.validadeMaximaDias)
+      throw new ErroDominio(`A validade deve ser de 1 a ${LIMITES_EMPRESA.validadeMaximaDias} dias.`, 422);
+    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    if (!espelho || !(await repo.dados(espelho.contratoId)).pdf) throw new ErroDominio("Anexe o PDF do contrato antes de gerar o link.", 409);
+    await links.revogarAtivosDoContrato(espelho.contratoId); // um link ativo por contrato
+    const token = randomBytes(32).toString("base64url");
+    const expiraEm = new Date(agora() + dias * 86_400_000).toISOString();
+    const link = await links.criar(espelho.contratoId, espelho.empresaId, hashToken(token), expiraEm);
+    return resposta.status(201).send({ id: link.id, caminho: `/empresa/${token}`, expiraEm }); // o token só existe nesta resposta
+  });
+
+  app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/assinado", async (req) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    const a = espelho ? await repo.caminhoAssinado(espelho.contratoId) : null;
+    if (!a) throw new ErroDominio("Ainda não há arquivo assinado.", 404);
+    const url = await armazenamento.linkTemporario(a.caminho, LIMITES_EMPRESA.linkTemporarioSegundos);
+    return { url, nome: a.nome, validoPorSegundos: LIMITES_EMPRESA.linkTemporarioSegundos };
+  });
+}

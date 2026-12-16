@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { criarApp } from "./app.js";
 import { configDoAmbiente, criarCadastroPostgrest, criarGatewaySupabase } from "./auth/supabase.js";
 import { criarBancoSqlite } from "./banco-sqlite.js";
+import { criarRepositorioEnvio } from "./envio/supabase-envio.js";
 import { criarRepositorioGestao } from "./gestao/supabase-gestao.js";
 import { criarArmazenamentoSupabase, criarRepositorioPostgrest } from "./empresa/supabase-empresa.js";
 
@@ -13,7 +14,8 @@ const cfgSupabase = configDoAmbiente();
 const auth = cfgSupabase ? { gateway: criarGatewaySupabase(cfgSupabase), cadastro: criarCadastroPostgrest(cfgSupabase) } : undefined;
 const empresa = cfgSupabase ? { repositorio: criarRepositorioPostgrest(cfgSupabase), armazenamento: criarArmazenamentoSupabase(cfgSupabase) } : undefined;
 const gestao = cfgSupabase ? { repositorio: criarRepositorioGestao(cfgSupabase) } : undefined;
-const app = criarApp(criarBancoSqlite(caminhoBanco), true, auth, empresa, gestao);
+const envio = cfgSupabase ? { repositorio: criarRepositorioEnvio(cfgSupabase) } : undefined;
+const app = criarApp(criarBancoSqlite(caminhoBanco), true, auth, empresa, gestao, envio);
 if (!auth) app.log.warn("Login desligado: defina SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e SUPABASE_SECRET_KEY no ambiente.");
 
 try {

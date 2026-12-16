@@ -5,6 +5,7 @@ import { registrarRotasAuth } from "./auth/rotas-auth.js";
 import type { DependenciasAuth } from "./auth/tipos-auth.js";
 import { mascararUrl, registrarRotasEmpresa } from "./empresa/rotas-empresa.js";
 import type { DependenciasEmpresa } from "./empresa/tipos-empresa.js";
+import { registrarRotasEnvio, type DependenciasEnvio } from "./envio/rotas-envio.js";
 import { registrarRotasGestao } from "./gestao/rotas-gestao.js";
 import type { DependenciasGestao } from "./gestao/tipos-gestao.js";
 import { montarMinuta, responderAssistente } from "./respostas-ia.js";
@@ -22,7 +23,7 @@ function textoValido(v: unknown): string {
   return v.trim();
 }
 
-export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa, gestao?: DependenciasGestao) {
+export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa, gestao?: DependenciasGestao, envio?: DependenciasEnvio) {
   // D-54: o token do link da empresa nunca aparece nos logs.
   const app = Fastify({
     logger: logger ? { serializers: { req: (r: { method: string; url: string; ip?: string }) => ({ method: r.method, url: mascararUrl(r.url), remoteAddress: r.ip }) } } : false,
@@ -41,6 +42,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   const identificar = auth ? registrarRotasAuth(app, auth) : undefined;
   if (empresa && identificar) registrarRotasEmpresa(app, empresa, identificar);
   if (gestao && identificar && auth) registrarRotasGestao(app, gestao, identificar, auth.cadastro);
+  if (envio && empresa && identificar) registrarRotasEnvio(app, envio, empresa.repositorio, empresa.armazenamento, banco, identificar);
 
   app.get("/health", async () => {
     let servicoIa: { status: string; detalhe?: string } = { status: "indisponivel" };

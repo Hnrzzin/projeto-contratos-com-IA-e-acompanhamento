@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { criarApp } from "../app.js";
+import { criarBancoSimulado } from "../banco-simulado.js";
+import type { CadastroAcesso, GatewayAuth } from "../auth/tipos-auth.js";
+import type { Armazenamento, LinkEmpresa, RepositorioLinks } from "../empresa/tipos-empresa.js";
+import type { DadosEnvio, RepositorioEnvio } from "./tipos-envio.js";
+
+const PDF = Buffer.from("%PDF-1.4\n% fixture ficticia\n%%EOF\n", "latin1");
+const CID = "11111111-1111-4111-8111-111111111111";
+
+// Um só "banco" em memória para os dois repositórios, para o fluxo ADM → empresa → ADM passar pelas rotas reais.
+function montar(opcoes: { falhaArmazenamento?: boolean } = {}) {
+  let agora = 1_800_000_000_000;
+  const espelhos = new Map<string, { contratoId: string; empresaId: string }>();
+  let criacoes = 0;
+  const pdfs: Array<{ versao: number; caminho: string; nome: string; hash: string }> = [];
+  const assinados: Array<{ versao: number; caminho: string; nome: string; hash: string }> = [];
+  const links: Array<LinkEmpresa & { hash: string }> = [];
+  const arquivos = new Map<string, Buffer>();
+  let seq = 0;
+
+  const envio: RepositorioEnvio = {
+    async espelhoDoCodigo(c) { return espelhos.get(c) ?? null; },
+    async garantirEspelho(c) {
+      if (!espelhos.has(c)) { criacoes++; espelhos.set(c, { contratoId: CID, empresaId: "e1" }); }
+      return espelhos.get(c)!;
+    },
+    async dados(): Promise<DadosEnvio> {
+      const p = pdfs.at(-1), a = assinados.at(-1), l = links.at(-1);
+      return {
+        pdf: p ? { nome: p.nome, versao: p.versao, em: new Date(agora).toISOString() } : null,
+        link: l ? { id: l.id, expiraEm: l.expiraEm, revogadoEm: l.revogadoEm, desativadoEm: l.desativadoEm } : null,
+        assinado: a ? { nome: a.nome, versao: a.versao, em: new Date(agora).toISOString(), hash: a.hash } : null,
+      };
+    },
+    async proximoCaminhoPdf() { const v = pdfs.length + 1; return { versao: v, caminho: `${CID}/contrato/v${v}.pdf` }; },
+    async registrarVersaoPdf(_c, versao, caminho, hash, nome) { pdfs.push({ versao, caminho, nome, hash }); },
+    async caminhoAssinado() { const a = assinados.at(-1); return a ? { caminho: a.caminho, nome: a.nome } : null; },
+  };
+  const repoLinks: RepositorioLinks = {
+    async buscarPorHash(h) { const l = links.find((x) => x.hash === h); return l ? { ...l } : null; },
+    async contratoEmpresa() { return { empresaId: "e1" }; },
+    async revogarAtivosDoContrato() { for (const l of links) if (!l.revogadoEm && !l.desativadoEm) l.revogadoEm = new Date(agora).toISOString(); },
+    async criar(contratoId, empresaId, hash, expiraEm) { const l = { id: `l${++seq}`, contratoId, empresaId, expiraEm, revogadoEm: null, desativadoEm: null, hash }; links.push(l); return l; },
+    async revogar(id) { const l = links.find((x) => x.id === id && !x.revogadoEm); if (!l) return false; l.revogadoEm = new Date(agora).toISOString(); return true; },
+    async reivindicar(id) { const l = links.find((x) => x.id === id)!; if (l.desativadoEm || l.revogadoEm || new Date(l.expiraEm).getTime() <= agora) return false; l.desativadoEm = new Date(agora).toISOString(); return true; },
+    async liberar(id) { links.find((x) => x.id === id)!.desativadoEm = null; },
+    async registrarEvento() {},
+    async documentoVigente() { const p = pdfs.at(-1); return p ? { nome: p.nome, versao: p.versao, caminhoStorage: p.caminho } : null; },
+    async proximoCaminhoAssinado() { const v = assinados.length + 1; return { versao: v, caminho: `${CID}/assinado/v${v}.pdf` }; },
+    async registrarVersaoAssinada(_c, versao, caminho, hash, nome) { assinados.push({ versao, caminho, nome, hash }); },
+  };
+  const armazenamento: Armazenamento = {
+    async linkTemporario(c, s) { return `https://storage.exemplo.invalid/${c}?exp=${s}`; },
+    async enviar(c, b) { if (opcoes.falhaArmazenamento) throw new Error("falha simulada"); arquivos.set(c, b); },
+    async remover(c) { arquivos.delete(c); },
+  };
+  const gateway = { async usuarioDoToken(t: string) { return t === "tok-adm" ? { id: "u-adm", email: "adm@teste.invalid" } : t === "tok-func" ? { id: "u-f", email: "f@teste.invalid" } : null; } } as unknown as GatewayAuth;
+  const cadastro = {
+    async perfilPorId(id: string) { return id === "u-adm" ? { papel: "adm", ativo: true } : { papel: "funcionario", ativo: true }; },
+    async funcionarioPorEmail() { return { id: "f1", ativo: true, perfilId: "u-f" }; },
+  } as unknown as CadastroAcesso;
+  const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, { repositorio: repoLinks, armazenamento, agora: () => agora }, undefined, { repositorio: envio, agora: () => agora });
+  const h = { authorization: "Bearer tok-adm" };
+  const pdf = (codigo: string, corpo = PDF, tipo = "application/pdf", cab = h) =>
+    app.inject({ method: "PUT", url: `/adm/contratos/${codigo}/pdf`, headers: { ...cab, "content-type": tipo, "x-nome-arquivo": encodeURIComponent("Contrato açaí.pdf") }, payload: corpo });
+  const link = (codigo: string, corpo: object = {}) => app.inject({ method: "POST", url: `/adm/contratos/${codigo}/link`, headers: h, payload: corpo });
+  const estado = (codigo: string, cab = h) => app.inject({ method: "GET", url: `/adm/contratos/${codigo}/envio`, headers: cab });
+  return { app, h, pdf, link, estado, espelhos, pdfs, assinados, links, arquivos, criacoes: () => criacoes, avancar: (ms: number) => (agora += ms) };
+}
+
+test("sem login 401 e funcionário 403 em todas as rotas de envio", async () => {
+  const { app, pdf } = montar();
+  const f = { authorization: "Bearer tok-func" };
+  for (const [m, u] of [["GET", "/adm/contratos/CTR-002/envio"], ["POST", "/adm/contratos/CTR-002/link"], ["GET", "/adm/contratos/CTR-002/assinado"]] as const) {
+    assert.equal((await app.inject({ method: m, url: u })).statusCode, 401, u);
+    assert.equal((await app.inject({ method: m, url: u, headers: f })).statusCode, 403, u);
+  }
+  assert.equal((await pdf("CTR-002", PDF, "application/pdf", {} as never)).statusCode, 401);
+  assert.equal((await pdf("CTR-002", PDF, "application/pdf", f)).statusCode, 403);
+});
+
+test("estado inicial: contrato aprovado sem espelho; não aprovado não pode enviar", async () => {
+  const { estado, espelhos } = montar();
+  assert.deepEqual((await estado("CTR-002")).json(), { podeEnviar: true, pdf: null, link: null, assinado: null });
+  assert.equal((await estado("CTR-001")).json().podeEnviar, false);
+  assert.equal((await estado("CTR-999")).statusCode, 404);
+  assert.equal(espelhos.size, 0, "consultar não cria nada");
+});
+
+test("só contrato aprovado internamente recebe PDF ou link (409)", async () => {
+  const { pdf, link } = montar();
+  assert.equal((await pdf("CTR-001")).statusCode, 409);
+  assert.equal((await link("CTR-001")).statusCode, 409);
+  assert.equal((await pdf("CTR-999")).statusCode, 404);
+});
+
+test("PDF inválido 422, tipo errado 415; nenhum é guardado", async () => {
+  const { pdf, pdfs, espelhos } = montar();
+  assert.equal((await pdf("CTR-002", Buffer.from("nao e pdf"))).statusCode, 422);
+  assert.equal((await pdf("CTR-002", Buffer.alloc(0))).statusCode, 422);
+  assert.equal((await pdf("CTR-002", PDF, "text/plain")).statusCode, 415);
+  assert.equal(pdfs.length, 0);
+  assert.equal(espelhos.size, 0);
+});
+
+test("link sem PDF anexado dá 409; validade inválida 422", async () => {
+  const { link, pdf } = montar();
+  assert.equal((await link("CTR-002")).statusCode, 409);
+  await pdf("CTR-002");
+  assert.equal((await link("CTR-002", { validadeDias: 400 })).statusCode, 422);
+});
+
+test("fluxo completo: PDF → link → empresa baixa e envia → ADM vê e baixa o assinado", async () => {
+  const { app, pdf, link, estado, h, criacoes, pdfs, links, assinados } = montar();
+  const a = await pdf("CTR-002");
+  assert.equal(a.statusCode, 201);
+  assert.equal(a.json().versao, 1);
+  assert.equal(pdfs[0]!.nome, "Contrato açaí.pdf");
+  assert.equal((await pdf("CTR-002")).json().versao, 2, "nova versão do PDF");
+  assert.equal(criacoes(), 1, "o espelho é criado uma só vez");
+
+  const l = await link("CTR-002");
+  assert.equal(l.statusCode, 201);
+  const token = (l.json().caminho as string).replace("/empresa/", "");
+  assert.ok(!JSON.stringify(links).includes(token), "só o hash fica guardado");
+  const e1 = (await estado("CTR-002")).json();
+  assert.equal(e1.link.estado, "ativo");
+  assert.equal(e1.pdf.versao, 2);
+  assert.equal(e1.assinado, null);
+
+  assert.equal((await app.inject({ method: "GET", url: `/empresa/${token}` })).json().documento.versao, 2);
+  assert.match((await app.inject({ method: "GET", url: `/empresa/${token}/documento` })).json().url, /contrato\/v2\.pdf/);
+  const up = await app.inject({ method: "POST", url: `/empresa/${token}/assinado`, headers: { "content-type": "application/pdf", "x-nome-arquivo": "assinado.pdf" }, payload: PDF });
+  assert.equal(up.statusCode, 201);
+  assert.equal(assinados.length, 1);
+
+  const e2 = (await estado("CTR-002")).json();
+  assert.equal(e2.link.estado, "usado");
+  assert.equal(e2.assinado.nome, "assinado.pdf");
+  const dl = await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/assinado", headers: h });
+  assert.equal(dl.statusCode, 200);
+  assert.match(dl.json().url, /assinado\/v1\.pdf/);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-004/assinado", headers: h })).statusCode, 404);
+});
+
+test("estados do link: revogado por novo link e vencido pelo tempo", async () => {
+  const { pdf, link, estado, avancar } = montar();
+  await pdf("CTR-002");
+  await link("CTR-002");
+  await link("CTR-002", { validadeDias: 1 });
+  assert.equal((await estado("CTR-002")).json().link.estado, "ativo");
+  avancar(2 * 86_400_000);
+  assert.equal((await estado("CTR-002")).json().link.estado, "vencido");
+});
+
+test("falha no armazenamento: 502 e nada registrado", async () => {
+  const { pdf, pdfs } = montar({ falhaArmazenamento: true });
+  assert.equal((await pdf("CTR-002")).statusCode, 502);
+  assert.equal(pdfs.length, 0);
+});

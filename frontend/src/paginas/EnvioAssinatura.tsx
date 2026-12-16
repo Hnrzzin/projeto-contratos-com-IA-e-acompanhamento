@@ -1,0 +1,141 @@
+import { Copy, Download, FileUp, Link2, ShieldCheck } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { chamar, ErroApi, useDados } from "../api/backend";
+import { Etiqueta } from "../componentes/ui";
+
+type Envio = {
+  podeEnviar: boolean;
+  pdf: { nome: string; versao: number; em: string } | null;
+  link: { id: string; estado: "ativo" | "vencido" | "revogado" | "usado"; expiraEm: string } | null;
+  assinado: { nome: string; versao: number; em: string } | null;
+};
+
+const ESTADO = {
+  ativo: { cor: "assinado", texto: "Link ativo" },
+  usado: { cor: "assinado", texto: "Assinado recebido" },
+  vencido: { cor: "envio", texto: "Link vencido" },
+  revogado: { cor: "neutra", texto: "Link revogado" },
+} as const;
+
+const data = (iso: string) => new Date(iso).toLocaleString("pt-BR");
+
+function Passo({ n, titulo, children }: { n: number; titulo: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 border-t border-nv-line px-[18px] py-[14px] first:border-t-0">
+      <p className="text-[11px] font-bold tracking-[1.2px] text-nv-muted">{`${n}. ${titulo}`}</p>
+      {children}
+    </div>
+  );
+}
+
+const Botao2 = ({ onClick, desabilitado, children, primario }: { onClick: () => void; desabilitado?: boolean; children: ReactNode; primario?: boolean }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={desabilitado}
+    className={`inline-flex w-fit items-center gap-2 rounded-[7px] px-3 py-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+      primario ? "bg-nv-primary text-white hover:brightness-110" : "border border-nv-btn-line bg-white text-nv-btn-ink hover:bg-nv-step-off"
+    }`}
+  >
+    {children}
+  </button>
+);
+
+/** Envio e assinatura do contrato: anexar o PDF, gerar o link da empresa e receber o assinado dentro do sistema. */
+export function EnvioAssinatura({ codigo }: { codigo: string }) {
+  const [versao, setVersao] = useState(0);
+  const { dados, erro } = useDados<Envio>(`/adm/contratos/${encodeURIComponent(codigo)}/envio`, versao);
+  const entrada = useRef<HTMLInputElement>(null);
+  const [falha, setFalha] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [novoLink, setNovoLink] = useState<{ url: string; expiraEm: string } | null>(null);
+  const [copiado, setCopiado] = useState(false);
+  const base = `/adm/contratos/${encodeURIComponent(codigo)}`;
+
+  if (!dados) return <p role={erro ? "alert" : "status"} className="px-[18px] py-[13px] text-[12px] text-nv-muted">{erro ? erro.message : "Carregando…"}</p>;
+  if (!dados.podeEnviar) return <p className="px-[18px] py-[13px] text-[12px] text-nv-muted">O envio para assinatura é liberado depois da aprovação interna do contrato.</p>;
+
+  const agir = async (f: () => Promise<void>) => {
+    setFalha("");
+    setOcupado(true);
+    try {
+      await f();
+      setVersao((v) => v + 1);
+    } catch (e) {
+      setFalha((e as ErroApi).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const anexar = (arquivo: File | undefined) => {
+    if (!arquivo) return;
+    if (!arquivo.name.toLowerCase().endsWith(".pdf")) return setFalha("Anexe o contrato em PDF.");
+    if (arquivo.size > 20 * 1024 * 1024) return setFalha("O arquivo passa de 20 MB.");
+    void agir(async () => {
+      await chamar(`${base}/pdf`, { metodo: "PUT", bruto: arquivo });
+      setNovoLink(null); // o link anterior continua válido, mas o novo PDF só vale para um link novo
+    });
+  };
+  const gerar = () =>
+    agir(async () => {
+      const r = await chamar<{ caminho: string; expiraEm: string }>(`${base}/link`, { metodo: "POST", corpo: {} });
+      setNovoLink({ url: `${window.location.origin}${r.caminho}`, expiraEm: r.expiraEm });
+      setCopiado(false);
+    });
+  const revogar = (id: string) => agir(async () => { await chamar(`/adm/links/${id}/revogar`, { metodo: "POST", corpo: {} }); setNovoLink(null); });
+  const baixar = () =>
+    agir(async () => {
+      const r = await chamar<{ url: string }>(`${base}/assinado`);
+      window.open(r.url, "_blank", "noopener,noreferrer");
+    });
+  const copiar = async () => {
+    if (!novoLink) return;
+    await navigator.clipboard.writeText(novoLink.url).catch(() => undefined);
+    setCopiado(true);
+  };
+
+  const est = dados.link ? ESTADO[dados.link.estado] : null;
+  return (
+    <>
+      <Passo n={1} titulo="PDF DO CONTRATO">
+        <p className="text-[13px] font-semibold text-nv-ink">{dados.pdf ? `${dados.pdf.nome} · versão ${dados.pdf.versao} · ${data(dados.pdf.em)}` : "Nenhum PDF anexado"}</p>
+        <input ref={entrada} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { anexar(e.target.files?.[0]); e.target.value = ""; }} />
+        <Botao2 onClick={() => entrada.current?.click()} desabilitado={ocupado}><FileUp size={14} />{dados.pdf ? "Trocar PDF" : "Anexar PDF"}</Botao2>
+      </Passo>
+
+      <Passo n={2} titulo="LINK PARA A EMPRESA ASSINAR">
+        <div className="flex items-center gap-2">
+          {est ? <Etiqueta cor={est.cor}>{est.texto}</Etiqueta> : <Etiqueta>Nenhum link gerado</Etiqueta>}
+          {dados.link?.estado === "ativo" && <span className="text-[12px] text-nv-muted">vale até {data(dados.link.expiraEm)}</span>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Botao2 primario onClick={() => void gerar()} desabilitado={ocupado || !dados.pdf}><Link2 size={14} />{dados.link ? "Gerar novo link" : "Gerar link"}</Botao2>
+          {dados.link?.estado === "ativo" && <Botao2 onClick={() => void revogar(dados.link!.id)} desabilitado={ocupado}>Revogar link</Botao2>}
+        </div>
+        {!dados.pdf && <p className="text-[12px] text-nv-muted">Anexe o PDF para poder gerar o link.</p>}
+        {novoLink && (
+          <div role="status" className="flex flex-col gap-2 rounded-[8px] border border-nv-line bg-nv-panel p-3">
+            <p className="text-[12px] font-semibold text-nv-ink">Copie agora: o link aparece só desta vez. Gerar outro revoga este.</p>
+            <div className="flex gap-2">
+              <input readOnly value={novoLink.url} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] text-nv-ink" />
+              <Botao2 onClick={() => void copiar()}><Copy size={14} />{copiado ? "Copiado" : "Copiar"}</Botao2>
+            </div>
+            <p className="text-[11px] text-nv-muted">Envie à empresa por e-mail ou mensagem. Só funciona neste computador (localhost).</p>
+          </div>
+        )}
+      </Passo>
+
+      <Passo n={3} titulo="ARQUIVO ASSINADO">
+        {dados.assinado ? (
+          <>
+            <p className="inline-flex items-center gap-2 text-[13px] font-semibold text-nv-ink"><ShieldCheck size={15} className="text-nv-ok-fg" />{`${dados.assinado.nome} · recebido em ${data(dados.assinado.em)}`}</p>
+            <Botao2 onClick={() => void baixar()} desabilitado={ocupado}><Download size={14} />Baixar assinado</Botao2>
+          </>
+        ) : (
+          <p className="text-[12px] text-nv-muted">Aguardando a empresa enviar o arquivo assinado pelo link. Ele aparece aqui sozinho.</p>
+        )}
+      </Passo>
+      {falha && <p role="alert" className="mx-[18px] mb-3 rounded-[7px] bg-nv-rej-bg px-3 py-2 text-[12px] text-nv-rej-fg">{falha}</p>}
+    </>
+  );
+}

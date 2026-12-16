@@ -1,9 +1,10 @@
-import { ArrowLeft, BarChart3, FileText, PenLine } from "lucide-react";
+import { ArrowLeft, BarChart3, FileText, PenLine, Send } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useContrato } from "../api/contratos";
 import { Carregando, ChipAssinatura, ChipElaboracao, signatarios } from "../componentes/estados";
 import { Botao, Etiqueta, NotaContexto, Pagina, Status } from "../componentes/ui";
+import { EnvioAssinatura } from "./EnvioAssinatura";
 import { ASSINADOS, EM_ASSINATURA, GERADOS, GESTAO } from "../fixtures/visao";
 
 function Bloco({ icone: Icone, titulo, acao, children }: { icone: typeof FileText; titulo: string; acao?: ReactNode; children: ReactNode }) {
@@ -90,6 +91,10 @@ export function DetalheContrato() {
         )}
       </Bloco>
 
+      <Bloco icone={Send} titulo="Envio e assinatura">
+        <EnvioAssinatura codigo={c.codigo} />
+      </Bloco>
+
       <Bloco
         icone={BarChart3}
         titulo="Gestão operacional"
@@ -108,7 +113,7 @@ export function DetalheContrato() {
         )}
       </Bloco>
 
-      <NotaContexto icone={FileText} titulo="Dados de demonstração" texto="Formalização e gestão operacional ainda usam dados fictícios; só o acompanhamento e os perfis já usam o banco." />
+      <NotaContexto icone={FileText} titulo="Dados de demonstração" texto="A situação da formalização e a gestão operacional ainda usam dados fictícios. O envio e assinatura já usa o banco." />
     </Pagina>
   );
 }
