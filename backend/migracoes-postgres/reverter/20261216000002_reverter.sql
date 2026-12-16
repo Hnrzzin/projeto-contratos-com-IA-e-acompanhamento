@@ -1,5 +1,6 @@
 -- Reverte a migração 2 (acesso). Dados não são apagados.
 drop view if exists public.contratos_funcionario;
+drop view if exists public.modulos_funcionario;
 drop trigger if exists etapas_restringe_update on public.etapas;
 drop policy if exists adm_total on public.profiles;
 drop policy if exists adm_total on public.setores;
@@ -19,7 +20,6 @@ drop policy if exists proprio_cadastro on public.funcionarios;
 drop policy if exists proprias_atribuicoes on public.atribuicoes;
 drop policy if exists etapas_atribuidas_le on public.etapas;
 drop policy if exists etapas_atribuidas_conclui on public.etapas;
-drop policy if exists modulos_com_etapa_atribuida on public.modulos;
 drop function if exists privado.restringe_update_etapa();
 drop function if exists privado.funcionario_atual();
 drop function if exists privado.eh_adm();

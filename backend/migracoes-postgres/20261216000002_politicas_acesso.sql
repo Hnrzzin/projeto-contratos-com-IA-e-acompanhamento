@@ -75,13 +75,14 @@ create policy etapas_atribuidas_le on public.etapas for select to authenticated
 create policy etapas_atribuidas_conclui on public.etapas for update to authenticated
   using (exists (select 1 from public.atribuicoes a where a.etapa_id = etapas.id and a.funcionario_id = privado.funcionario_atual()))
   with check (exists (select 1 from public.atribuicoes a where a.etapa_id = etapas.id and a.funcionario_id = privado.funcionario_atual()));
--- Módulos: só os que contêm alguma etapa atribuída (a subconsulta já passa pela RLS de etapas).
-create policy modulos_com_etapa_atribuida on public.modulos for select to authenticated
-  using (exists (select 1 from public.etapas e where e.modulo_id = modulos.id));
--- Sem política de funcionário em: setores, empresas, contratos, valores_contrato, documentos,
--- documento_versoes, links_empresa, registro_acessos => RLS nega tudo.
+-- Sem política de funcionário em: setores, empresas, contratos, modulos, valores_contrato, documentos,
+-- documento_versoes, links_empresa, registro_acessos => RLS nega tudo. Contratos e módulos chegam ao
+-- funcionário só por visões com campos permitidos (abaixo). ADM e funcionário usam o mesmo papel de banco
+-- (authenticated), por isso privilégio por coluna não separa os dois: a separação é por visão.
 
--- Funcionário só pode concluir: nenhum outro campo da etapa muda (D-58). Chave de serviço e ADM passam.
+-- Funcionário só pode concluir (D-58): `concluida` muda apenas de false para true e `concluida_em` é
+-- sempre definido aqui, com now(); nunca reabre nem altera a data; nenhum outro campo muda.
+-- ADM e chave de serviço (current_user diferente de authenticated) passam livres.
 create or replace function privado.restringe_update_etapa() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -92,17 +93,24 @@ begin
      is distinct from (old.id, old.modulo_id, old.numero, old.nome, old.prazo, old.criterio_aceite) then
     raise exception 'funcionário só pode concluir etapas' using errcode = '42501';
   end if;
+  if new.concluida is distinct from old.concluida or new.concluida_em is distinct from old.concluida_em then
+    if old.concluida = false and new.concluida = true then
+      new.concluida_em := now();
+    else
+      raise exception 'funcionário só pode concluir uma etapa pendente; não reabre nem altera a data' using errcode = '42501';
+    end if;
+  end if;
   return new;
 end
 $$;
 create trigger etapas_restringe_update before update on public.etapas
   for each row execute function privado.restringe_update_etapa();
 
--- ---------- Visão filtrada de contratos para o funcionário (D-67) ----------
--- Campos permitidos: id, código e título. Nenhum valor nem dado do contrato além disso.
--- A visão roda com o dono (ignora a RLS de `contratos`) e filtra pelo próprio funcionário.
+-- ---------- Visões filtradas para o funcionário (D-67) ----------
+-- Contratos: somente id e código. Nenhum título, valor ou outro dado do contrato.
+-- As visões rodam com o dono (ignoram a RLS das tabelas) e filtram pelo próprio funcionário.
 create view public.contratos_funcionario with (security_invoker = false) as
-  select c.id, c.codigo, c.titulo
+  select c.id, c.codigo
   from public.contratos c
   where c.ativo and exists (
     select 1
@@ -113,3 +121,17 @@ create view public.contratos_funcionario with (security_invoker = false) as
   );
 revoke all on public.contratos_funcionario from public, anon;
 grant select on public.contratos_funcionario to authenticated;
+
+-- Módulos: somente id, contrato_id, numero e nome, e só os que contêm etapa atribuída ao funcionário.
+-- Sem descricao e sem aceite_em.
+create view public.modulos_funcionario with (security_invoker = false) as
+  select m.id, m.contrato_id, m.numero, m.nome
+  from public.modulos m
+  where exists (
+    select 1
+    from public.etapas e
+    join public.atribuicoes a on a.etapa_id = e.id
+    where e.modulo_id = m.id and a.funcionario_id = privado.funcionario_atual()
+  );
+revoke all on public.modulos_funcionario from public, anon;
+grant select on public.modulos_funcionario to authenticated;

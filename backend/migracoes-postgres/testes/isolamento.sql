@@ -32,9 +32,9 @@ insert into public.contratos (id, titulo, empresa_id) values
   ('00000000-0000-4000-8000-000000000c02', 'Contrato Teste 2', '00000000-0000-4000-8000-000000000e01');
 insert into public.valores_contrato (contrato_id, valor_total) values
   ('00000000-0000-4000-8000-000000000c01', 1234.56), ('00000000-0000-4000-8000-000000000c02', 99.00);
-insert into public.modulos (id, contrato_id, numero, nome) values
-  ('00000000-0000-4000-8000-000000000d01', '00000000-0000-4000-8000-000000000c01', 1, 'Modulo 1'),
-  ('00000000-0000-4000-8000-000000000d02', '00000000-0000-4000-8000-000000000c02', 1, 'Modulo 2');
+insert into public.modulos (id, contrato_id, numero, nome, descricao, aceite_em) values
+  ('00000000-0000-4000-8000-000000000d01', '00000000-0000-4000-8000-000000000c01', 1, 'Modulo 1', 'descricao restrita 1', now()),
+  ('00000000-0000-4000-8000-000000000d02', '00000000-0000-4000-8000-000000000c02', 1, 'Modulo 2', 'descricao restrita 2', null);
 insert into public.etapas (id, modulo_id, numero, nome, prazo, criterio_aceite) values
   ('00000000-0000-4000-8000-000000000a01', '00000000-0000-4000-8000-000000000d01', 1, 'Etapa de A', current_date + 5, 'criterio A'),
   ('00000000-0000-4000-8000-000000000a02', '00000000-0000-4000-8000-000000000d01', 2, 'Etapa de B', current_date + 6, 'criterio B'),
@@ -70,6 +70,16 @@ begin
   select count(*) into n from public.links_empresa;             assert n = 1, 'FALHOU: ADM deve ler os links';
   select count(*) into n from public.documento_versoes;         assert n = 1, 'FALHOU: ADM deve ler as versões';
   select count(*) into n from public.registro_acessos;          assert n = 1, 'FALHOU: ADM deve ler o registro de acessos';
+  select count(*) into n from public.modulos where descricao is not null and id = '00000000-0000-4000-8000-000000000d01' and aceite_em is not null;
+  assert n = 1, 'FALHOU: ADM deve ler descricao e aceite_em dos módulos';
+  select count(*) into n from public.contratos where titulo = 'Contrato Teste 1';  assert n = 1, 'FALHOU: ADM deve ler o título';
+  -- ADM é livre na etapa: conclui com data própria, altera a data e reabre
+  update public.etapas set concluida = true, concluida_em = '2000-01-01' where id = '00000000-0000-4000-8000-000000000a03';
+  update public.etapas set concluida_em = '2001-01-01' where id = '00000000-0000-4000-8000-000000000a03';
+  select count(*) into n from public.etapas where id = '00000000-0000-4000-8000-000000000a03' and concluida_em = '2001-01-01';
+  assert n = 1, 'FALHOU: ADM deve poder alterar a data de conclusão';
+  update public.etapas set concluida = false, concluida_em = null where id = '00000000-0000-4000-8000-000000000a03';
+  get diagnostics n = row_count;                                assert n = 1, 'FALHOU: ADM deve poder reabrir etapa';
   update public.valores_contrato set valor_total = 1 where contrato_id = '00000000-0000-4000-8000-000000000c02';
   get diagnostics n = row_count;                                assert n = 1, 'FALHOU: ADM deve poder alterar valores';
   update public.valores_contrato set valor_total = 99.00 where contrato_id = '00000000-0000-4000-8000-000000000c02';
@@ -83,6 +93,9 @@ begin
   exception when unique_violation then null;
   end;
   reset role;
+  -- chave de serviço / dono (current_user diferente de authenticated) também é livre no gatilho
+  update public.etapas set concluida = true, concluida_em = '2002-02-02' where id = '00000000-0000-4000-8000-000000000a03';
+  update public.etapas set concluida = false, concluida_em = null where id = '00000000-0000-4000-8000-000000000a03';
   raise notice 'ok 1: ADM acessa os dados permitidos';
 end $t$;
 
@@ -112,8 +125,31 @@ begin
   reset role;
   select string_agg(column_name, ',' order by column_name) into col
     from information_schema.columns where table_schema = 'public' and table_name = 'contratos_funcionario';
-  assert col = 'codigo,id,titulo', 'FALHOU: colunas da visão do funcionário: ' || coalesce(col, 'nenhuma');
-  raise notice 'ok 2: funcionário não lê valores nem dados restritos; visão só tem id, codigo, titulo';
+  assert col = 'codigo,id', 'FALHOU: colunas de contratos_funcionario: ' || coalesce(col, 'nenhuma');
+  select string_agg(column_name, ',' order by column_name) into col
+    from information_schema.columns where table_schema = 'public' and table_name = 'modulos_funcionario';
+  assert col = 'contrato_id,id,nome,numero', 'FALHOU: colunas de modulos_funcionario: ' || coalesce(col, 'nenhuma');
+  -- o funcionário não lê título, descrição nem aceite
+  perform pg_temp.como('00000000-0000-4000-8000-0000000000b1');
+  begin
+    execute 'select titulo from public.contratos_funcionario';
+    raise exception 'FALHOU: funcionário leu titulo pela visão';
+  exception when undefined_column then null;
+  end;
+  begin
+    execute 'select descricao from public.modulos_funcionario';
+    raise exception 'FALHOU: funcionário leu descricao pela visão';
+  exception when undefined_column then null;
+  end;
+  begin
+    execute 'select aceite_em from public.modulos_funcionario';
+    raise exception 'FALHOU: funcionário leu aceite_em pela visão';
+  exception when undefined_column then null;
+  end;
+  select count(*) into n from public.modulos;  assert n = 0, 'FALHOU: funcionário leu a tabela modulos (descricao/aceite_em)';
+  select count(*) into n from public.contratos where titulo is not null; assert n = 0, 'FALHOU: funcionário leu título pela tabela contratos';
+  reset role;
+  raise notice 'ok 2: funcionário não lê valores, título, descrição nem aceite; visões só têm campos permitidos';
 end $t$;
 
 -- ---------- 3. Funcionário NÃO lê etapas de colegas ----------
@@ -144,14 +180,33 @@ begin
   perform pg_temp.como('00000000-0000-4000-8000-0000000000b1');
   select string_agg(nome, ',') into nomes from public.etapas;
   assert nomes = 'Etapa de A', 'FALHOU: A deveria ver só "Etapa de A", viu: ' || coalesce(nomes, 'nada');
-  select count(*) into n from public.modulos;            assert n = 1, 'FALHOU: A deveria ver 1 módulo, viu ' || n;
+  select count(*) into n from public.modulos_funcionario; assert n = 1, 'FALHOU: A deveria ver 1 módulo na visão, viu ' || n;
   select count(*) into n from public.contratos_funcionario; assert n = 1, 'FALHOU: A deveria ver 1 contrato na visão, viu ' || n;
-  select count(*) into n from public.contratos_funcionario where codigo like 'CTR-%' and titulo = 'Contrato Teste 1';
-  assert n = 1, 'FALHOU: visão deveria trazer código CTR-NNN e título';
+  select count(*) into n from public.contratos_funcionario where codigo like 'CTR-%';
+  assert n = 1, 'FALHOU: visão deveria trazer o código CTR-NNN do contrato 1';
   select count(*) into n from public.atribuicoes;        assert n = 1, 'FALHOU: A deveria ver só a própria atribuição';
-  -- conclui a própria etapa
-  update public.etapas set concluida = true, concluida_em = now() where id = '00000000-0000-4000-8000-000000000a01';
+  -- conclui a própria etapa; mesmo mandando outra data, o banco grava now()
+  update public.etapas set concluida = true, concluida_em = '2000-01-01' where id = '00000000-0000-4000-8000-000000000a01';
   get diagnostics n = row_count;                         assert n = 1, 'FALHOU: A deveria concluir a própria etapa';
+  select count(*) into n from public.etapas where id = '00000000-0000-4000-8000-000000000a01' and concluida and concluida_em = now();
+  assert n = 1, 'FALHOU: a data de conclusão deveria ser definida pelo banco (now())';
+  -- não reabre a etapa
+  begin
+    update public.etapas set concluida = false, concluida_em = null where id = '00000000-0000-4000-8000-000000000a01';
+    raise exception 'FALHOU: A reabriu a etapa';
+  exception when insufficient_privilege then null;
+  end;
+  -- não altera a data de conclusão
+  begin
+    update public.etapas set concluida_em = now() - interval '1 day' where id = '00000000-0000-4000-8000-000000000a01';
+    raise exception 'FALHOU: A alterou concluida_em';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.etapas set concluida = false where id = '00000000-0000-4000-8000-000000000a01';
+    raise exception 'FALHOU: A desmarcou concluida sem reabrir a data';
+  exception when insufficient_privilege or check_violation then null;
+  end;
   -- não conclui etapa de colega
   update public.etapas set concluida = true, concluida_em = now() where id = '00000000-0000-4000-8000-000000000a02';
   get diagnostics n = row_count;                         assert n = 0, 'FALHOU: A concluiu etapa de colega';
@@ -174,6 +229,7 @@ begin
   perform pg_temp.como('00000000-0000-4000-8000-0000000000b2');
   select count(*) into n from public.etapas;             assert n = 2, 'FALHOU: B deveria ver 2 etapas, viu ' || n;
   select count(*) into n from public.contratos_funcionario; assert n = 2, 'FALHOU: B deveria ver 2 contratos na visão, viu ' || n;
+  select count(*) into n from public.modulos_funcionario;   assert n = 2, 'FALHOU: B deveria ver 2 módulos na visão, viu ' || n;
   reset role;
   raise notice 'ok 4: funcionário vê e conclui só as etapas atribuídas';
 end $t$;
@@ -191,11 +247,13 @@ begin
   select count(*) into n from public.etapas;             assert n = 0, 'FALHOU: usuário sem perfil leu etapas';
   select count(*) into n from public.contratos_funcionario; assert n = 0, 'FALHOU: usuário sem perfil leu a visão';
   select count(*) into n from public.contratos;          assert n = 0, 'FALHOU: usuário sem perfil leu contratos';
+  select count(*) into n from public.modulos_funcionario; assert n = 0, 'FALHOU: usuário sem perfil leu a visão de módulos';
   reset role;
 
   perform pg_temp.como('00000000-0000-4000-8000-0000000000b3');   -- funcionário inativo
   select count(*) into n from public.etapas;             assert n = 0, 'FALHOU: funcionário inativo leu etapas';
   select count(*) into n from public.contratos_funcionario; assert n = 0, 'FALHOU: funcionário inativo leu a visão';
+  select count(*) into n from public.modulos_funcionario; assert n = 0, 'FALHOU: funcionário inativo leu a visão de módulos';
   reset role;
 
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);   -- anônimo
@@ -208,6 +266,11 @@ begin
   begin
     perform 1 from public.contratos_funcionario;
     raise exception 'FALHOU: anônimo leu a visão';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.modulos_funcionario;
+    raise exception 'FALHOU: anônimo leu a visão de módulos';
   exception when insufficient_privilege then null;
   end;
   begin
