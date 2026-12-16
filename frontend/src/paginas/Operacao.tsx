@@ -192,9 +192,29 @@ function Hierarquia({ c }: { c: ContratoGestao }) {
   );
 }
 
+/** Sem `?contrato=`, mostra o primeiro contrato; com código desconhecido, avisa em vez de trocar em silêncio. */
 export function Operacao() {
-  const [params, setParams] = useSearchParams();
-  const contrato = GESTAO.find((c) => c.codigo === params.get("contrato")) ?? GESTAO[0];
+  const [params] = useSearchParams();
+  const pedido = params.get("contrato");
+  const contrato = pedido === null ? GESTAO[0] : GESTAO.find((c) => c.codigo === pedido);
+  if (!contrato) {
+    return (
+      <Pagina>
+        <CabecalhoPagina trilha="03  /  GESTÃO OPERACIONAL" titulo="Carteira de contratos" subtitulo="Cada contrato se desdobra em módulos; cada módulo reúne suas etapas, atividades e critérios de aceite." />
+        <NotaContexto
+          icone={Check}
+          titulo="Contrato não encontrado"
+          texto="O código informado não está na carteira de demonstração."
+          acao={<Botao variante="secundario" para="/operacao">Ver a carteira</Botao>}
+        />
+      </Pagina>
+    );
+  }
+  return <CarteiraContrato contrato={contrato} />;
+}
+
+function CarteiraContrato({ contrato }: { contrato: ContratoGestao }) {
+  const [, setParams] = useSearchParams();
   const [filtro, setFiltro] = useState<"Todas" | Categoria>("Todas");
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const [sobrescritas, setSobrescritas] = useState<Sobrescritas>({});

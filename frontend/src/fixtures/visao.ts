@@ -33,14 +33,14 @@ export type DocumentoAssinado = {
 };
 
 export const GERADOS: DocumentoGerado[] = [
-  { codigo: "CTR-005", titulo: "Licenciamento de software", empresa: "Orbe Sistemas", paginas: 6, geradoEm: "12/12/2026" },
-  { codigo: "CTR-006", titulo: "Acordo de confidencialidade", empresa: "Vértice Soluções S.A.", paginas: 4, geradoEm: "03/12/2026" },
+  { codigo: "DEM-005", titulo: "Licenciamento de software", empresa: "Orbe Sistemas", paginas: 6, geradoEm: "12/12/2026" },
+  { codigo: "DEM-006", titulo: "Acordo de confidencialidade", empresa: "Vértice Soluções S.A.", paginas: 4, geradoEm: "03/12/2026" },
   { codigo: "CTR-002", titulo: "Contrato de fornecimento", empresa: "Horizonte Operações Ltda.", paginas: 7, geradoEm: "28/11/2026" },
 ];
 
 export const EM_ASSINATURA: EmAssinatura[] = [
   {
-    codigo: "CTR-007",
+    codigo: "DEM-007",
     titulo: "Contrato de prestação de serviços",
     empresa: "Atlas Logística",
     enviadoEm: "09/12/2026",
@@ -52,7 +52,7 @@ export const EM_ASSINATURA: EmAssinatura[] = [
     ],
   },
   {
-    codigo: "CTR-008",
+    codigo: "DEM-008",
     titulo: "Contrato de locação",
     empresa: "Edifício Central",
     enviadoEm: "01/12/2026",
@@ -64,7 +64,7 @@ export const EM_ASSINATURA: EmAssinatura[] = [
     ],
   },
   {
-    codigo: "CTR-009",
+    codigo: "DEM-009",
     titulo: "Contrato de transporte",
     empresa: "Rota Norte Ltda.",
     enviadoEm: "14/12/2026",
@@ -78,8 +78,8 @@ export const EM_ASSINATURA: EmAssinatura[] = [
 
 export const ASSINADOS: DocumentoAssinado[] = [
   { codigo: "CTR-004", titulo: "Contrato de manutenção", empresa: "Vértice Soluções S.A.", assinaturas: 2, concluidoEm: "14/11/2026", gestao: "CTR-004" },
-  { codigo: "CTR-010", titulo: "Implantação de sistema", empresa: "Orbe Sistemas", assinaturas: 3, concluidoEm: "22/10/2026", gestao: "CTR-010" },
-  { codigo: "CTR-012", titulo: "Acordo de confidencialidade", empresa: "Banco Norte S.A.", assinaturas: 2, concluidoEm: "30/09/2026" },
+  { codigo: "DEM-010", titulo: "Implantação de sistema", empresa: "Orbe Sistemas", assinaturas: 3, concluidoEm: "22/10/2026", gestao: "DEM-010" },
+  { codigo: "DEM-012", titulo: "Acordo de confidencialidade", empresa: "Banco Norte S.A.", assinaturas: 2, concluidoEm: "30/09/2026" },
 ];
 
 // ---------- Gestão operacional ----------
@@ -124,7 +124,7 @@ const RESP = { ana: "Ana Ribeiro", rafael: "Rafael Lima", marina: "Marina Costa"
 
 export const GESTAO: ContratoGestao[] = [
   {
-    codigo: "CTR-010",
+    codigo: "DEM-010",
     titulo: "Implantação de sistema",
     empresa: "Orbe Sistemas",
     vigenciaAte: "30/10/2027",

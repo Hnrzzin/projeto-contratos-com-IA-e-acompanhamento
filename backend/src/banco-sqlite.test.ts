@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -106,6 +106,20 @@ test("API com SQLite: mesmas rotas e respostas; fluxo de revisão com rejeitar/a
   banco.fechar();
 });
 
-test("sem CAMINHO_BANCO os testes não criam arquivo de banco", () => {
-  assert.equal(existsSync(join(process.cwd(), "dados")), false);
+test("testes não criam arquivo de banco: roda isolado em pasta temporária", async () => {
+  const pasta = mkdtempSync(join(tmpdir(), "sem-banco-"));
+  const antes = process.cwd();
+  process.chdir(pasta);
+  try {
+    // Usos que não passam caminho de arquivo: banco simulado e SQLite em memória.
+    const app = criarApp();
+    assert.equal((await app.inject({ method: "GET", url: "/contratos" })).statusCode, 200);
+    const b = criarBancoSqlite(":memory:");
+    await b.listarContratos();
+    b.fechar();
+    assert.deepEqual(readdirSync(pasta), []);
+  } finally {
+    process.chdir(antes);
+    rmSync(pasta, { recursive: true, force: true });
+  }
 });
