@@ -10,10 +10,16 @@ Backend Node + TypeScript + Fastify. Nesta task (T-003) só expõe `GET /health`
 | Variável | Uso |
 |---|---|
 | `PORTA` | porta HTTP; lida em `src/index.ts` |
-| `CAMINHO_BANCO` | caminho do SQLite; **ainda não usada** nesta task |
+| `CAMINHO_BANCO` | caminho do arquivo SQLite; se ausente, usa `backend/dados/contratos.db` |
 | `URL_SERVICO_IA` | endereço base do servico-ia; padrão `http://127.0.0.1:8000`; lida em `src/index.ts` |
 
 O backend lê o ambiente do processo; não carrega `.env`.
+
+## Banco SQLite local
+
+Na etapa 1 da D-51, o banco local usa o driver embutido `node:sqlite`. Sem `CAMINHO_BANCO`, o arquivo padrão é `backend/dados/contratos.db`, relativo à raiz do repositório. Para usar outro local, defina `CAMINHO_BANCO` no ambiente do processo antes de iniciar o backend.
+
+Para zerar o banco local, pare o backend e apague o arquivo configurado em `CAMINHO_BANCO` — ou `backend/dados/contratos.db` quando a variável não estiver definida. Na próxima inicialização, as migrações serão reaplicadas e os dados fictícios iniciais serão carregados.
 
 ## Scripts
 
