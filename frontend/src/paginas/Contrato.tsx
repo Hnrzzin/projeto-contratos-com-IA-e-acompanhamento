@@ -5,6 +5,7 @@ import { api, useContrato, type Clausula, type Contrato as ContratoT } from "../
 import { Carregando, ChipAssinatura, ChipElaboracao } from "../componentes/estados";
 import { Estacao, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
 import { Botao, Etiqueta, Status, type TomStatus } from "../componentes/ui";
+import { PreviaContrato } from "./PreviaContrato";
 
 function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
@@ -70,11 +71,11 @@ function Acoes({ c, executar }: { c: ContratoT; executar: (f: () => Promise<Cont
           {assinado ? (
             <Botao onClick={() => void executar(() => api.avancarEtapa(c.codigo))}>Avançar para gestão operacional</Botao>
           ) : (
-            <Botao onClick={() => void executar(() => api.avancarSituacao(c.codigo))}>
-              {c.assinatura === "Aguardando envio" ? "Enviar aos signatários" : "Registrar assinatura"}
-            </Botao>
+            <Botao para={`/contratos/${c.codigo}`}>Abrir envio e assinatura</Botao>
           )}
-          <p className="text-[10px] leading-[14px] text-nv-muted">Estados de assinatura ilustrativos; o PDF não é gerado nesta demonstração.</p>
+          <p className="text-[10px] leading-[14px] text-nv-muted">
+            {assinado ? "Assinatura concluída." : "Baixar o PDF, gerar o link da empresa e receber o assinado é feito nos detalhes do contrato."}
+          </p>
         </div>
       );
     }
@@ -189,6 +190,7 @@ export function Contrato() {
   const emContexto = c.etapa === "contexto" && c.elaboracao !== "Arquivada";
   const aprovadas = c.clausulas.filter((x) => x.estado === "Aprovada").length;
   const podeAprovar = c.etapa === "revisao" && c.elaboracao !== "Arquivada";
+  const aposRevisao = (c.etapa === "formalizacao" || c.etapa === "gestao") && c.elaboracao === "Aprovada internamente";
   const versao = c.etapa === "contexto" ? "Minuta V1 · rascunho" : "Minuta V1";
 
   return (
@@ -243,7 +245,8 @@ export function Contrato() {
             {c.empresa} · {c.responsavel}
           </p>
           <Situacao c={c} />
-          {c.clausulas.length > 0 && (
+          {aposRevisao && <PreviaContrato codigo={c.codigo} />}
+          {!aposRevisao && c.clausulas.length > 0 && (
             <>
               <div className="flex shrink-0 items-center gap-[6px]">
                 <p className="flex-1 text-[10px] leading-[14px] font-bold tracking-[1.3px] text-nv-muted">REVISÃO DE CLÁUSULAS</p>
@@ -258,7 +261,7 @@ export function Contrato() {
               </div>
             </>
           )}
-          {c.clausulas.map((x) => (
+          {!aposRevisao && c.clausulas.map((x) => (
             <CartaoClausula key={`${c.codigo}-${x.numero}-${x.estado}-${x.texto}`} x={x} revisavel={podeAprovar} executar={executar} codigo={c.codigo} />
           ))}
         </PainelDocumento>

@@ -70,6 +70,32 @@ export function registrarRotasEnvio(
       .send(pdfDoContrato(dados, c.codigo));
   });
 
+  // Resumo organizado do que vai no PDF (partes, valor, módulos, pagamentos, cláusulas e campos em branco).
+  app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/resumo", async (req) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    exigirAprovado(c);
+    const d = dadosComClausulasDoContrato(simularIA(textoDoContrato(c)), c);
+    const falta = (rotulo: string, v?: string) => (v && v.trim() ? [] : [rotulo]);
+    return {
+      codigo: c.codigo,
+      titulo: d.titulo,
+      programa: d.programa,
+      contratada: d.contratada,
+      contratante: d.contratante,
+      valorTotal: d.valorTotal ?? null,
+      pagamentos: d.pagamentos,
+      modulos: d.modulos,
+      cronograma: d.cronograma,
+      clausulas: d.clausulas.map((x, i) => ({ numero: i + 1, titulo: x.titulo, itens: x.itens.length })),
+      camposEmBranco: [
+        ...falta("Contratada: CNPJ", d.contratada.cnpj), ...falta("Contratada: endereço", d.contratada.endereco), ...falta("Contratada: representante", d.contratada.representante),
+        ...falta("Contratante: CNPJ", d.contratante.cnpj), ...falta("Contratante: endereço", d.contratante.endereco), ...falta("Contratante: representante", d.contratante.representante),
+        ...(d.concorrentes.length === 0 ? ["Anexo III: concorrentes diretos"] : []),
+      ],
+    };
+  });
+
   // IA simulada: a mensagem pronta vira um contrato em PDF (para ver o modelo; não grava nada).
   app.post<{ Body: { mensagem?: unknown } }>("/adm/pdf-simulado", async (req, resposta) => {
     await exigirAdm(req);

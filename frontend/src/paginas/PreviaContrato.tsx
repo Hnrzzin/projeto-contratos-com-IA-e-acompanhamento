@@ -1,0 +1,104 @@
+import { AlertTriangle, ExternalLink } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ErroApi, sessao, useDados } from "../api/backend";
+
+type Parte = { razaoSocial: string; cnpj?: string; representante?: string };
+type Resumo = {
+  codigo: string; titulo: string; programa: string; contratada: Parte; contratante: Parte; valorTotal: string | null;
+  pagamentos: { descricao: string; data: string; valor: string }[];
+  modulos: { n: number; frente: string; abrangencia: string }[];
+  cronograma: { n: number; entrega: string; data: string; validacao: string }[];
+  clausulas: { numero: number; titulo: string; itens: number }[];
+  camposEmBranco: string[];
+};
+
+function Cartao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <div className="flex shrink-0 flex-col gap-[6px] rounded-[7px] border border-nv-line bg-white px-[10px] py-[8px]">
+      <p className="text-[10px] leading-[14px] font-bold tracking-[1.3px] text-nv-muted">{titulo}</p>
+      {children}
+    </div>
+  );
+}
+const Par = ({ r, v }: { r: string; v: string }) => (
+  <p className="flex gap-2 text-[11px] leading-4"><span className="w-[88px] shrink-0 font-semibold text-nv-muted">{r}</span><span className="text-nv-ink">{v}</span></p>
+);
+
+/** Pré-visualização do PDF como ele vai sair (arquivo gerado pelo sistema, carregado com a sessão do ADM). */
+function Previa({ codigo }: { codigo: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [erro, setErro] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    let criada: string | null = null;
+    setUrl(null);
+    setErro("");
+    const t = sessao.token();
+    fetch(`/api/adm/contratos/${encodeURIComponent(codigo)}/pdf-gerado`, { headers: t ? { authorization: `Bearer ${t}` } : {} })
+      .then(async (r) => {
+        if (!r.ok) throw new ErroApi(r.status, ((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? `Erro ${r.status}`);
+        return r.blob();
+      })
+      .then((b) => { if (vivo) { criada = URL.createObjectURL(b); setUrl(criada); } })
+      .catch((e: Error) => vivo && setErro(e.message));
+    return () => { vivo = false; if (criada) URL.revokeObjectURL(criada); };
+  }, [codigo]);
+  if (erro) return <p role="alert" className="text-[12px] text-nv-pend-fg">{erro}</p>;
+  if (!url) return <p role="status" className="text-[12px] text-nv-muted">Gerando a pré-visualização…</p>;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <iframe title={`Pré-visualização do PDF de ${codigo}`} src={`${url}#view=FitH`} className="h-[480px] w-full shrink-0 rounded-[7px] border border-nv-line bg-white" />
+      <a href={url} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-[11px] font-semibold text-nv-link hover:underline">
+        <ExternalLink size={12} />Abrir em nova aba
+      </a>
+      <p className="text-[10px] leading-[14px] text-nv-muted">Prévia do arquivo gerado agora a partir das cláusulas aprovadas. É provisório até a geração definitiva de PDF.</p>
+    </div>
+  );
+}
+
+function ResumoContrato({ codigo }: { codigo: string }) {
+  const { dados: r, erro } = useDados<Resumo>(`/adm/contratos/${encodeURIComponent(codigo)}/resumo`);
+  if (!r) return <p role={erro ? "alert" : "status"} className="text-[12px] text-nv-muted">{erro ? erro.message : "Carregando o resumo…"}</p>;
+  return (
+    <>
+      <Cartao titulo="PARTES">
+        <Par r="Contratada" v={r.contratada.razaoSocial} />
+        <Par r="Contratante" v={r.contratante.razaoSocial} />
+        <Par r="Representante" v={r.contratante.representante || "a preencher"} />
+      </Cartao>
+      <Cartao titulo="OBJETO E VALOR">
+        <Par r="Programa" v={r.programa} />
+        <Par r="Valor total" v={r.valorTotal ?? "a definir"} />
+        {r.pagamentos.map((p) => <Par key={p.descricao} r={p.descricao} v={`${p.valor} · ${p.data}`} />)}
+      </Cartao>
+      <Cartao titulo={`MÓDULOS E ENTREGAS · ${r.modulos.length}`}>
+        {r.cronograma.map((m) => <Par key={m.n} r={`Módulo ${m.n}`} v={`${m.entrega} · ${m.data}`} />)}
+      </Cartao>
+      <Cartao titulo={`CLÁUSULAS · ${r.clausulas.length}`}>
+        {r.clausulas.map((c) => <Par key={c.numero} r={`Cláusula ${c.numero}`} v={`${c.titulo} (${c.itens} ${c.itens === 1 ? "item" : "itens"})`} />)}
+      </Cartao>
+      {r.camposEmBranco.length > 0 && (
+        <div className="flex shrink-0 flex-col gap-1 rounded-[7px] bg-nv-pend-bg px-[10px] py-[8px]">
+          <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-nv-pend-fg"><AlertTriangle size={12} />Campos em branco no PDF</p>
+          <p className="text-[11px] leading-4 text-nv-pend-fg">{r.camposEmBranco.join(" · ")}</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Depois da revisão humana: pré-visualização do PDF e resumo organizado, no lugar dos cartões de cláusula. */
+export function PreviaContrato({ codigo }: { codigo: string }) {
+  const [aba, setAba] = useState<"previa" | "resumo">("previa");
+  const estilo = (ativa: boolean) =>
+    `cursor-pointer rounded-[7px] px-3 py-[6px] text-[12px] font-semibold ${ativa ? "bg-nv-primary text-white" : "border border-nv-btn-line bg-white text-nv-btn-ink hover:bg-nv-step-off"}`;
+  return (
+    <>
+      <div role="tablist" className="flex shrink-0 gap-2">
+        <button type="button" role="tab" aria-selected={aba === "previa"} className={estilo(aba === "previa")} onClick={() => setAba("previa")}>Pré-visualização</button>
+        <button type="button" role="tab" aria-selected={aba === "resumo"} className={estilo(aba === "resumo")} onClick={() => setAba("resumo")}>Resumo</button>
+      </div>
+      {aba === "previa" ? <Previa codigo={codigo} /> : <ResumoContrato codigo={codigo} />}
+    </>
+  );
+}

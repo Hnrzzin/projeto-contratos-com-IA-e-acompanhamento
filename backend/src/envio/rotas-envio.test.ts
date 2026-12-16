@@ -184,3 +184,16 @@ test("IA simulada: a mensagem vira PDF; mensagem vazia dá 422; sem login 401", 
   assert.equal(r.statusCode, 200);
   assert.equal(r.rawPayload.subarray(0, 5).toString(), "%PDF-");
 });
+
+test("resumo do contrato: só ADM e aprovado; traz valor, módulos, cláusulas e campos em branco", async () => {
+  const { app, h } = montar();
+  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/resumo" })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/resumo", headers: { authorization: "Bearer tok-func" } })).statusCode, 403);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-001/resumo", headers: h })).statusCode, 409);
+  const r = (await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/resumo", headers: h })).json();
+  assert.equal(r.codigo, "CTR-002");
+  assert.match(r.valorTotal, /R\$/);
+  assert.equal(r.clausulas.length, 3);
+  assert.ok(r.modulos.length >= 1 && r.pagamentos.length >= 1);
+  assert.ok(r.camposEmBranco.includes("Contratante: CNPJ"));
+});

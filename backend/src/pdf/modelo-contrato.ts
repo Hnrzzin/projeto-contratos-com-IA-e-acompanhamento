@@ -24,6 +24,7 @@ export interface DadosContrato {
   cronograma: { n: number; entrega: string; data: string; validacao: string }[];
   pagamentos: { descricao: string; data: string; valor: string }[];
   concorrentes: string[];
+  valorTotal?: string;
   local: string;
 }
 

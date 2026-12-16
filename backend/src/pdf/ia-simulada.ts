@@ -39,7 +39,7 @@ const CLAUSULAS_BASE = [
 export function simularIA(mensagem: string): DadosContrato {
   const t = n(mensagem);
   const contratante = achar(mensagem, ["contratante", "cliente", "empresa"]) ?? "Cliente Exemplo Ltda.";
-  const representante = achar(mensagem, ["representante", "responsavel", "responsável"]) ?? "";
+  const representante = (achar(mensagem, ["representante", "responsavel", "responsável"]) ?? "").split(/\.\s/)[0]!.trim();
   const cnpj = achar(mensagem, ["cnpj"]);
   const nMod = Math.min(8, Math.max(1, Number(mensagem.match(/(\d+)\s*m[oó]dulos?/i)?.[1] ?? PADRAO_QTD)));
   const valorTexto = mensagem.match(/R\$\s*([\d.]+(?:,\d{2})?)/i)?.[1];
@@ -66,6 +66,7 @@ export function simularIA(mensagem: string): DadosContrato {
     cronograma,
     pagamentos,
     concorrentes: [],
+    valorTotal: moeda(valor),
     local: "São José dos Campos/SP",
   };
 }
