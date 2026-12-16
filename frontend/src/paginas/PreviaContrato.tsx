@@ -91,10 +91,10 @@ function ResumoContrato({ codigo }: { codigo: string }) {
 export function PreviaContrato({ codigo }: { codigo: string }) {
   const [aba, setAba] = useState<"previa" | "resumo">("previa");
   const estilo = (ativa: boolean) =>
-    `cursor-pointer rounded-[7px] px-3 py-[6px] text-[12px] font-semibold ${ativa ? "bg-nv-primary text-white" : "border border-nv-btn-line bg-white text-nv-btn-ink hover:bg-nv-step-off"}`;
+    `min-w-[150px] cursor-pointer rounded-[8px] px-5 py-[10px] text-[13px] font-semibold ${ativa ? "bg-nv-primary text-white" : "border border-nv-btn-line bg-white text-nv-btn-ink hover:bg-nv-step-off"}`;
   return (
     <>
-      <div role="tablist" className="flex shrink-0 gap-2">
+      <div role="tablist" className="flex shrink-0 justify-center gap-3">
         <button type="button" role="tab" aria-selected={aba === "previa"} className={estilo(aba === "previa")} onClick={() => setAba("previa")}>Pré-visualização</button>
         <button type="button" role="tab" aria-selected={aba === "resumo"} className={estilo(aba === "resumo")} onClick={() => setAba("resumo")}>Resumo</button>
       </div>

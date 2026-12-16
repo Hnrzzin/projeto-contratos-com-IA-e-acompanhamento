@@ -16,7 +16,16 @@ function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode
   );
 }
 
-function Situacao({ c }: { c: ContratoT }) {
+function Situacao({ c, compacta }: { c: ContratoT; compacta?: boolean }) {
+  if (compacta)
+    return (
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-[7px] border border-nv-line bg-white px-[10px] py-[5px] text-[11px] leading-4">
+        <span className="flex items-center gap-[6px]"><span className="font-semibold text-nv-muted">Elaboração</span><ChipElaboracao c={c} /></span>
+        {c.assinatura && <span className="flex items-center gap-[6px]"><span className="font-semibold text-nv-muted">Assinatura</span><ChipAssinatura c={c} /></span>}
+        {c.vigencia && <span className="flex items-center gap-[6px]"><span className="font-semibold text-nv-muted">Vigência</span><Etiqueta cor="assinado">{c.vigencia}</Etiqueta></span>}
+        {c.operacao && <span className="flex items-center gap-[6px]"><span className="font-semibold text-nv-muted">Operação</span><Etiqueta cor="roxa">{c.operacao}</Etiqueta></span>}
+      </div>
+    );
   return (
     <div className="flex shrink-0 flex-col gap-[5px] rounded-[7px] border border-nv-line bg-white px-[10px] py-2">
       <p className="text-[10px] leading-[14px] font-bold tracking-[1.3px] text-nv-muted">SITUAÇÃO DO CONTRATO</p>
@@ -244,7 +253,7 @@ export function Contrato() {
           <p className="shrink-0 text-[11px] leading-4 text-nv-muted">
             {c.empresa} · {c.responsavel}
           </p>
-          <Situacao c={c} />
+          <Situacao c={c} compacta={aposRevisao} />
           {aposRevisao && <PreviaContrato codigo={c.codigo} />}
           {!aposRevisao && c.clausulas.length > 0 && (
             <>
