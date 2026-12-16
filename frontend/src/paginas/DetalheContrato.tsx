@@ -1,9 +1,10 @@
-import { ArrowLeft, BarChart3, FileText, PenLine, Send } from "lucide-react";
+import { ArrowLeft, BarChart3, FileText, PenLine, Send, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useContrato } from "../api/contratos";
 import { Carregando, ChipAssinatura, ChipElaboracao, signatarios } from "../componentes/estados";
 import { Botao, Etiqueta, NotaContexto, Pagina, Status } from "../componentes/ui";
+import { Delegacao } from "./Delegacao";
 import { EnvioAssinatura } from "./EnvioAssinatura";
 import { ASSINADOS, EM_ASSINATURA, GERADOS, GESTAO } from "../fixtures/visao";
 
@@ -93,6 +94,10 @@ export function DetalheContrato() {
 
       <Bloco icone={Send} titulo="Envio e assinatura">
         <EnvioAssinatura codigo={c.codigo} />
+
+      <Bloco icone={Users} titulo="Acompanhamento e delegação">
+        <Delegacao codigo={c.codigo} />
+      </Bloco>
       </Bloco>
 
       <Bloco

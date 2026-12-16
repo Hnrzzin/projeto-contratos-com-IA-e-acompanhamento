@@ -4,6 +4,7 @@ import { Link, Outlet, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
 import { Etiqueta, Pagina, Status, Tabela, CelulaPrincipal, Texto, LinkAcao, NotaContexto } from "../componentes/ui";
 import { formatarData, prioridadeDoPrazo, type Prioridade } from "../fixtures/perfis";
+import { Avisos } from "./Avisos";
 
 const TOM: Record<Prioridade, "rejeitada" | "pendente" | "arquivado"> = { Alta: "rejeitada", Média: "pendente", Baixa: "arquivado" };
 
@@ -57,6 +58,7 @@ export function Pendencias() {
   return (
     <Pagina>
       <h1 className="text-[28px] leading-[40px] font-semibold text-nv-ink">Minhas pendências</h1>
+      <Avisos adm={false} />
       {porContrato.length === 0 ? (
         <NotaContexto icone={CheckCircle2} titulo="Nenhuma pendência" texto="Você não tem etapas pendentes." />
       ) : (

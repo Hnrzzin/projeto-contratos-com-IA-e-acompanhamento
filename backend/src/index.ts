@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { criarApp } from "./app.js";
 import { configDoAmbiente, criarCadastroPostgrest, criarGatewaySupabase } from "./auth/supabase.js";
 import { criarBancoSqlite } from "./banco-sqlite.js";
+import { criarRepositorioAcomp } from "./acompanhamento/supabase-acomp.js";
 import { criarRepositorioEnvio } from "./envio/supabase-envio.js";
 import { criarRepositorioGestao } from "./gestao/supabase-gestao.js";
 import { criarArmazenamentoSupabase, criarRepositorioPostgrest } from "./empresa/supabase-empresa.js";
@@ -15,7 +16,8 @@ const auth = cfgSupabase ? { gateway: criarGatewaySupabase(cfgSupabase), cadastr
 const empresa = cfgSupabase ? { repositorio: criarRepositorioPostgrest(cfgSupabase), armazenamento: criarArmazenamentoSupabase(cfgSupabase) } : undefined;
 const gestao = cfgSupabase ? { repositorio: criarRepositorioGestao(cfgSupabase) } : undefined;
 const envio = cfgSupabase ? { repositorio: criarRepositorioEnvio(cfgSupabase) } : undefined;
-const app = criarApp(criarBancoSqlite(caminhoBanco), true, auth, empresa, gestao, envio);
+const acomp = cfgSupabase ? { repositorio: criarRepositorioAcomp(cfgSupabase) } : undefined;
+const app = criarApp(criarBancoSqlite(caminhoBanco), true, auth, empresa, gestao, envio, acomp);
 if (!auth) app.log.warn("Login desligado: defina SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e SUPABASE_SECRET_KEY no ambiente.");
 
 try {

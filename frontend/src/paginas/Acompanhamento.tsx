@@ -4,6 +4,7 @@ import { chamar, ErroApi, useDados } from "../api/backend";
 import { Carregando } from "../componentes/estados";
 import { CabecalhoPagina, CelulaPrincipal, NotaContexto, Pagina, Status, Tabela, Texto } from "../componentes/ui";
 import { atrasada, formatarData, prioridadeDoPrazo } from "../fixtures/perfis";
+import { Avisos } from "./Avisos";
 
 const TOM = { Alta: "rejeitada", Média: "pendente", Baixa: "arquivado" } as const;
 type Etapa = { id: string; contrato: string; modulo: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string };
@@ -36,6 +37,7 @@ export function Acompanhamento() {
     <Pagina>
       <CabecalhoPagina trilha="03  /  ACOMPANHAMENTO" titulo="Acompanhamento" subtitulo="Demandas por funcionário, etapa, prazo e prioridade." />
       {falha && <p role="alert" className="rounded-[7px] bg-nv-rej-bg px-3 py-2 text-[12px] text-nv-rej-fg">{falha}</p>}
+      <Avisos adm />
       <Tabela
         titulo="Demandas"
         contagem={`${dados.etapas.length} etapas`}

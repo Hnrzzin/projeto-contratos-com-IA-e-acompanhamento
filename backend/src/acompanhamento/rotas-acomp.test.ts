@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { criarApp } from "../app.js";
+import { criarBancoSimulado } from "../banco-simulado.js";
+import type { CadastroAcesso, GatewayAuth } from "../auth/tipos-auth.js";
+import type { DadosEnvio, RepositorioEnvio } from "../envio/tipos-envio.js";
+import type { RepositorioLinks, Armazenamento } from "../empresa/tipos-empresa.js";
+import { prazosDaEtapa, sugerirAcompanhamento } from "./sugestao.js";
+import { simularIA } from "../pdf/ia-simulada.js";
+import { calcularAvisos, type EtapaAberta, type LinhaEtapa, type ModuloNovo, type RepositorioAcomp } from "./tipos-acomp.js";
+
+const CID = "11111111-1111-4111-8111-111111111111";
+const HOJE = Date.parse("2026-12-16T12:00:00Z");
+const F1 = "22222222-2222-4222-8222-222222222222";
+
+function montar() {
+  let assinado = false;
+  let confirmada: string | null = null;
+  let estrutura: ModuloNovo[] = [];
+  const etapas: LinhaEtapa[] = [];
+  const cobrancas: string[] = [];
+  const envio = {
+    async espelhoDoCodigo(c: string) { return c === "CTR-002" ? { contratoId: CID, empresaId: "e1" } : null; },
+    async dados(): Promise<DadosEnvio> { return { pdf: null, link: null, assinado: assinado ? { nome: "a.pdf", versao: 1, em: "x", hash: null } : null }; },
+  } as unknown as RepositorioEnvio;
+  const repo: RepositorioAcomp = {
+    async confirmacao() { return confirmada; },
+    async confirmarAssinaturas(_i, q) { confirmada = q.toISOString(); },
+    async temModulos() { return estrutura.length > 0; },
+    async criarEstrutura(_i, m) {
+      estrutura = m;
+      let n = 0;
+      for (const mod of m) for (const e of mod.etapas) {
+        const serie = e.recorrencia && e.recorrencia !== "nenhuma" ? `s${++n}` : null;
+        for (const prazo of prazosDaEtapa(e)) etapas.push({ id: `e${etapas.length + 1}`, moduloNumero: mod.numero, moduloNome: mod.nome, nome: e.nome, tipo: e.tipo, recorrencia: e.recorrencia ?? "nenhuma", serieId: serie, prazo, concluida: false, responsavel: null, ultimaCobranca: null });
+      }
+    },
+    async listar() { return etapas; },
+    async funcionarios() { return [{ id: F1, nome: "Fulano" }]; },
+    async atribuir(id, f) {
+      const e = etapas.find((x) => x.id === id);
+      if (!e) return "etapa_inexistente";
+      if (f !== null && f !== F1) return "funcionario_invalido";
+      for (const x of etapas) if (x.id === id || (e.serieId && x.serieId === e.serieId)) x.responsavel = f ? { id: f, nome: "Fulano" } : null;
+      return "ok";
+    },
+    async registrarCobranca(id) { if (!etapas.some((x) => x.id === id)) return false; cobrancas.push(id); return true; },
+    async abertas(f) { return etapas.filter((x) => !f || x.responsavel?.id === f).map((x): EtapaAberta => ({ ...x, contrato: "CTR-002" })); },
+  };
+  const gateway = { async usuarioDoToken(t: string) { return t === "tok-adm" ? { id: "u-adm", email: "adm@teste.invalid" } : t === "tok-func" ? { id: "u-f", email: "f@teste.invalid" } : null; } } as unknown as GatewayAuth;
+  const cadastro = {
+    async perfilPorId(id: string) { return id === "u-adm" ? { papel: "adm", ativo: true } : { papel: "funcionario", ativo: true }; },
+    async funcionarioPorEmail() { return { id: F1, ativo: true, perfilId: "u-f" }; },
+  } as unknown as CadastroAcesso;
+  const vazio = {} as unknown as RepositorioLinks;
+  const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, { repositorio: vazio, armazenamento: {} as Armazenamento }, undefined, { repositorio: envio }, { repositorio: repo, agora: () => HOJE });
+  const adm = { authorization: "Bearer tok-adm" };
+  const func = { authorization: "Bearer tok-func" };
+  return { app, adm, func, etapas, cobrancas, receber: () => { assinado = true; } };
+}
+
+test("sem login 401 e funcionário 403 nas rotas do ADM; ADM 403 nos avisos do funcionário", async () => {
+  const { app, func, adm } = montar();
+  const rotas = [["GET", "/adm/contratos/CTR-002/acompanhamento"], ["POST", "/adm/contratos/CTR-002/assinaturas-completas"], ["POST", "/adm/contratos/CTR-002/acompanhamento/gerar"],
+    ["PUT", "/adm/etapas/e1/responsavel"], ["POST", "/adm/etapas/e1/cobranca"], ["GET", "/adm/avisos"]] as const;
+  for (const [m, u] of rotas) {
+    assert.equal((await app.inject({ method: m, url: u, payload: m === "GET" ? undefined : {} })).statusCode, 401, u);
+    assert.equal((await app.inject({ method: m, url: u, headers: func, payload: m === "GET" ? undefined : {} })).statusCode, 403, u);
+  }
+  assert.equal((await app.inject({ method: "GET", url: "/funcionario/avisos" })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url: "/funcionario/avisos", headers: adm })).statusCode, 403);
+});
+
+test("o acompanhamento só nasce depois do assinado recebido e da confirmação das duas assinaturas", async () => {
+  const { app, adm, receber } = montar();
+  const post = (u: string) => app.inject({ method: "POST", url: u, headers: adm, payload: {} });
+  assert.equal((await post("/adm/contratos/CTR-002/assinaturas-completas")).statusCode, 409, "sem assinado");
+  assert.equal((await post("/adm/contratos/CTR-002/acompanhamento/gerar")).statusCode, 409, "sem confirmação");
+  assert.equal((await post("/adm/contratos/CTR-999/assinaturas-completas")).statusCode, 404);
+  receber();
+  const g = await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/acompanhamento", headers: adm });
+  assert.deepEqual(g.json(), { assinadoRecebido: true, confirmadaEm: null, gerado: false, funcionarios: [], etapas: [] });
+  assert.equal((await post("/adm/contratos/CTR-002/acompanhamento/gerar")).statusCode, 409);
+  assert.equal((await post("/adm/contratos/CTR-002/assinaturas-completas")).statusCode, 204);
+  assert.equal((await post("/adm/contratos/CTR-002/assinaturas-completas")).statusCode, 204, "repetir não muda nada");
+  assert.equal((await post("/adm/contratos/CTR-002/acompanhamento/gerar")).statusCode, 201);
+  assert.equal((await post("/adm/contratos/CTR-002/acompanhamento/gerar")).statusCode, 409, "não monta duas vezes");
+});
+
+test("delegar: série recorrente vai inteira; funcionário inválido 422; etapa inexistente 404; cobrança", async () => {
+  const { app, adm, etapas, cobrancas, receber } = montar();
+  receber();
+  const post = (u: string) => app.inject({ method: "POST", url: u, headers: adm, payload: {} });
+  await post("/adm/contratos/CTR-002/assinaturas-completas");
+  await post("/adm/contratos/CTR-002/acompanhamento/gerar");
+  const lista = (await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/acompanhamento", headers: adm })).json();
+  assert.equal(lista.gerado, true);
+  assert.equal(lista.funcionarios[0].nome, "Fulano");
+  const rec = etapas.find((e) => e.recorrencia === "mensal" && e.nome.startsWith("Emitir"))!;
+  const mesmaSerie = etapas.filter((e) => e.serieId === rec.serieId);
+  assert.ok(mesmaSerie.length >= 6);
+  const put = (id: string, funcionarioId: unknown) => app.inject({ method: "PUT", url: `/adm/etapas/${id}/responsavel`, headers: adm, payload: { funcionarioId } });
+  assert.equal((await put(rec.id, F1)).statusCode, 204);
+  assert.ok(mesmaSerie.every((e) => e.responsavel?.id === F1));
+  assert.equal((await put(rec.id, "outro")).statusCode, 422);
+  assert.equal((await put(rec.id, 5)).statusCode, 422);
+  assert.equal((await put("nao-existe", F1)).statusCode, 404);
+  assert.equal((await put(rec.id, null)).statusCode, 204);
+  assert.ok(mesmaSerie.every((e) => e.responsavel === null));
+  assert.equal((await post(`/adm/etapas/${rec.id}/cobranca`)).statusCode, 204);
+  assert.equal((await post("/adm/etapas/nao-existe/cobranca")).statusCode, 404);
+  assert.deepEqual(cobrancas, [rec.id]);
+});
+
+test("avisos: ADM vê tudo; funcionário só o que é dele", async () => {
+  const { app, adm, func, etapas, receber } = montar();
+  receber();
+  const post = (u: string) => app.inject({ method: "POST", url: u, headers: adm, payload: {} });
+  await post("/adm/contratos/CTR-002/assinaturas-completas");
+  await post("/adm/contratos/CTR-002/acompanhamento/gerar");
+  etapas.forEach((e, i) => (e.prazo = i === 0 ? "2026-12-10" : i === 1 ? "2026-12-16" : i === 2 ? "2026-12-18" : "2027-06-01"));
+  const todos = (await app.inject({ method: "GET", url: "/adm/avisos", headers: adm })).json();
+  assert.deepEqual(todos.map((a: { tipo: string }) => a.tipo), ["atrasada", "hoje", "proxima"]);
+  assert.equal(todos[0].mensagem.includes("atrasada há 6 dias"), true);
+  assert.equal((await app.inject({ method: "GET", url: "/funcionario/avisos", headers: func })).json().length, 0);
+  await app.inject({ method: "PUT", url: `/adm/etapas/${etapas[1]!.id}/responsavel`, headers: adm, payload: { funcionarioId: F1 } });
+  const meus = (await app.inject({ method: "GET", url: "/funcionario/avisos", headers: func })).json();
+  assert.equal(meus.length, 1);
+  assert.equal("cobrar" in meus[0], false);
+});
+
+test("calcularAvisos: dias corridos, 3 dias de antecedência, externa vira cobrança, concluída e sem prazo ficam de fora", () => {
+  const base = { moduloNumero: 1, moduloNome: "M", nome: "X", tipo: "interna", recorrencia: "nenhuma", serieId: null, concluida: false, responsavel: null, ultimaCobranca: null, contrato: "CTR-001" } as const;
+  const e = (id: string, prazo: string | null, extra: Partial<EtapaAberta> = {}): EtapaAberta => ({ ...base, id, prazo, ...extra });
+  const a = calcularAvisos([e("1", "2026-12-19"), e("2", "2026-12-20"), e("3", null), e("4", "2026-12-17", { concluida: true }), e("5", "2026-12-17", { tipo: "externa" }), e("6", "2026-12-15", { tipo: "externa" })], HOJE);
+  assert.deepEqual(a.map((x) => x.etapaId), ["6", "5", "1"]);
+  assert.equal(a[2]!.mensagem, "faltam 3 dias.");
+  assert.match(a[1]!.mensagem, /^Cobrar: faltam 1 dia\./);
+  assert.match(a[0]!.mensagem, /^Cobrar: atrasada há 1 dia\./);
+});
+
+test("IA simulada do acompanhamento reproduz o fluxo mensal real: tipos, dias 3, 8 e 15 e repetição", () => {
+  const mods = sugerirAcompanhamento(simularIA("Contratante: Teste Ltda."), HOJE);
+  const rotina = mods.at(-1)!;
+  assert.equal(rotina.nome, "Rotina mensal");
+  assert.deepEqual(rotina.etapas.map((e) => [e.tipo, e.prazo.slice(8)]), [["interna", "03"], ["externa", "08"], ["interna", "08"], ["externa", "15"]]);
+  assert.ok(rotina.etapas.every((e) => e.recorrencia === "mensal"));
+  const p = prazosDaEtapa(rotina.etapas[0]!);
+  assert.equal(p.length, 6);
+  assert.ok(p.every((d) => d.endsWith("-03")));
+  assert.equal(p[0]!, "2027-01-03");
+  assert.ok(mods.slice(0, -1).every((m) => m.etapas.length === 2 && m.etapas[0]!.tipo === "interna" && m.etapas[1]!.tipo === "externa"));
+});
