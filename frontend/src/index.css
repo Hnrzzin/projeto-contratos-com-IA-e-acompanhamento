@@ -5,6 +5,11 @@
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
 
   --color-nv-primary: #5541bd;
+  --color-nv-navy: #1b1d3a;
+  --color-nv-side-active: #34376b;
+  --color-nv-side-hover: #272a52;
+  --color-nv-side-text: #c6c9e6;
+  --color-nv-side-muted: #8b8fb8;
   --color-nv-bar: #201d30;
   --color-nv-bar-active: #383050;
   --color-nv-bar-chip: #332e46;

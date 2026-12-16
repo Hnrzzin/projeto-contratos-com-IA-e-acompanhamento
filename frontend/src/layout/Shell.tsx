@@ -1,176 +1,93 @@
 import { Lock } from "lucide-react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import {
-  DOMINIOS,
-  MENU_BASE,
-  MENU_ELABORACAO,
-  dominioDaRota,
-  type ItemMenu,
-} from "../navegacao";
-import { BarChart3, Folder, PenLine } from "lucide-react";
+import { Link, Outlet, useLocation } from "react-router-dom";
+import { MENU_BASE, MENU_ELABORACAO, type ItemMenu } from "../navegacao";
+import { BarChart3, FileSignature, Folder, PenLine } from "lucide-react";
 import { SeloVisao } from "../componentes/visao";
+import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 function Marca() {
   return (
-    <Link to="/elaboracao/nova" className="flex w-[180px] shrink-0 items-center gap-[9px]">
-      <div className="rounded-[7px] bg-nv-primary px-2 py-[5px] text-[19px] font-bold leading-none text-white">
-        N
-      </div>
-      <div className="flex flex-col gap-px font-bold leading-none">
-        <span className="text-[21px] text-white">novale</span>
-        <span className="text-[8px] tracking-[1.8px] text-nv-bar-text">CONTRATOS</span>
+    <Link to="/elaboracao/nova" className="flex items-center gap-[10px] px-2">
+      <div className="rounded-[8px] bg-nv-primary px-[9px] py-[6px] text-[19px] font-bold leading-none text-white">N</div>
+      <div className="flex flex-col gap-[3px] font-bold leading-none">
+        <span className="text-[20px] text-white">novale</span>
+        <span className="text-[8px] tracking-[1.8px] text-nv-side-text">CONTRATOS</span>
       </div>
     </Link>
   );
 }
 
-function BarraGlobal() {
-  const { pathname } = useLocation();
-  const atual = dominioDaRota(pathname);
+function Grupo({ titulo, visao, children }: { titulo: string; visao?: boolean; children: ReactNode }) {
   return (
-    <header className="flex h-[68px] shrink-0 items-center gap-5 bg-nv-bar pr-[26px] pl-6">
-      <Marca />
-      <nav className="flex flex-1 items-center gap-2">
-        {DOMINIOS.map(({ id, rotulo, para, icone: Icone }) => (
-          <Link
-            key={id}
-            to={para}
-            className={`flex items-center gap-[9px] rounded-lg px-[14px] py-[11px] text-[13px] ${
-              id === atual
-                ? "bg-nv-bar-active font-semibold text-white"
-                : "font-medium text-nv-bar-text hover:bg-nv-bar-chip"
-            }`}
-          >
-            <Icone size={17} />
-            {rotulo}
-            {id !== "elaboracao" && <SeloVisao escuro />}
-          </Link>
-        ))}
-      </nav>
-      <div className="flex items-center gap-[7px] rounded-[7px] bg-nv-bar-chip px-[10px] py-[7px] text-[11px] font-semibold text-nv-bar-text">
-        <Lock size={14} />
-        Ambiente interno
+    <div className="flex w-full flex-col gap-[3px]">
+      <div className="flex items-center gap-2 px-2 pb-1">
+        <p className="text-[10px] font-bold tracking-[1.4px] text-nv-side-muted">{titulo}</p>
+        {visao && <SeloVisao escuro />}
       </div>
-    </header>
-  );
-}
-
-function Titulo({ children }: { children: string }) {
-  return <p className="text-[10px] font-bold tracking-[1.4px] text-nv-muted">{children}</p>;
-}
-
-function ItemLateral({ item, fim }: { item: ItemMenu; fim?: boolean }) {
-  const Icone = item.icone;
-  const { pathname } = useLocation();
-  const naRevisao = item.para === "/elaboracao/em-andamento" && pathname.startsWith("/elaboracao/contrato/");
-  return (
-    <NavLink
-      to={item.para}
-      end={fim}
-      className={({ isActive: ativoRota }) => {
-        const isActive = ativoRota || naRevisao;
-        return `flex w-full items-center gap-[9px] rounded-[7px] p-[10px] text-[12px] ${
-          item.para === "/elaboracao/nova"
-            ? "bg-nv-primary font-semibold text-white"
-            : isActive
-              ? "bg-nv-tint font-semibold text-nv-primary"
-              : "font-medium text-nv-ink hover:bg-nv-tint"
-        }`;
-      }}
-    >
-      <Icone size={16} />
-      {item.rotulo}
-    </NavLink>
-  );
-}
-
-function ItemDominio({ item, ativo }: { item: ItemMenu; ativo?: boolean }) {
-  const Icone = item.icone;
-  return ativo ? (
-    <div className="flex w-full items-center gap-[9px] rounded-[7px] bg-nv-tint p-[10px] text-[12px] font-semibold text-nv-primary">
-      <Icone size={16} />
-      {item.rotulo}
+      {children}
     </div>
-  ) : (
-    <Link
-      to={item.para}
-      className="flex w-full items-center gap-[9px] rounded-[7px] p-[10px] text-[12px] font-medium text-nv-ink hover:bg-nv-tint"
-    >
-      <Icone size={16} />
-      {item.rotulo}
-    </Link>
   );
 }
 
-function MenuDominio({ titulo, atual, outras }: { titulo: string; atual: ItemMenu; outras: ItemMenu[] }) {
+function Item({ rotulo, para, icone: Icone, ativo }: { rotulo: string; para: string; icone: LucideIcon; ativo: boolean }) {
   return (
-    <>
-      <div className="flex w-full flex-col gap-2">
-        <Titulo>{titulo}</Titulo>
-        <ItemDominio item={atual} ativo />
-      </div>
-      <div className="h-px w-full bg-nv-line" />
-      <div className="flex w-full flex-col gap-[6px]">
-        <Titulo>OUTRAS ETAPAS</Titulo>
-        {outras.map((o) => (
-          <ItemDominio key={o.rotulo} item={o} />
-        ))}
-      </div>
-    </>
+    <Link
+      to={para}
+      aria-current={ativo ? "page" : undefined}
+      className={`flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[9px] text-[13px] ${
+        ativo ? "bg-nv-side-active font-semibold text-white" : "font-medium text-nv-side-text hover:bg-nv-side-hover hover:text-white"
+      }`}
+    >
+      <Icone size={16} />
+      {rotulo}
+    </Link>
   );
 }
 
 function BarraLateral() {
-  const { pathname } = useLocation();
-  const dominio = dominioDaRota(pathname);
+  const { pathname, search } = useLocation();
+  const aba = new URLSearchParams(search).get("aba");
+  const naRevisao = pathname.startsWith("/elaboracao/contrato/");
+  const ativoElab = (m: ItemMenu) =>
+    m.para === "/elaboracao/nova" ? false : pathname === m.para || (m.para === "/elaboracao/em-andamento" && naRevisao);
   return (
-    <aside className="flex w-[224px] shrink-0 flex-col gap-[17px] overflow-auto border-r border-nv-line bg-nv-side px-[15px] pt-[26px] pb-[18px]">
-      {dominio === "elaboracao" && (
-        <>
-          <div className="flex w-full flex-col gap-[5px]">
-            <Titulo>ELABORAÇÃO</Titulo>
-            {MENU_ELABORACAO.map((i) => (
-              <ItemLateral key={i.para} item={i} />
-            ))}
-          </div>
-          <div className="h-px w-full bg-nv-line" />
-          <div className="flex w-full flex-col gap-[5px]">
-            <Titulo>BASE DE ELABORAÇÃO</Titulo>
-            {MENU_BASE.map((i) => (
-              <ItemLateral key={i.para} item={i} />
-            ))}
-          </div>
-        </>
-      )}
-      {dominio === "formalizacao" && (
-        <MenuDominio
-          titulo="FORMALIZAÇÃO"
-          atual={{ rotulo: "Fila de assinaturas", para: "/formalizacao", icone: PenLine }}
-          outras={[
-            { rotulo: "Contratos finalizados", para: "/elaboracao/finalizados", icone: Folder },
-            { rotulo: "Gestão operacional", para: "/operacao", icone: BarChart3 },
-          ]}
-        />
-      )}
-      {dominio === "operacao" && (
-        <MenuDominio
-          titulo="GESTÃO OPERACIONAL"
-          atual={{ rotulo: "Carteira de contratos", para: "/operacao", icone: BarChart3 }}
-          outras={[
-            { rotulo: "Contratos finalizados", para: "/elaboracao/finalizados", icone: Folder },
-            { rotulo: "Fila de assinaturas", para: "/formalizacao", icone: PenLine },
-          ]}
-        />
-      )}
+    <aside className="flex w-[244px] shrink-0 flex-col gap-5 overflow-auto bg-nv-navy px-3 pt-5 pb-4">
+      <Marca />
+      <Link
+        to="/elaboracao/nova"
+        className={`flex items-center justify-center gap-2 rounded-[8px] bg-nv-primary px-3 py-[10px] text-[13px] font-semibold text-white hover:brightness-110 ${
+          pathname === "/elaboracao/nova" ? "ring-2 ring-white/30" : ""
+        }`}
+      >
+        + Nova elaboração
+      </Link>
+      <Grupo titulo="ELABORAÇÃO">
+        {MENU_ELABORACAO.filter((m) => m.para !== "/elaboracao/nova").map((m) => (
+          <Item key={m.para} rotulo={m.rotulo} para={m.para} icone={m.icone} ativo={ativoElab(m)} />
+        ))}
+      </Grupo>
+      <Grupo titulo="FORMALIZAÇÃO" visao>
+        <Item rotulo="Documentos gerados" para="/formalizacao" icone={FileSignature} ativo={pathname === "/formalizacao" && !aba} />
+        <Item rotulo="Em assinatura" para="/formalizacao?aba=assinatura" icone={PenLine} ativo={pathname === "/formalizacao" && aba === "assinatura"} />
+        <Item rotulo="Documentos assinados" para="/formalizacao?aba=assinados" icone={Folder} ativo={pathname === "/formalizacao" && aba === "assinados"} />
+      </Grupo>
+      <Grupo titulo="GESTÃO OPERACIONAL" visao>
+        <Item rotulo="Carteira de contratos" para="/operacao" icone={BarChart3} ativo={pathname === "/operacao"} />
+      </Grupo>
+      <Grupo titulo="BASE DE ELABORAÇÃO">
+        {MENU_BASE.map((m) => (
+          <Item key={m.para} rotulo={m.rotulo} para={m.para} icone={m.icone} ativo={pathname === m.para} />
+        ))}
+      </Grupo>
       <div className="min-h-px flex-1" />
-      <div className="h-px w-full bg-nv-line" />
-      <div className="flex items-center gap-[10px] p-1">
-        <div className="rounded-[7px] bg-nv-tint p-2 text-nv-primary">
+      <div className="flex items-center gap-[10px] border-t border-white/10 px-1 pt-4">
+        <div className="rounded-[8px] bg-nv-side-active p-2 text-white">
           <Lock size={15} />
         </div>
         <div className="flex flex-col gap-[3px] leading-none">
-          <span className="text-[12px] font-semibold text-nv-ink">Administrador</span>
-          <span className="text-[11px] text-nv-muted">Equipe Novale</span>
+          <span className="text-[12px] font-semibold text-white">Administrador</span>
+          <span className="text-[11px] text-nv-side-muted">Ambiente interno</span>
         </div>
       </div>
     </aside>
@@ -179,15 +96,11 @@ function BarraLateral() {
 
 export function Shell() {
   return (
-    <div className="flex h-full flex-col bg-nv-bg">
-      <BarraGlobal />
-      <div className="flex min-h-0 flex-1">
-        <BarraLateral />
-        <main className="flex min-w-0 flex-1 flex-col overflow-auto">
-          <Outlet />
-        </main>
-      </div>
+    <div className="flex h-full bg-nv-bg">
+      <BarraLateral />
+      <main className="flex min-w-0 flex-1 flex-col overflow-auto">
+        <Outlet />
+      </main>
     </div>
   );
 }
-
