@@ -1,0 +1,17 @@
+# Migrações Postgres (T-027, D-74)
+
+Somente Postgres/Supabase (usam `auth.users`, RLS e funções do Supabase). Separadas de `../migracoes/` (SQLite, usado nos testes locais).
+
+## Ordem
+1. `20261216000001_tabelas_base.sql`
+2. `20261216000002_politicas_acesso.sql`
+3. `testes/isolamento.sql` (termina em ROLLBACK; exige tabelas vazias; só no projeto de testes)
+
+## Reversão
+`reverter/20261216000002_reverter.sql` (retira acesso, mantém dados) e depois `reverter/20261216000001_reverter.sql` (apaga tabelas; só no projeto de testes). Em produção, reverter = nova migração corretiva.
+
+## Como executar (só em “Contrato-Testes”)
+- **Conector Supabase da sessão do Claude:** `apply_migration` com o conteúdo de cada arquivo e `execute_sql` com o teste, informando o `project_id` do projeto de testes. Não usa chave nem senha.
+- **Cliente SQL com conexão direta** (psql ou equivalente): variável `URL_POSTGRES_TESTES` (nome proposto; valor só no ambiente do processo, nunca em arquivo versionado).
+
+Nunca apontar para “Contrato-Projetos” sem autorização explícita do usuário depois dos testes aprovados.

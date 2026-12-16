@@ -13,3 +13,6 @@ __pycache__/
 *.sqlite
 *.sqlite3
 backend/dados/
+
+# Pasta temporária de instalação de skill do Codex
+.codex-skill-install-temp-*/
