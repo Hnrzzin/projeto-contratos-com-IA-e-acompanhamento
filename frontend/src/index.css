@@ -34,6 +34,7 @@
   --color-nv-btn-line: #e4e3ec;
   --color-nv-btn-ink: #202038;
   --color-nv-attach: #5f6075;
+  --color-nv-link: #4531a8;
 
   --color-nv-rej-bg: #fde8e8;
   --color-nv-rej-fg: #8a1f1f;
@@ -61,4 +62,35 @@ body {
   font-family: var(--font-sans);
   background: var(--color-nv-bg);
   color: var(--color-nv-ink);
+}
+
+/* Foco visível para quem usa teclado (todos os controles). */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-nv-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Atalho para pular o menu; aparece só quando recebe o foco. */
+.pular-menu {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 100;
+  background: var(--color-nv-primary);
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pular-menu:focus {
+  top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
 }

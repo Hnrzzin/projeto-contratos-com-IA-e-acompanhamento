@@ -71,10 +71,10 @@ export function Etiqueta({ cor = "neutra", children }: { cor?: "neutra" | "roxa"
 
 export function CabecalhoPagina({ trilha, titulo, subtitulo, acao }: { trilha: string; titulo: string; subtitulo: string; acao?: ReactNode }) {
   return (
-    <div className="flex w-full items-center gap-5">
-      <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
-        <p className="text-[10px] leading-[14px] font-bold tracking-[1.45px] whitespace-pre text-nv-primary">{trilha}</p>
-        <h1 className="text-[34px] leading-[49px] font-semibold whitespace-nowrap text-nv-ink">{titulo}</h1>
+    <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-3">
+      <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-[5px]">
+        <p className="text-[10px] leading-[14px] font-bold tracking-[1.45px] whitespace-pre-wrap text-nv-primary">{trilha}</p>
+        <h1 className="text-[26px] leading-[36px] font-semibold text-nv-ink md:text-[34px] md:leading-[49px]">{titulo}</h1>
         <p className="text-[14px] leading-5 text-nv-muted">{subtitulo}</p>
       </div>
       {acao}
@@ -83,13 +83,13 @@ export function CabecalhoPagina({ trilha, titulo, subtitulo, acao }: { trilha: s
 }
 
 export function Pagina({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-5 px-[34px] pt-[31px] pb-[22px]">{children}</div>;
+  return <div className="flex flex-col gap-5 px-4 pt-5 pb-6 md:px-[34px] md:pt-[31px] md:pb-[22px]">{children}</div>;
 }
 
 export type Coluna<T> = { rotulo: string; largura?: number; celula: (linha: T) => ReactNode };
 
 export function Tabela<T>({ titulo, contagem, colunas, linhas, aoClicar }: { titulo: string; contagem: string; colunas: Coluna<T>[]; linhas: T[]; aoClicar?: (linha: T) => void }) {
-  const estiloColuna = (c: Coluna<T>) => (c.largura ? { width: c.largura, flexShrink: 0 } : { flex: "1 0 0", minWidth: 1 });
+  const estiloColuna = (c: Coluna<T>) => (c.largura ? { width: c.largura, flexShrink: 0 } : { flex: "1 0 0", minWidth: 200 });
   return (
     <section className="flex w-full flex-col overflow-hidden rounded-[10px] border border-nv-line bg-white">
       <div className="flex items-center gap-2 px-[18px] py-[14px]">
@@ -97,6 +97,8 @@ export function Tabela<T>({ titulo, contagem, colunas, linhas, aoClicar }: { tit
         <Etiqueta>{contagem}</Etiqueta>
       </div>
       <div className="h-px bg-nv-line" />
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`Tabela: ${titulo}`}>
+      <div className="min-w-[720px]">
       <div className="flex items-center gap-3 bg-nv-thead px-[18px] py-[9px]">
         {colunas.map((c) => (
           <div key={c.rotulo} style={estiloColuna(c)} className="text-[10px] leading-[14px] font-bold tracking-[1.45px] text-nv-muted">
@@ -108,6 +110,8 @@ export function Tabela<T>({ titulo, contagem, colunas, linhas, aoClicar }: { tit
         <div
           key={i}
           onClick={aoClicar ? () => aoClicar(linha) : undefined}
+          tabIndex={aoClicar ? 0 : undefined}
+          onKeyDown={aoClicar ? (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoClicar(linha); } } : undefined}
           className={`flex min-h-[62px] items-center gap-3 border-t border-nv-line px-[18px] py-[15px] ${aoClicar ? "cursor-pointer hover:bg-nv-panel" : ""}`}
         >
           {colunas.map((c) => (
@@ -117,6 +121,9 @@ export function Tabela<T>({ titulo, contagem, colunas, linhas, aoClicar }: { tit
           ))}
         </div>
       ))}
+      {linhas.length === 0 && <p className="border-t border-nv-line px-[18px] py-4 text-[13px] text-nv-muted">Nenhum registro para mostrar.</p>}
+      </div>
+      </div>
     </section>
   );
 }
