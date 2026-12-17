@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./layout/Shell";
 import { Biblioteca, Configuracoes, Empresas, Funcionarios } from "./paginas/Base";
 import { DetalheContrato } from "./paginas/DetalheContrato";
+import { Contratos } from "./paginas/Contratos";
+import { Hoje } from "./paginas/Hoje";
 import { Operacao } from "./paginas/Operacao";
 import { EmAndamento, Finalizados, Historico } from "./paginas/Listas";
 import { NovaElaboracao } from "./paginas/NovaElaboracao";
@@ -30,7 +32,9 @@ export function App() {
       </Route>
       <Route element={<Protegido papel="adm" />}>
       <Route element={<Shell />}>
-        <Route index element={<Navigate to="/elaboracao/nova" replace />} />
+        <Route index element={<Navigate to="/hoje" replace />} />
+        <Route path="/hoje" element={<Hoje />} />
+        <Route path="/contratos" element={<Contratos />} />
         <Route path="/elaboracao/nova" element={<NovaElaboracao />} />
         <Route path="/contratos/:codigo" element={<DetalheContrato />} />
         <Route path="/formalizacao" element={<Navigate to="/elaboracao/historico" replace />} />
@@ -46,7 +50,7 @@ export function App() {
         <Route path="/elaboracao/funcionarios" element={<Funcionarios />} />
         <Route path="/elaboracao/biblioteca" element={<Biblioteca />} />
         <Route path="/elaboracao/configuracoes" element={<Configuracoes />} />
-        <Route path="*" element={<Navigate to="/elaboracao/nova" replace />} />
+        <Route path="*" element={<Navigate to="/hoje" replace />} />
       </Route>
       </Route>
     </Routes>

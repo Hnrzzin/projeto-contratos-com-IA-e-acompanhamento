@@ -14,6 +14,8 @@ export type AvisoSino = {
   prazo: string;
   etapaTipo: "interna" | "externa";
   cobrar?: boolean;
+  responsavel?: string | null;
+  ultimaCobranca?: string | null;
   mensagem: string;
 };
 
@@ -90,7 +92,7 @@ export function Sino({ adm }: { adm: boolean }) {
   };
   const verTodos = () => {
     fechar(false);
-    ir(adm ? "/acompanhamento" : "/funcionario");
+    ir(adm ? "/hoje" : "/funcionario");
   };
 
   return (
