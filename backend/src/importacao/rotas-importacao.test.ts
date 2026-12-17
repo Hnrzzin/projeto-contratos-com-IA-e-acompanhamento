@@ -163,3 +163,32 @@ test("não reaproveita contrato espelhado que já existe com o mesmo código", a
   assert.equal(t.marcados.length, 0);
   assert.equal(t.etapas.length, 0);
 });
+
+test("sugestão por IA: só ADM, só PDF válido, não grava nada e devolve a sugestão do serviço", async () => {
+  const t = montar();
+  const chamados: number[] = [];
+  const servico = { dadosDoContrato: async () => { throw new Error("não usado"); }, sugerirImportacao: async (b: Buffer) => { chamados.push(b.length); return { titulo: "Sugerido" }; } };
+  const gateway = { async usuarioDoToken(k: string) { return k === "tok-adm" ? { id: "u-adm", email: "adm@teste.invalid" } : k === "tok-func" ? { id: "u-f", email: "f@teste.invalid" } : null; } } as unknown as GatewayAuth;
+  const cadastro = { async perfilPorId(id: string) { return id === "u-adm" ? { papel: "adm", ativo: true } : { papel: "funcionario", ativo: true }; }, async funcionarioPorEmail() { return { id: "f1", ativo: true, perfilId: "u-f" }; } } as unknown as CadastroAcesso;
+  const arm: Armazenamento = { async enviar() {}, async remover() {}, async linkTemporario() { return "x"; } };
+  const links = {} as unknown as RepositorioLinks;
+  const envio = { async espelhoDoCodigo() { return null; } } as unknown as RepositorioEnvio;
+  const acomp = {} as unknown as RepositorioAcomp;
+  const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, { repositorio: links, armazenamento: arm }, undefined, { repositorio: envio }, { repositorio: acomp, agora: () => HOJE }, servico);
+  const h = { "content-type": "application/pdf" };
+  assert.equal((await app.inject({ method: "POST", url: "/adm/importacoes/sugestao", headers: h, payload: PDF })).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/adm/importacoes/sugestao", headers: { ...h, ...t.func }, payload: PDF })).statusCode, 403);
+  assert.equal((await app.inject({ method: "POST", url: "/adm/importacoes/sugestao", headers: { ...h, ...t.adm }, payload: Buffer.from("texto") })).statusCode, 422);
+  const ok = await app.inject({ method: "POST", url: "/adm/importacoes/sugestao", headers: { ...h, ...t.adm }, payload: PDF });
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(ok.json(), { titulo: "Sugerido" });
+  assert.deepEqual(chamados, [PDF.length]);
+  assert.equal((await app.inject({ method: "GET", url: "/contratos" })).json().length, (await criarBancoSimulado().listarContratos()).length, "nada foi criado");
+});
+
+test("sugestão por IA sem serviço de leitura de PDF (IA simulada) responde 409 claro", async () => {
+  const t = montar();
+  const r = await t.app.inject({ method: "POST", url: "/adm/importacoes/sugestao", headers: { ...t.adm, "content-type": "application/pdf" }, payload: PDF });
+  assert.equal(r.statusCode, 409);
+  assert.match(r.json().erro, /não está ligada/);
+});

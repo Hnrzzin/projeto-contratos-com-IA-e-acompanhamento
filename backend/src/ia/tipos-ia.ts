@@ -18,9 +18,22 @@ export interface ResultadoIA<T> {
   fonte: "simulada" | "anthropic" | "openrouter";
 }
 
+/** Dados básicos propostos pela IA para um contrato já assinado. Tudo opcional: o que não estiver no PDF fica de fora. Sem valores nem dados bancários. */
+export interface DadosImportacao {
+  titulo?: string;
+  empresa?: string;
+  codigoReferencia?: string;
+  assinadoEm?: string; // AAAA-MM-DD
+  vigenciaInicio?: string;
+  vigenciaFim?: string;
+  etapas?: { nome: string; dia: number; tipo: "interna" | "externa" }[];
+}
+
 export interface ProvedorIA {
   readonly nome: "simulada" | "anthropic" | "openrouter";
   extrairDados(e: EntradaExtracao): Promise<DadosContrato>;
+  /** Opcional: sugere os dados básicos de um contrato já assinado a partir do PDF (base64). Só quem lê PDF implementa. */
+  extrairImportacao?(pdfBase64: string): Promise<DadosImportacao>;
 }
 
 /** `limite`: o limite diário gratuito acabou (todos os modelos recusaram por limite ou o contador local chegou ao teto). */

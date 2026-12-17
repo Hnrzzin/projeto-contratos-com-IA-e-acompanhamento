@@ -6,6 +6,7 @@ import type { Papel } from "../auth/tipos-auth.js";
 import type { BancoContratos } from "../banco.js";
 import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../empresa/tipos-empresa.js";
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
+import { criarProvedorSimulado, criarServicoDados, type ServicoDados } from "../ia/servico.js";
 import { ErroDominio } from "../tipos.js";
 import type { EtapaNova, RepositorioAcomp, TipoEtapa } from "../acompanhamento/tipos-acomp.js";
 
@@ -95,6 +96,7 @@ export function registrarRotasImportacao(
   armazenamento: Armazenamento,
   banco: BancoContratos,
   identificar: Identificar,
+  servicoDados: ServicoDados = criarServicoDados(criarProvedorSimulado()),
 ) {
   const agora = dep.agora ?? Date.now;
 
@@ -140,6 +142,18 @@ export function registrarRotasImportacao(
       throw new ErroDominio("Não foi possível cadastrar o contrato agora. Tente novamente.", 502);
     }
     return resposta.status(201).send({ codigo: c.codigo });
+  });
+
+  // Opcional: a IA sugere os dados básicos a partir do PDF. NÃO grava nada; a administradora revisa e confirma no formulário.
+  // Só para PDF fictício ou anonimizado enquanto a política de dados dos provedores (P-56) não for decidida.
+  app.post("/adm/importacoes/sugestao", async (req) => {
+    await exigirAdm(req);
+    const corpo = req.body;
+    if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o PDF do contrato.", 415);
+    if (corpo.length === 0 || corpo.length > LIMITES_EMPRESA.tamanhoMaximoBytes || corpo.subarray(0, 5).toString("latin1") !== "%PDF-")
+      throw new ErroDominio("O arquivo não é um PDF válido (até 20 MB).", 422);
+    if (!servicoDados.sugerirImportacao) throw new ErroDominio("A leitura do PDF por IA não está ligada neste ambiente. Preencha os dados à mão.", 409);
+    return servicoDados.sugerirImportacao(corpo);
   });
 
   // 2) Anexa (ou troca) o PDF assinado, em armazenamento privado. Só contrato importado.

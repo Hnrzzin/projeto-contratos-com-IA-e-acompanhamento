@@ -1,6 +1,6 @@
 // Valida o JSON devolvido pela IA. Nada vindo da IA chega ao PDF, à tela ou ao banco sem passar por aqui.
 import type { DadosContrato, Parte } from "../pdf/modelo-contrato.js";
-import { ErroIA } from "./tipos-ia.js";
+import { ErroIA, type DadosImportacao } from "./tipos-ia.js";
 
 const falha = (m: string): never => {
   throw new ErroIA(`Resposta da IA fora do formato: ${m}`);
@@ -58,4 +58,45 @@ export function validarDados(bruto: unknown): DadosContrato {
     valorTotal: texto(o.valorTotal, "valorTotal", 40),
     local: texto(o.local, "local", 120) ?? "",
   };
+}
+
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+const dataOk = (v: unknown): string | undefined =>
+  typeof v === "string" && DATA.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v ? v : undefined;
+const curto = (v: unknown, max: number): string | undefined => {
+  if (typeof v !== "string") return undefined;
+  const t = v.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
+  return t && t.length <= max ? t : undefined;
+};
+
+/** Valida os dados básicos sugeridos: campo inválido é descartado (fica em branco para a administradora), nunca inventado. */
+export function validarImportacao(v: unknown): DadosImportacao {
+  const o = obj(v, "dados básicos");
+  const saida: DadosImportacao = {};
+  const titulo = curto(o.titulo, 200);
+  if (titulo) saida.titulo = titulo;
+  const empresa = curto(o.empresa, 200);
+  if (empresa) saida.empresa = empresa;
+  const cod = curto(o.codigoReferencia, 60);
+  if (cod) saida.codigoReferencia = cod;
+  for (const k of ["assinadoEm", "vigenciaInicio", "vigenciaFim"] as const) {
+    const d = dataOk(o[k]);
+    if (d) saida[k] = d;
+  }
+  if (saida.vigenciaInicio && saida.vigenciaFim && saida.vigenciaFim < saida.vigenciaInicio) {
+    delete saida.vigenciaInicio;
+    delete saida.vigenciaFim;
+  }
+  if (Array.isArray(o.etapas)) {
+    const etapas = o.etapas.slice(0, 20).flatMap((e): NonNullable<DadosImportacao["etapas"]> => {
+      const x = e && typeof e === "object" ? (e as Record<string, unknown>) : {};
+      const nome = curto(x.nome, 160);
+      const dia = typeof x.dia === "number" && Number.isInteger(x.dia) && x.dia >= 1 && x.dia <= 28 ? x.dia : undefined;
+      const tipo = x.tipo === "interna" || x.tipo === "externa" ? x.tipo : undefined;
+      return nome && dia && tipo ? [{ nome, dia, tipo }] : [];
+    });
+    if (etapas.length > 0) saida.etapas = etapas;
+  }
+  if (Object.keys(saida).length === 0) falha("nenhum dado básico reconhecido");
+  return saida;
 }

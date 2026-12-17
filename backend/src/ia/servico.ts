@@ -6,7 +6,7 @@ import { dadosComClausulasDoContrato, type DadosContrato } from "../pdf/modelo-c
 import { ErroDominio, type Contrato } from "../tipos.js";
 import { criarProvedorAnthropic } from "./anthropic.js";
 import { criarProvedorOpenRouter, MODELOS_OPENROUTER_PADRAO } from "./openrouter.js";
-import { ErroIA, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
+import { ErroIA, type DadosImportacao, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
 
 export function criarProvedorSimulado(): ProvedorIA {
   return {
@@ -49,11 +49,31 @@ export interface DadosDoContrato {
 
 export interface ServicoDados {
   dadosDoContrato(c: Contrato): Promise<DadosDoContrato>;
+  /** Sugere os dados básicos de um contrato assinado a partir do PDF; guarda por hash (o mesmo PDF não gasta outro pedido). */
+  sugerirImportacao?(pdf: Buffer): Promise<DadosImportacao>;
 }
 
 export function criarServicoDados(provedor: ProvedorIA): ServicoDados {
   const cache = new Map<string, Promise<DadosContrato>>();
+  const cacheImportacao = new Map<string, Promise<DadosImportacao>>();
   return {
+    async sugerirImportacao(pdf) {
+      if (!provedor.extrairImportacao) throw new ErroDominio("A leitura do PDF por IA não está ligada neste ambiente. Preencha os dados à mão.", 409);
+      const chave = createHash("sha256").update(pdf).digest("hex");
+      let p = cacheImportacao.get(chave);
+      if (!p) {
+        p = provedor.extrairImportacao(pdf.toString("base64"));
+        cacheImportacao.set(chave, p);
+        p.catch(() => cacheImportacao.delete(chave));
+      }
+      try {
+        return await p;
+      } catch (e) {
+        if (e instanceof ErroIA && e.limite) throw new ErroDominio("O limite diário gratuito da IA acabou. Tente de novo amanhã ou preencha à mão.", 429);
+        if (e instanceof ErroIA) throw new ErroDominio("A IA não conseguiu ler o PDF agora. Preencha à mão ou tente de novo em instantes.", 502);
+        throw e;
+      }
+    },
     async dadosDoContrato(c) {
       const pedido = c.mensagens.filter((m) => m.papel === "usuario").map((m) => m.texto).join("\n");
       const chave = createHash("sha256").update(JSON.stringify([c.codigo, c.titulo, c.empresa, pedido, c.clausulas.map((x) => [x.titulo, x.texto, x.estado])])).digest("hex");

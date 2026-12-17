@@ -154,3 +154,40 @@ test("ambiente: lista de modelos e limite vêm das variáveis, na ordem informad
     globalThis.fetch = antigo;
   }
 });
+
+// ---- Função (a): dados básicos a partir do PDF (item E aprovado) ----
+const BASICOS = { titulo: "Contrato Y", empresa: "Empresa Y Ltda.", codigoReferencia: "Y-1", assinadoEm: "2026-11-30", vigenciaInicio: "2026-12-01", vigenciaFim: "2027-05-31", etapas: [{ nome: "Relatório", dia: 3, tipo: "interna" }, { nome: "Pagamento", dia: 15, tipo: "externa" }] };
+
+test("importação por IA: PDF vai como arquivo (nome genérico, leitura de texto), ferramenta de dados básicos e resultado validado", async () => {
+  const { ia, chamadas, eventos } = montar([comTool(BASICOS)]);
+  const d = await ia.extrairImportacao!("JVBERi0=");
+  assert.deepEqual(d, BASICOS);
+  const corpo = JSON.parse(String(chamadas[0]!.init.body));
+  assert.equal(corpo.tool_choice.function.name, "registrar_dados_basicos");
+  assert.equal(corpo.messages[1].content[0].file.filename, "documento-1.pdf");
+  assert.deepEqual(corpo.plugins, [{ id: "file-parser", pdf: { engine: "pdf-text" } }]);
+  assert.match(corpo.messages[0].content, /NÃO extraia nem repita valores/);
+  assert.equal(eventos[0]!.funcao, "extrair_importacao");
+  assert.ok(!JSON.stringify(eventos).includes("Empresa Y"));
+});
+
+test("importação por IA: campos inválidos são descartados (ficam em branco), nada é inventado; sem nada reconhecido falha e tenta o próximo modelo", async () => {
+  const ruim = { titulo: "", empresa: 5, assinadoEm: "30/11/2026", vigenciaInicio: "2027-06-01", vigenciaFim: "2027-01-01", etapas: [{ nome: "A", dia: 29, tipo: "interna" }, { nome: "B", dia: 10, tipo: "outra" }, { nome: "C", dia: 10, tipo: "externa" }] };
+  const { ia } = montar([comTool(ruim)]);
+  assert.deepEqual(await ia.extrairImportacao!("x"), { etapas: [{ nome: "C", dia: 10, tipo: "externa" }] });
+  const vazio = montar([comTool({ nada: 1 }), comTool(BASICOS)]);
+  assert.equal((await vazio.ia.extrairImportacao!("x")).titulo, "Contrato Y");
+  assert.equal(vazio.chamadas.length, 2);
+});
+
+test("importação por IA: limite diário compartilhado e erros claros pelo serviço (429, 502, 409 sem leitura de PDF)", async () => {
+  const pdf = Buffer.from("%PDF-1.4\nfictício\n");
+  await assert.rejects(() => criarServicoDados(montar([http(429), http(429)]).ia).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 429 && /limite diário/.test(e.message));
+  await assert.rejects(() => criarServicoDados(montar([http(500), http(500)]).ia).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 502 && !e.message.includes("SECRETO"));
+  await assert.rejects(() => criarServicoDados(criarProvedorSimulado()).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 409);
+  const m = montar([comTool(BASICOS)]);
+  const s = criarServicoDados(m.ia);
+  await s.sugerirImportacao!(pdf);
+  await s.sugerirImportacao!(pdf);
+  assert.equal(m.chamadas.length, 1, "o mesmo PDF reaproveita o resultado");
+});
