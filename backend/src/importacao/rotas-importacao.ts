@@ -129,11 +129,14 @@ export function registrarRotasImportacao(
       mensagens: [],
     });
     try {
+      // Proteção: nunca reaproveitar um contrato espelhado que já existe com este código.
+      if (await envio.espelhoDoCodigo(c.codigo)) throw new ErroDominio("Já existe um contrato com este código no banco. Nada foi alterado.", 409);
       const { contratoId } = await envio.garantirEspelho(c.codigo, p.titulo, p.empresa);
       await envio.marcarImportado(contratoId, { codigoReferencia: p.codigoReferencia, assinadoEm: p.assinadoEm, vigenciaInicio: p.vigenciaInicio, vigenciaFim: p.vigenciaFim });
       await acomp.criarEstrutura(contratoId, [modulo]);
       await acomp.confirmarAssinaturas(contratoId, new Date(agora()));
-    } catch {
+    } catch (e) {
+      if (e instanceof ErroDominio) throw e;
       throw new ErroDominio("Não foi possível cadastrar o contrato agora. Tente novamente.", 502);
     }
     return resposta.status(201).send({ codigo: c.codigo });

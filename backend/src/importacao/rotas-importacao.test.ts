@@ -74,7 +74,7 @@ function montar() {
   } as unknown as CadastroAcesso;
   const banco = criarBancoSimulado();
   const app = criarApp(banco, false, { gateway, cadastro }, { repositorio: links, armazenamento }, undefined, { repositorio: envio }, { repositorio: acomp, agora: () => HOJE });
-  return { app, banco, etapas, marcados, assinados, arquivos, estrutura: () => estrutura, confirmada: () => confirmada, adm: { authorization: "Bearer tok-adm" }, func: { authorization: "Bearer tok-func" } };
+  return { espelhar: (c: string) => { espelhos.set(c, { contratoId: "existente", empresaId: "e1" }); }, app, banco, etapas, marcados, assinados, arquivos, estrutura: () => estrutura, confirmada: () => confirmada, adm: { authorization: "Bearer tok-adm" }, func: { authorization: "Bearer tok-func" } };
 }
 
 test("rotas de importação: sem login 401, funcionário 403", async () => {
@@ -150,4 +150,16 @@ test("ADM conclui em nome do responsável uma vez; some dos avisos; segunda vez 
   const avisos = (await t.app.inject({ method: "GET", url: "/adm/avisos", headers: t.adm })).json() as Array<{ etapaId: string; responsavel: string | null }>;
   assert.ok(!avisos.some((a) => a.etapaId === "e1"));
   assert.ok(avisos.every((a) => a.responsavel), "o sino mostra o responsável pelo nome");
+});
+
+test("não reaproveita contrato espelhado que já existe com o mesmo código", async () => {
+  const t = montar();
+  // espelho já existente para o próximo código do banco simulado
+  const proximo = `CTR-${String((await t.banco.listarContratos()).length + 1).padStart(3, "0")}`;
+  // simula o espelho prévio pelo próprio repositório da montagem
+  t.espelhar(proximo);
+  const r = await t.app.inject({ method: "POST", url: "/adm/importacoes", headers: t.adm, payload: PEDIDO });
+  assert.equal(r.statusCode, 409);
+  assert.equal(t.marcados.length, 0);
+  assert.equal(t.etapas.length, 0);
 });
