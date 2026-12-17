@@ -6,6 +6,7 @@ import { criarServicoDados, provedorDoAmbiente } from "./ia/servico.js";
 import { criarRepositorioAcomp } from "./acompanhamento/supabase-acomp.js";
 import { criarRepositorioEnvio } from "./envio/supabase-envio.js";
 import { criarRepositorioGestao } from "./gestao/supabase-gestao.js";
+import { criarRepositorioCadastros } from "./cadastros/supabase-cadastros.js";
 import { criarArmazenamentoSupabase, criarRepositorioPostgrest } from "./empresa/supabase-empresa.js";
 
 const porta = Number(process.env.PORTA ?? "3000");
@@ -18,8 +19,9 @@ const empresa = cfgSupabase ? { repositorio: criarRepositorioPostgrest(cfgSupaba
 const gestao = cfgSupabase ? { repositorio: criarRepositorioGestao(cfgSupabase) } : undefined;
 const envio = cfgSupabase ? { repositorio: criarRepositorioEnvio(cfgSupabase) } : undefined;
 const acomp = cfgSupabase ? { repositorio: criarRepositorioAcomp(cfgSupabase) } : undefined;
+const cadastros = cfgSupabase ? { repositorio: criarRepositorioCadastros(cfgSupabase) } : undefined;
 const provedorIA = provedorDoAmbiente(process.env, (e) => console.log(JSON.stringify({ evento: "uso_ia", ...e })));
-const app = criarApp(criarBancoSqlite(caminhoBanco), true, auth, empresa, gestao, envio, acomp, criarServicoDados(provedorIA));
+const app = criarApp(criarBancoSqlite(caminhoBanco), true, auth, empresa, gestao, envio, acomp, criarServicoDados(provedorIA), cadastros);
 app.log.info({ ia: provedorIA.nome }, "IA do contrato");
 if (!auth) app.log.warn("Login desligado: defina SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e SUPABASE_SECRET_KEY no ambiente.");
 

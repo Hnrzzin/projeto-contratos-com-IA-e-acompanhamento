@@ -10,6 +10,7 @@ export interface BancoContratos {
   avancarSituacao(codigo: string): Promise<Contrato>;
   aprovarClausula(codigo: string, numero: string): Promise<Contrato>;
   rejeitarClausula(codigo: string, numero: string, motivo?: string): Promise<Contrato>;
+  arquivar(codigo: string): Promise<Contrato>;
   alterarClausula(codigo: string, numero: string, texto: string): Promise<Contrato>;
   /** Reescreve o texto de cláusula Pendente na etapa Contexto e minuta (uso da IA na conversa). */
   reescreverRascunho(codigo: string, numero: string, texto: string): Promise<Contrato>;

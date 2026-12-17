@@ -11,6 +11,8 @@ import { registrarRotasAcomp } from "./acompanhamento/rotas-acomp.js";
 import type { DependenciasAcomp } from "./acompanhamento/tipos-acomp.js";
 import { registrarRotasImportacao } from "./importacao/rotas-importacao.js";
 import { registrarRotasGestao } from "./gestao/rotas-gestao.js";
+import { registrarRotasCadastros } from "./cadastros/rotas-cadastros.js";
+import type { DependenciasCadastros } from "./cadastros/tipos-cadastros.js";
 import type { DependenciasGestao } from "./gestao/tipos-gestao.js";
 import { extrairTexto, LIMITE_ARQUIVO_BYTES } from "./documentos/extrair-texto.js";
 import { montarMinuta, responderAssistente } from "./respostas-ia.js";
@@ -54,7 +56,7 @@ function textoValido(v: unknown): string {
   return v.trim();
 }
 
-export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa, gestao?: DependenciasGestao, envio?: DependenciasEnvio, acomp?: DependenciasAcomp, servicoDados?: ServicoDados) {
+export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa, gestao?: DependenciasGestao, envio?: DependenciasEnvio, acomp?: DependenciasAcomp, servicoDados?: ServicoDados, cadastros?: DependenciasCadastros) {
   // D-54: o token do link da empresa nunca aparece nos logs.
   const app = Fastify({
     logger: logger ? { serializers: { req: (r: { method: string; url: string; ip?: string }) => ({ method: r.method, url: mascararUrl(r.url), remoteAddress: r.ip }) } } : false,
@@ -72,6 +74,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
 
   const identificar = auth ? registrarRotasAuth(app, auth) : undefined;
   if (empresa && identificar) registrarRotasEmpresa(app, empresa, identificar);
+  if (cadastros && identificar) registrarRotasCadastros(app, cadastros, identificar);
   if (gestao && identificar && auth) registrarRotasGestao(app, gestao, identificar, auth.cadastro);
   if (envio && empresa && identificar) registrarRotasEnvio(app, envio, empresa.repositorio, empresa.armazenamento, banco, identificar, servicoDados);
   if (acomp && envio && identificar && auth) registrarRotasAcomp(app, acomp, envio.repositorio, banco, identificar, auth.cadastro, servicoDados);
@@ -184,6 +187,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     ]);
   });
 
+  app.post<{ Params: { codigo: string } }>("/contratos/:codigo/arquivar", async (req) => banco.arquivar(req.params.codigo));
   app.post<{ Params: { codigo: string } }>("/contratos/:codigo/avancar-etapa", async (req) => banco.avancarEtapa(req.params.codigo));
   app.post<{ Params: { codigo: string } }>("/contratos/:codigo/avancar-situacao", async (req) => banco.avancarSituacao(req.params.codigo));
   app.post<{ Params: { codigo: string; numero: string } }>("/contratos/:codigo/clausulas/:numero/aprovar", async (req) =>

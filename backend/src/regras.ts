@@ -94,6 +94,12 @@ export function reescreverRascunhoRegra(c: Contrato, numero: string, texto: stri
   cl.texto = texto;
 }
 
+/** Arquivar tira o contrato do andamento sem apagar nada (o registro e o histórico ficam). Vale em qualquer etapa; arquivar duas vezes é recusado. */
+export function arquivarRegra(c: Contrato): void {
+  if (c.elaboracao === "Arquivada") throw new ErroDominio("Este contrato já está arquivado.", 409);
+  c.elaboracao = "Arquivada";
+}
+
 export function indiceEtapa(c: Contrato): number {
   return ETAPAS.indexOf(c.etapa);
 }
