@@ -4,7 +4,6 @@ import {
   Clock,
   FileText,
   Folder,
-  Library,
   PenLine,
   Plus,
   SlidersHorizontal,
@@ -33,7 +32,6 @@ export const MENU_ELABORACAO: ItemMenu[] = [
 export const MENU_BASE: ItemMenu[] = [
   { rotulo: "Empresas", para: "/elaboracao/empresas", icone: Building2 },
   { rotulo: "Funcionários", para: "/elaboracao/funcionarios", icone: Users },
-  { rotulo: "Biblioteca de documentos", para: "/elaboracao/biblioteca", icone: Library },
   { rotulo: "Configurações", para: "/elaboracao/configuracoes", icone: SlidersHorizontal },
 ];
 

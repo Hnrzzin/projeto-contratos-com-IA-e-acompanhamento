@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Shell } from "./layout/Shell";
-import { Biblioteca, Configuracoes, Empresas, Funcionarios } from "./paginas/Base";
+import { Configuracoes, Empresas, Funcionarios } from "./paginas/Base";
 import { DetalheContrato } from "./paginas/DetalheContrato";
 import { Contratos } from "./paginas/Contratos";
 import { Hoje } from "./paginas/Hoje";
@@ -50,7 +50,6 @@ export function App() {
         <Route path="/elaboracao/finalizados" element={<Finalizados />} />
         <Route path="/elaboracao/empresas" element={<Empresas />} />
         <Route path="/elaboracao/funcionarios" element={<Funcionarios />} />
-        <Route path="/elaboracao/biblioteca" element={<Biblioteca />} />
         <Route path="/elaboracao/configuracoes" element={<Configuracoes />} />
         <Route path="*" element={<Navigate to="/hoje" replace />} />
       </Route>

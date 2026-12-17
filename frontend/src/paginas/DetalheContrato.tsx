@@ -1,13 +1,13 @@
-import { ArrowLeft, BarChart3, CalendarClock, CheckCircle2, FileText, FileUp, PenLine, Send, TriangleAlert, User, Users } from "lucide-react";
+import { Archive, ArrowLeft, CalendarClock, CheckCircle2, FileText, FileUp, PenLine, Send, TriangleAlert, User, Users } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { useContrato } from "../api/contratos";
 import { Carregando, ChipAssinatura, ChipElaboracao, signatarios } from "../componentes/estados";
 import { Botao, Etiqueta, NotaContexto, Pagina, Status } from "../componentes/ui";
 import { Delegacao } from "./Delegacao";
 import { EnvioAssinatura } from "./EnvioAssinatura";
-import { ASSINADOS, EM_ASSINATURA, GERADOS, GESTAO } from "../fixtures/visao";
+import { ASSINADOS, EM_ASSINATURA, GERADOS } from "../fixtures/visao";
 import { atrasada, formatarData } from "../fixtures/perfis";
 import { estadoGeral } from "./Contratos";
 
@@ -162,6 +162,8 @@ export function DetalheContrato() {
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
+  const ir = useNavigate();
+  const [confirmarArquivo, setConfirmarArquivo] = useState(false);
   const { dados: acomp } = useDados<{ etapas: EtapaApi[] }>(codigo ? `/adm/contratos/${encodeURIComponent(codigo)}/acompanhamento` : null, versao);
   if (!c) return <Carregando erro={erro} />;
   const importado = c.origem === "importado";
@@ -199,9 +201,7 @@ export function DetalheContrato() {
   const emAssinatura = EM_ASSINATURA.find((d) => d.codigo === c.codigo);
   const assinado = ASSINADOS.find((d) => d.codigo === c.codigo);
   const gerado = GERADOS.find((d) => d.codigo === c.codigo);
-  const gestao = GESTAO.find((g) => g.codigo === c.codigo);
   const aprovadas = c.clausulas.filter((x) => x.estado === "Aprovada").length;
-  const modulosAceitos = gestao?.modulos.filter((m) => m.aceito).length ?? 0;
 
   return (
     <Pagina>
@@ -217,7 +217,20 @@ export function DetalheContrato() {
           </p>
         </div>
         <Status tom={estado.tom}>{estado.rotulo}</Status>
+        {c.elaboracao !== "Arquivada" && !confirmarArquivo && (
+          <Botao variante="secundario" onClick={() => setConfirmarArquivo(true)} desabilitado={ocupado}>
+            <Archive size={14} className="mr-2" aria-hidden="true" />
+            Arquivar contrato
+          </Botao>
+        )}
       </div>
+      {confirmarArquivo && (
+        <div role="alertdialog" aria-label="Confirmar arquivamento" className="flex flex-wrap items-center gap-3 rounded-[8px] border border-nv-line bg-nv-pend-bg px-4 py-3 text-[13px] text-nv-pend-fg">
+          <span className="flex-1">Arquivar este contrato? Ele sai do andamento, mas nada é apagado: o registro e o histórico ficam guardados.</span>
+          <Botao desabilitado={ocupado} onClick={() => void agir(async () => { await chamar(`/contratos/${encodeURIComponent(c.codigo)}/arquivar`, { metodo: "POST" }); ir("/contratos"); }, "Contrato arquivado.")}>Sim, arquivar</Botao>
+          <Botao variante="secundario" onClick={() => setConfirmarArquivo(false)}>Cancelar</Botao>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <Cartao icone={FileText} rotulo="SITUAÇÃO" valor={estado.rotulo} detalhe={importado ? `Assinado em ${formatarData(c.assinadoEm ?? null)}` : c.assinatura ? `Assinaturas: ${signatarios(c)}` : undefined} />
@@ -310,25 +323,7 @@ export function DetalheContrato() {
         )}
       </Bloco>
 
-      <Bloco
-        icone={BarChart3}
-        titulo="Gestão operacional"
-        acao={gestao ? <Botao para={`/operacao?contrato=${encodeURIComponent(c.codigo)}`}>Abrir na carteira de contratos</Botao> : undefined}
-      >
-        {gestao ? (
-          <>
-            <Linha rotulo="Vigência até">{gestao.vigenciaAte}</Linha>
-            <Linha rotulo="Módulos">{gestao.modulos.length}</Linha>
-            <Linha rotulo="Módulos aceitos">
-              {modulosAceitos === gestao.modulos.length ? <Status tom="aprovada">{`${modulosAceitos} de ${gestao.modulos.length}`}</Status> : `${modulosAceitos} de ${gestao.modulos.length}`}
-            </Linha>
-          </>
-        ) : (
-          <p className="px-[18px] py-[13px] text-[12px] text-nv-muted">Este contrato ainda não está na carteira. A gestão operacional começa depois da assinatura.</p>
-        )}
-      </Bloco>
-
-      <NotaContexto icone={FileText} titulo="Dados de demonstração" texto="A situação da formalização e a gestão operacional ainda usam dados fictícios. O envio e assinatura já usa o banco." />
+      <NotaContexto icone={FileText} titulo="Dados de demonstração" texto="A situação da formalização ainda usa dados fictícios. O envio e assinatura já usa o banco." />
         </>
       )}
     </Pagina>
