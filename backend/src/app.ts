@@ -149,10 +149,38 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     if (!atual) throw new ErroDominio("Contrato não encontrado.", 404);
     if (atual.etapa !== "contexto" || atual.elaboracao === "Arquivada") throw new ErroDominio("A conversa só aceita mensagens na etapa Contexto e minuta.", 409);
     const respostas = atual.mensagens.filter((m) => m.papel === "assistente").length;
-    const resp = await responderAssistente(texto, respostas);
+    let resp = await responderAssistente(texto, respostas);
+    let usouIA = false;
+    if (servicoDados?.conversar) {
+      try {
+        const ia = await servicoDados.conversar({
+          mensagem: texto,
+          anexo: anexo?.texto,
+          titulo: atual.titulo,
+          empresa: atual.empresa,
+          clausulas: atual.clausulas.map((c) => ({ numero: c.numero, titulo: c.titulo, texto: c.texto, estado: c.estado })),
+          historico: atual.mensagens.map((m) => ({ papel: m.papel, texto: m.texto })),
+        });
+        const aplicadas: string[] = [];
+        for (const a of ia.alteracoes) {
+          const cl = atual.clausulas.find((c) => c.numero === a.numero);
+          if (!cl || cl.estado !== "Pendente") continue; // aprovadas/rejeitadas nunca são mexidas pela IA
+          try {
+            await banco.reescreverRascunho(atual.codigo, a.numero, a.texto);
+            aplicadas.push(a.numero);
+          } catch {
+            // texto igual ao atual ou cláusula não editável: ignora esta edição
+          }
+        }
+        resp = ia.resposta + (aplicadas.length > 0 ? ` (Reescrevi a cláusula ${aplicadas.join(", ")} no rascunho; confira o texto no painel.)` : "");
+        usouIA = true;
+      } catch {
+        resp = `A IA não respondeu agora (limite diário ou instabilidade); segue uma resposta pronta. ${resp}`;
+      }
+    }
     return banco.adicionarMensagens(atual.codigo, [
       { papel: "usuario", autor: AUTOR_USUARIO, hora: hora(), texto, ...(anexo ? { anexo: { arquivo: anexo.arquivo, tamanho: anexo.tamanho } } : {}) },
-      { papel: "assistente", autor: AUTOR_IA, hora: hora(), texto: resp + (anexo ? avisoAnexo(anexo) : "") },
+      { papel: "assistente", autor: AUTOR_IA, hora: hora(), texto: resp + (anexo ? avisoAnexo(anexo, usouIA) : "") },
     ]);
   });
 

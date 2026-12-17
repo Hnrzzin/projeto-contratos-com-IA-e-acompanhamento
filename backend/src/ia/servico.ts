@@ -7,7 +7,7 @@ import { ErroDominio, type Contrato } from "../tipos.js";
 import { criarProvedorAnthropic } from "./anthropic.js";
 import { extrairTexto } from "../documentos/extrair-texto.js";
 import { criarProvedorOpenRouter, MODELOS_OPENROUTER_PADRAO } from "./openrouter.js";
-import { ErroIA, type MinutaIA, type DadosImportacao, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
+import { ErroIA, type EntradaConversa, type MinutaIA, type RespostaConversa, type DadosImportacao, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
 
 export function criarProvedorSimulado(): ProvedorIA {
   return {
@@ -54,12 +54,27 @@ export interface ServicoDados {
   sugerirImportacao?(pdf: Buffer): Promise<DadosImportacao>;
   /** Primeira minuta pela IA real; ausente com a IA simulada. Falha vira ErroDominio (a rota cai na minuta simulada). Cada chamada gasta pedidos. */
   elaborarMinuta?(entrada: { mensagem: string; anexo?: string }): Promise<MinutaIA>;
+  /** Mensagens seguintes da conversa pela IA real; ausente com a IA simulada. Cada chamada gasta pedidos. */
+  conversar?(entrada: EntradaConversa): Promise<RespostaConversa>;
 }
 
 export function criarServicoDados(provedor: ProvedorIA): ServicoDados {
   const cache = new Map<string, Promise<DadosContrato>>();
   const cacheImportacao = new Map<string, Promise<DadosImportacao>>();
   return {
+    ...(provedor.conversar
+      ? {
+          async conversar(entrada: EntradaConversa) {
+            try {
+              return await provedor.conversar!(entrada);
+            } catch (e) {
+              if (e instanceof ErroIA && e.limite) throw new ErroDominio("O limite diário gratuito da IA acabou.", 429);
+              if (e instanceof ErroIA) throw new ErroDominio("A IA não conseguiu responder agora.", 502);
+              throw e;
+            }
+          },
+        }
+      : {}),
     ...(provedor.elaborarMinuta
       ? {
           async elaborarMinuta(entrada: { mensagem: string; anexo?: string }) {

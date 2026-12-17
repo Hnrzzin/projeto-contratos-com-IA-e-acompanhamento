@@ -83,6 +83,17 @@ export function alterarClausulaRegra(c: Contrato, numero: string, texto: string)
   delete cl.motivo;
 }
 
+/** Na etapa Contexto e minuta a minuta ainda é rascunho: a IA pode reescrever o texto de cláusula Pendente (continua Pendente, sem histórico de alteração). */
+export function reescreverRascunhoRegra(c: Contrato, numero: string, texto: string): void {
+  exigirAtivo(c);
+  if (c.etapa !== "contexto") throw new ErroDominio("O rascunho só pode ser reescrito na etapa Contexto e minuta.", 409);
+  const cl = c.clausulas.find((x) => x.numero === numero);
+  if (!cl) throw new ErroDominio("Cláusula não encontrada.", 404);
+  if (cl.estado !== "Pendente") throw new ErroDominio("Só cláusula pendente pode ser reescrita.", 409);
+  if (texto === cl.texto) throw new ErroDominio("O novo texto é igual ao atual.", 422);
+  cl.texto = texto;
+}
+
 export function indiceEtapa(c: Contrato): number {
   return ETAPAS.indexOf(c.etapa);
 }

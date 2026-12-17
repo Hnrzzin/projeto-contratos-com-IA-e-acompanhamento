@@ -63,3 +63,53 @@ test("POST /elaboracoes sem IA ligada: continua simulado, sem aviso de falha; me
   const r2 = await app.inject({ method: "POST", url: `/contratos/${c.codigo}/mensagens`, payload: { mensagem: "Mais um dado" } });
   assert.equal(r2.statusCode, 200);
 });
+
+// ---- Conversa (mensagens depois da primeira minuta) ----
+import { validarConversa } from "./validar.js";
+import type { EntradaConversa, RespostaConversa } from "./tipos-ia.js";
+
+const servicoConversa = (conversar: (e: EntradaConversa) => Promise<RespostaConversa>): ServicoDados =>
+  criarServicoDados({ nome: "openrouter", extrairDados: async () => { throw new Error("x"); }, conversar } as ProvedorIA);
+
+test("validarConversa: exige resposta; descarta alteração inválida", () => {
+  const v = validarConversa({ resposta: "Ok", alteracoes: [{ numero: "2", texto: "Novo texto." }, { numero: "abc", texto: "x" }, { numero: "03", texto: "" }] });
+  assert.deepEqual(v.alteracoes, [{ numero: "02", texto: "Novo texto." }]);
+  assert.throws(() => validarConversa({ alteracoes: [] }), ErroIA);
+});
+
+test("OpenRouter: conversar usa responder_e_ajustar e manda as cláusulas atuais", async () => {
+  const corpos: string[] = [];
+  const f = (async (_u: string, init: RequestInit) => { corpos.push(String(init.body)); return comTool({ resposta: "Feito.", alteracoes: [] }); }) as unknown as typeof fetch;
+  const ia = criarProvedorOpenRouter({ chave: "chave-falsa", modelos: ["m/um:free"] }, f);
+  const r = await ia.conversar!({ mensagem: "Mude o prazo", titulo: "T", empresa: "E", clausulas: [{ numero: "01", titulo: "Objeto", texto: "TEXTO-ATUAL", estado: "Pendente" }], historico: [] });
+  assert.equal(r.resposta, "Feito.");
+  const c = JSON.parse(corpos[0]!);
+  assert.equal(c.tool_choice.function.name, "responder_e_ajustar");
+  assert.match(JSON.stringify(c.messages), /TEXTO-ATUAL/);
+});
+
+test("POST mensagens com IA: altera cláusula pendente, ignora aprovada, mostra aviso", async () => {
+  const banco = criarBancoSimulado();
+  const app = criarApp(banco, false, undefined, undefined, undefined, undefined, undefined, servicoConversa(async () => ({ resposta: "Ajustei.", alteracoes: [{ numero: "01", texto: "Objeto novo." }, { numero: "02", texto: "Prazo novo." }] })));
+  const novo = await banco.criarContrato({ titulo: "T", empresa: "E", responsavel: "R", etapa: "contexto", elaboracao: "Em andamento", mensagens: [], clausulas: [
+    { numero: "01", titulo: "Objeto", texto: "Objeto antigo.", estado: "Pendente" },
+    { numero: "02", titulo: "Prazo", texto: "Prazo antigo.", estado: "Aprovada" },
+  ] });
+  const r = await app.inject({ method: "POST", url: `/contratos/${novo.codigo}/mensagens`, payload: { mensagem: "Ajuste as cláusulas" } });
+  assert.equal(r.statusCode, 200);
+  const c = r.json();
+  assert.equal(c.clausulas[0].texto, "Objeto novo.");
+  assert.equal(c.clausulas[0].estado, "Pendente");
+  assert.equal(c.clausulas[1].texto, "Prazo antigo.");
+  assert.match(c.mensagens.at(-1).texto, /Ajustei\. \(Reescrevi a cláusula 01 /);
+});
+
+test("POST mensagens com IA que falha: resposta pronta com aviso, cláusulas intactas", async () => {
+  const banco = criarBancoSimulado();
+  const app = criarApp(banco, false, undefined, undefined, undefined, undefined, undefined, servicoConversa(async () => { throw new ErroIA("limite", true); }));
+  const novo = await banco.criarContrato({ titulo: "T", empresa: "E", responsavel: "R", etapa: "contexto", elaboracao: "Em andamento", mensagens: [], clausulas: [{ numero: "01", titulo: "Objeto", texto: "Objeto antigo.", estado: "Pendente" }] });
+  const r = await app.inject({ method: "POST", url: `/contratos/${novo.codigo}/mensagens`, payload: { mensagem: "Oi" } });
+  assert.equal(r.statusCode, 200);
+  assert.match(r.json().mensagens.at(-1).texto, /A IA não respondeu agora/);
+  assert.equal(r.json().clausulas[0].texto, "Objeto antigo.");
+});

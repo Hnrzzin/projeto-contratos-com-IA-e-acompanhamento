@@ -1,6 +1,6 @@
 // Valida o JSON devolvido pela IA. Nada vindo da IA chega ao PDF, à tela ou ao banco sem passar por aqui.
 import type { DadosContrato, Parte } from "../pdf/modelo-contrato.js";
-import { ErroIA, type DadosImportacao, type MinutaIA } from "./tipos-ia.js";
+import { ErroIA, type DadosImportacao, type MinutaIA, type RespostaConversa } from "./tipos-ia.js";
 
 const falha = (m: string): never => {
   throw new ErroIA(`Resposta da IA fora do formato: ${m}`);
@@ -115,4 +115,18 @@ export function validarMinuta(v: unknown): MinutaIA {
     clausulas,
     resposta: texto(o.resposta, "resposta", 600) ?? "Preparei uma minuta inicial. Revise as cláusulas no painel ao lado.",
   };
+}
+
+/** Valida a resposta da conversa: texto de resposta obrigatório; alterações inválidas são descartadas (nunca aplicadas pela metade). */
+export function validarConversa(v: unknown): RespostaConversa {
+  const o = obj(v, "conversa");
+  const resposta = texto(o.resposta, "resposta", 1200, true)!;
+  const bruto = Array.isArray(o.alteracoes) ? o.alteracoes.slice(0, 8) : [];
+  const alteracoes = bruto.flatMap((a): RespostaConversa["alteracoes"] => {
+    const x = a && typeof a === "object" ? (a as Record<string, unknown>) : {};
+    const numero = typeof x.numero === "string" || typeof x.numero === "number" ? String(x.numero).trim().padStart(2, "0") : "";
+    const t = typeof x.texto === "string" ? x.texto.replace(/\s+/g, " ").trim() : "";
+    return /^\d{2}$/.test(numero) && t && t.length <= 1500 ? [{ numero, texto: t }] : [];
+  });
+  return { resposta, alteracoes };
 }

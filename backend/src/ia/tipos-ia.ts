@@ -38,6 +38,20 @@ export interface MinutaIA {
   resposta: string;
 }
 
+/** Mensagem da conversa de elaboração (depois da primeira minuta). A IA responde e PROPÕE novo texto para cláusulas; a rota só aplica nas ainda não aprovadas. */
+export interface EntradaConversa {
+  mensagem: string;
+  anexo?: string;
+  titulo: string;
+  empresa: string;
+  clausulas: { numero: string; titulo: string; texto: string; estado: string }[];
+  historico: { papel: "usuario" | "assistente"; texto: string }[];
+}
+export interface RespostaConversa {
+  resposta: string;
+  alteracoes: { numero: string; texto: string }[];
+}
+
 export interface ProvedorIA {
   readonly nome: "simulada" | "anthropic" | "openrouter";
   extrairDados(e: EntradaExtracao): Promise<DadosContrato>;
@@ -45,6 +59,8 @@ export interface ProvedorIA {
   extrairImportacao?(texto: string): Promise<DadosImportacao>;
   /** Opcional: monta a primeira minuta (título, empresa, cláusulas) a partir da mensagem e do texto do anexo (lido localmente). Só dados fictícios/anonimizados. */
   elaborarMinuta?(entrada: { mensagem: string; anexo?: string }): Promise<MinutaIA>;
+  /** Opcional: responde uma mensagem da conversa e propõe edições nas cláusulas. Só dados fictícios/anonimizados. */
+  conversar?(entrada: EntradaConversa): Promise<RespostaConversa>;
 }
 
 /** `limite`: o limite diário gratuito acabou (todos os modelos recusaram por limite ou o contador local chegou ao teto). */
