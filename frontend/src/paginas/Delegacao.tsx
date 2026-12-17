@@ -306,7 +306,7 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
 }
 
 /** Acompanhamento e delegação do contrato: só depois das duas assinaturas; etapas internas, externas e recorrentes. */
-export function Delegacao({ codigo, vigenciaAte }: { codigo: string; vigenciaAte?: string }) {
+export function Delegacao({ codigo, vigenciaAte, aoMudar }: { codigo: string; vigenciaAte?: string; aoMudar?: () => void }) {
   const [versao, setVersao] = useState(0);
   const base = `/adm/contratos/${encodeURIComponent(codigo)}`;
   const { dados, erro } = useDados<Dados>(`${base}/acompanhamento`, versao);
@@ -327,6 +327,7 @@ export function Delegacao({ codigo, vigenciaAte }: { codigo: string; vigenciaAte
     try {
       await f();
       setVersao((v) => v + 1);
+      aoMudar?.();
     } catch (e) {
       setFalha((e as ErroApi).message);
     } finally {
