@@ -12,6 +12,7 @@ import type { DependenciasAcomp } from "./acompanhamento/tipos-acomp.js";
 import { registrarRotasImportacao } from "./importacao/rotas-importacao.js";
 import { registrarRotasGestao } from "./gestao/rotas-gestao.js";
 import type { DependenciasGestao } from "./gestao/tipos-gestao.js";
+import { extrairTexto, LIMITE_ARQUIVO_BYTES } from "./documentos/extrair-texto.js";
 import { montarMinuta, responderAssistente } from "./respostas-ia.js";
 import { ErroDominio, type Mensagem } from "./tipos.js";
 
@@ -21,6 +22,29 @@ const AUTOR_IA = "Assistente Novale";
 function hora(): string {
   return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
+
+const LIMITE_TEXTO_ANEXO = 30_000;
+type AnexoLido = { arquivo: string; tamanho: string; texto: string };
+
+const formatarTamanho = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/** Anexo da conversa: o texto já foi lido no computador (rota /elaboracoes/anexo); aqui só se valida o que o navegador devolveu. */
+function anexoValido(v: unknown): AnexoLido | null {
+  if (v === undefined || v === null) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.arquivo !== "string" || !o.arquivo.trim() || o.arquivo.length > 200 || typeof o.tamanho !== "string" || o.tamanho.length > 20 || typeof o.texto !== "string" || o.texto.length > LIMITE_TEXTO_ANEXO)
+    throw new ErroDominio("Anexo inválido. Anexe o arquivo de novo.", 422);
+  return { arquivo: o.arquivo.trim().replace(/[\u0000-\u001f]/g, " "), tamanho: o.tamanho, texto: o.texto };
+}
+
+/** Mensagem do usuário; com anexo, o texto pode vir vazio. */
+function mensagemComAnexo(v: unknown, anexo: AnexoLido | null): string {
+  if (anexo && (v === undefined || v === null || (typeof v === "string" && v.trim() === ""))) return "Segue o documento em anexo.";
+  return textoValido(v);
+}
+
+/** Resposta do assistente: o conteúdo do anexo é usado só localmente (escolha do modelo de minuta); não vai a provedor de IA. */
+const avisoAnexo = (a: AnexoLido) => ` Li o anexo "${a.arquivo}" (${a.texto.length.toLocaleString("pt-BR")} caracteres) e usei o conteúdo para montar e organizar a minuta.`;
 
 function textoValido(v: unknown): string {
   if (typeof v !== "string" || v.trim().length === 0 || v.length > 2000) throw new ErroDominio("Informe uma mensagem de até 2000 caracteres.", 422);
@@ -62,6 +86,19 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     return { status: "ok", servico: "backend", servicoIa };
   });
 
+  // Anexo da conversa de elaboração: PDF, Word (.docx), Markdown ou texto. O texto é lido aqui, no computador; nada vai a provedor de IA.
+  app.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: LIMITE_ARQUIVO_BYTES }, (_req, body, done) => done(null, body));
+  app.post("/elaboracoes/anexo", async (req) => {
+    if (!Buffer.isBuffer(req.body)) throw new ErroDominio("Envie o arquivo.", 415);
+    let nome = "documento";
+    try { nome = decodeURIComponent(String(req.headers["x-nome-arquivo"] ?? "documento")).slice(0, 200); } catch { /* nome ilegível: usa o genérico */ }
+    const lido = await extrairTexto(req.body, nome);
+    return {
+      arquivo: nome.replace(/[\u0000-\u001f]/g, " "), tamanho: formatarTamanho(req.body.length), tipo: lido.tipo, paginas: lido.paginas ?? null, caracteres: lido.texto.length,
+      truncado: lido.truncado || lido.texto.length > LIMITE_TEXTO_ANEXO, texto: lido.texto.slice(0, LIMITE_TEXTO_ANEXO),
+    };
+  });
+
   app.get("/contratos", async () => banco.listarContratos());
 
   app.get<{ Params: { codigo: string } }>("/contratos/:codigo", async (req) => {
@@ -71,12 +108,13 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   });
 
   // Função principal: a mensagem em "Nova elaboração" cria o contrato na etapa "Contexto e minuta".
-  app.post<{ Body: { mensagem?: unknown } }>("/elaboracoes", async (req, resposta) => {
-    const texto = textoValido(req.body?.mensagem);
-    const minuta = montarMinuta(texto);
-    const resp = await responderAssistente(texto, 0);
+  app.post<{ Body: { mensagem?: unknown; anexo?: unknown } }>("/elaboracoes", async (req, resposta) => {
+    const anexo = anexoValido(req.body?.anexo);
+    const texto = mensagemComAnexo(req.body?.mensagem, anexo);
+    const minuta = montarMinuta(anexo ? `${texto}\n${anexo.texto}` : texto);
+    const resp = (await responderAssistente(texto, 0)) + (anexo ? avisoAnexo(anexo) : "");
     const mensagens: Mensagem[] = [
-      { papel: "usuario", autor: AUTOR_USUARIO, hora: hora(), texto },
+      { papel: "usuario", autor: AUTOR_USUARIO, hora: hora(), texto, ...(anexo ? { anexo: { arquivo: anexo.arquivo, tamanho: anexo.tamanho } } : {}) },
       { papel: "assistente", autor: AUTOR_IA, hora: hora(), texto: resp },
     ];
     const c = await banco.criarContrato({
@@ -91,16 +129,17 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     return resposta.status(201).send(c);
   });
 
-  app.post<{ Params: { codigo: string }; Body: { mensagem?: unknown } }>("/contratos/:codigo/mensagens", async (req) => {
-    const texto = textoValido(req.body?.mensagem);
+  app.post<{ Params: { codigo: string }; Body: { mensagem?: unknown; anexo?: unknown } }>("/contratos/:codigo/mensagens", async (req) => {
+    const anexo = anexoValido(req.body?.anexo);
+    const texto = mensagemComAnexo(req.body?.mensagem, anexo);
     const atual = await banco.buscarContrato(req.params.codigo);
     if (!atual) throw new ErroDominio("Contrato não encontrado.", 404);
     if (atual.etapa !== "contexto" || atual.elaboracao === "Arquivada") throw new ErroDominio("A conversa só aceita mensagens na etapa Contexto e minuta.", 409);
     const respostas = atual.mensagens.filter((m) => m.papel === "assistente").length;
     const resp = await responderAssistente(texto, respostas);
     return banco.adicionarMensagens(atual.codigo, [
-      { papel: "usuario", autor: AUTOR_USUARIO, hora: hora(), texto },
-      { papel: "assistente", autor: AUTOR_IA, hora: hora(), texto: resp },
+      { papel: "usuario", autor: AUTOR_USUARIO, hora: hora(), texto, ...(anexo ? { anexo: { arquivo: anexo.arquivo, tamanho: anexo.tamanho } } : {}) },
+      { papel: "assistente", autor: AUTOR_IA, hora: hora(), texto: resp + (anexo ? avisoAnexo(anexo) : "") },
     ]);
   });
 
