@@ -214,7 +214,7 @@ export function Contrato() {
         <PainelConversa
           placeholder={emContexto ? "Escreva uma instrução para o assistente…" : "A conversa fica registrada; novas mensagens só na etapa Contexto e minuta."}
           desabilitado={!emContexto}
-          onEnviar={(t) => executar(() => api.enviarMensagem(c.codigo, t))}
+          onEnviar={(t, a) => executar(() => api.enviarMensagem(c.codigo, t, a))}
         >
           <div className="flex flex-col gap-[11px] px-[18px] py-[14px]">
             {c.mensagens.length === 0 && <p className="text-center text-[12px] leading-[17px] text-nv-muted">Sem mensagens registradas neste contrato.</p>}

@@ -46,7 +46,7 @@ function Funcionarios({ lista }: { lista: { id: string; nome: string }[] }) {
   return (
     <div className="flex flex-col gap-2 border-t border-nv-line px-[18px] py-[14px] first:border-t-0">
       <p className="text-[11px] font-bold tracking-[1.2px] text-nv-muted">{`FUNCIONÁRIOS · ${lista.length}`}</p>
-      <p className="text-[12px] text-nv-muted">Arraste o nome de um funcionário até a etapa para delegar. Em etapa recorrente, vale para todas as repetições. Também dá para escolher no seletor de cada etapa.</p>
+      <p className="text-[12px] text-nv-muted">Arraste o nome de um funcionário até a etapa para delegar (ou arraste a etapa para a coluna da pessoa). Em etapa recorrente, vale para todas as repetições. Também dá para escolher no seletor de cada etapa.</p>
       {lista.length === 0 ? (
         <p className="text-[12px] text-nv-muted">Nenhum funcionário ativo cadastrado.</p>
       ) : (
@@ -89,16 +89,17 @@ function useSoltar(aoSoltar: (funcionarioId: string) => void) {
 
 function CartaoEtapa({ c, funcionarios, mover, cobrar, destaque }: { c: Cartao; funcionarios: { id: string; nome: string }[]; mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void; destaque: string | null }) {
   const marcado = !!destaque && c.ids.includes(destaque);
+  // O cartão aceita o nome de um funcionário solto sobre ele e também pode ser arrastado de uma coluna para outra.
   const alvo = useSoltar((f) => mover(c.etapa.id, f));
   return (
-    <div id={`cartao-${c.etapa.id}`} data-destaque={marcado ? "sim" : undefined} {...alvo.props}
-      className={`flex flex-col gap-1 rounded-[7px] border bg-white p-3 ${marcado ? "border-nv-primary ring-2 ring-nv-primary" : alvo.sobre ? "border-nv-primary bg-nv-tint" : "border-nv-line"}`}>
+    <div id={`cartao-${c.etapa.id}`} data-destaque={marcado ? "sim" : undefined} {...alvo.props} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", c.etapa.id)}
+      className={`flex cursor-grab flex-col gap-1 rounded-[7px] border bg-white p-2 active:cursor-grabbing ${marcado ? "border-nv-primary ring-2 ring-nv-primary" : alvo.sobre ? "border-nv-primary bg-nv-tint" : "border-nv-line"}`}>
       {marcado && <span className="w-fit rounded-full bg-nv-tint px-2 py-[2px] text-[11px] font-semibold text-nv-primary">Etapa do aviso</span>}
       <p className="text-[12px] font-semibold text-nv-ink">{c.etapa.nome}</p>
       <p className="text-[11px] text-nv-muted">{`Módulo ${c.etapa.moduloNumero} · ${c.etapa.moduloNome}`}</p>
       <p className="text-[11px] text-nv-muted">{`Prazo ${dia(c.etapa.prazo)}${c.etapa.concluida ? " · concluída" : ""}`}</p>
-      <Responsavel r={c.etapa.responsavel} />
-      <select aria-label={`Responsável por ${c.etapa.nome}`} value={idDe(c.etapa) ?? ""} onChange={(e) => mover(c.etapa.id, e.target.value || null)} className={campoTxt}>
+      {c.etapa.responsavel && !c.etapa.responsavel.id && <p className="text-[11px] text-nv-muted">{`Responsável informado: ${c.etapa.responsavel.nome} (sem usuário no sistema)`}</p>}
+      <select aria-label={`Responsável por ${c.etapa.nome}`} value={idDe(c.etapa) ?? ""} onChange={(e) => mover(c.etapa.id, e.target.value || null)} className="rounded-[6px] border border-nv-btn-line bg-white px-2 py-1 text-[11px] text-nv-ink">
         <option value="">Sem responsável</option>
         {funcionarios.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
       </select>
@@ -117,6 +118,13 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: 
   destaque: string | null; titulo: string; dica: string; lista: Cartao[]; funcionarios: { id: string; nome: string }[];
   mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void;
 }) {
+  const colunas: { id: string | null; nome: string }[] = [{ id: null, nome: "Sem responsável" }, ...funcionarios];
+  // Responsável só com nome (sem usuário) vem com id vazio: fica em "Sem responsável" e o nome aparece no cartão.
+  const soltar = (e: DragEvent, id: string | null) => {
+    e.preventDefault();
+    const t = e.dataTransfer.getData("text/plain");
+    if (t && !t.startsWith(PREFIXO)) mover(t, id);
+  };
   return (
     <div className="flex flex-col gap-2 border-t border-nv-line px-[18px] py-[14px] first:border-t-0">
       <p className="text-[11px] font-bold tracking-[1.2px] text-nv-muted">{`${titulo.toUpperCase()} · ${lista.length}`}</p>
@@ -124,8 +132,14 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: 
       {lista.length === 0 ? (
         <p className="text-[12px] text-nv-muted">Nenhuma etapa neste grupo.</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {lista.map((c) => <CartaoEtapa key={c.chave} c={c} funcionarios={funcionarios} mover={mover} cobrar={cobrar} destaque={destaque} />)}
+        <div className="flex gap-3 overflow-x-auto pb-1">
+          {colunas.map((col) => (
+            <div key={col.id ?? "nenhum"} onDragOver={(e) => e.preventDefault()} onDrop={(e) => soltar(e, col.id)} aria-label={`${titulo}: ${col.nome}`}
+              className="flex min-h-[90px] w-[230px] shrink-0 flex-col gap-2 rounded-[8px] border border-nv-line bg-nv-panel p-2">
+              <p className="text-[12px] font-semibold text-nv-ink">{col.nome}</p>
+              {lista.filter((c) => idDe(c.etapa) === col.id).map((c) => <CartaoEtapa key={c.chave} c={c} funcionarios={funcionarios} mover={mover} cobrar={cobrar} destaque={destaque} />)}
+            </div>
+          ))}
         </div>
       )}
     </div>

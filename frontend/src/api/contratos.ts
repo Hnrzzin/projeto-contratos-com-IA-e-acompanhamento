@@ -10,6 +10,8 @@ export type EstadoClausula = "Pendente" | "Aprovada" | "Rejeitada" | "Alterada";
 export type Clausula = { numero: string; titulo: string; texto: string; estado: EstadoClausula; motivo?: string; textoOriginal?: string };
 export type Mensagem = { papel: "usuario" | "assistente"; autor: string; hora: string; texto: string; anexo?: { arquivo: string; tamanho: string } };
 
+export type AnexoLido = { arquivo: string; tamanho: string; texto: string; tipo?: string; paginas?: number | null; truncado?: boolean };
+
 export type Contrato = {
   codigo: string;
   titulo: string;
@@ -51,8 +53,21 @@ async function chamar<T>(caminho: string, metodo = "GET", corpo?: unknown): Prom
 export const api = {
   listar: () => chamar<Contrato[]>("/contratos"),
   buscar: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}`),
-  criar: (mensagem: string) => chamar<Contrato>("/elaboracoes", "POST", { mensagem }),
-  enviarMensagem: (codigo: string, mensagem: string) => chamar<Contrato>(`/contratos/${codigo}/mensagens`, "POST", { mensagem }),
+  criar: (mensagem: string, anexo?: AnexoLido) => chamar<Contrato>("/elaboracoes", "POST", { mensagem, anexo: anexo && { arquivo: anexo.arquivo, tamanho: anexo.tamanho, texto: anexo.texto } }),
+  /** Envia o arquivo (PDF, Word .docx, Markdown ou texto); o texto é lido no computador, sem ir a provedor de IA. */
+  lerAnexo: async (arquivo: File): Promise<AnexoLido> => {
+    let r: Response;
+    try {
+      r = await fetch("/api/elaboracoes/anexo", { method: "POST", headers: { "content-type": "application/octet-stream", "x-nome-arquivo": encodeURIComponent(arquivo.name) }, body: arquivo });
+    } catch {
+      throw new Error("Não foi possível falar com o backend. Ele está em execução?");
+    }
+    const dados = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((dados as { erro?: string }).erro ?? `Erro ${r.status}`);
+    return dados as AnexoLido;
+  },
+  enviarMensagem: (codigo: string, mensagem: string, anexo?: AnexoLido) =>
+    chamar<Contrato>(`/contratos/${codigo}/mensagens`, "POST", { mensagem, anexo: anexo && { arquivo: anexo.arquivo, tamanho: anexo.tamanho, texto: anexo.texto } }),
   avancarEtapa: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}/avancar-etapa`, "POST"),
   avancarSituacao: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}/avancar-situacao`, "POST"),
   aprovarClausula: (codigo: string, numero: string) => chamar<Contrato>(`/contratos/${codigo}/clausulas/${numero}/aprovar`, "POST"),

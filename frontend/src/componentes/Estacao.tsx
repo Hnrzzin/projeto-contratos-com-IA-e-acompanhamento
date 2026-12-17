@@ -1,5 +1,6 @@
-import { ArrowUp, FileText, Paperclip, Sparkles } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowUp, FileText, Paperclip, Sparkles, X } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { api, type AnexoLido } from "../api/contratos";
 import { Etiqueta } from "./ui";
 
 export function TituloElaboracao({ trilha, titulo, status }: { trilha: string; titulo: string; status: ReactNode }) {
@@ -22,16 +23,36 @@ export function PainelConversa({
 }: {
   children: ReactNode;
   placeholder: string;
-  onEnviar?: (texto: string) => void | Promise<void>;
+  onEnviar?: (texto: string, anexo?: AnexoLido) => void | Promise<void>;
   desabilitado?: boolean;
 }) {
   const [texto, setTexto] = useState("");
+  const [anexo, setAnexo] = useState<AnexoLido | null>(null);
+  const [lendo, setLendo] = useState(false);
+  const [erroAnexo, setErroAnexo] = useState<string | null>(null);
+  const entrada = useRef<HTMLInputElement>(null);
   const ativo = !!onEnviar && !desabilitado;
+  const podeEnviar = ativo && !lendo && (!!texto.trim() || !!anexo);
   const enviar = async () => {
     const t = texto.trim();
-    if (!ativo || !t) return;
+    if (!podeEnviar) return;
+    const a = anexo ?? undefined;
     setTexto("");
-    await onEnviar?.(t);
+    setAnexo(null);
+    await onEnviar?.(t, a);
+  };
+  const escolher = async (arquivo: File | undefined) => {
+    if (!arquivo) return;
+    setErroAnexo(null);
+    setLendo(true);
+    try {
+      setAnexo(await api.lerAnexo(arquivo));
+    } catch (e) {
+      setAnexo(null);
+      setErroAnexo((e as Error).message);
+    } finally {
+      setLendo(false);
+    }
   };
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-nv-line bg-white">
@@ -64,15 +85,35 @@ export function PainelConversa({
             aria-label="Mensagem para o assistente"
             className="w-full resize-none bg-transparent text-[13px] leading-[19px] text-nv-ink outline-none placeholder:text-nv-muted disabled:cursor-not-allowed"
           />
+          {(anexo || lendo || erroAnexo) && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] leading-4" aria-live="polite">
+              {lendo && <span className="text-nv-muted">Lendo o arquivo…</span>}
+              {anexo && (
+                <span className="flex items-center gap-[6px] rounded-[7px] border border-nv-btn-line bg-white px-[9px] py-[5px] font-medium text-nv-btn-ink">
+                  {anexo.arquivo} <span className="text-[10px] text-nv-attach">{anexo.tamanho}</span>
+                  {anexo.truncado && <span className="text-nv-pend-fg">· só o começo foi lido</span>}
+                  <button type="button" onClick={() => setAnexo(null)} aria-label="Remover anexo" className="cursor-pointer text-nv-muted hover:text-nv-ink"><X size={12} /></button>
+                </span>
+              )}
+              {erroAnexo && <span role="alert" className="text-nv-pend-fg">{erroAnexo}</span>}
+            </div>
+          )}
           <div className="flex items-center gap-2">
-            <div className="flex flex-1 items-center gap-[6px] text-[11px] leading-4 font-semibold text-nv-muted">
+            <input ref={entrada} type="file" accept=".pdf,.docx,.md,.markdown,.txt,application/pdf" className="hidden" onChange={(e) => { void escolher(e.target.files?.[0]); e.target.value = ""; }} />
+            <button
+              type="button"
+              onClick={() => entrada.current?.click()}
+              disabled={!ativo || lendo}
+              title="PDF, Word (.docx), Markdown ou texto. O conteúdo é lido no computador e usado para montar a minuta."
+              className="flex flex-1 items-center justify-start gap-[6px] text-[11px] leading-4 font-semibold text-nv-muted enabled:cursor-pointer enabled:hover:text-nv-primary disabled:opacity-60"
+            >
               <Paperclip size={15} />
               Anexar
-            </div>
+            </button>
             <button
               type="button"
               onClick={() => void enviar()}
-              disabled={!ativo || !texto.trim()}
+              disabled={!podeEnviar}
               aria-label="Enviar mensagem"
               className="rounded-md bg-nv-send p-[7px] text-nv-primary enabled:cursor-pointer enabled:hover:brightness-95 disabled:opacity-60"
             >

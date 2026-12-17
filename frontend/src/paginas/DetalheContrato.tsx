@@ -1,5 +1,5 @@
 import { ArrowLeft, BarChart3, CalendarClock, CheckCircle2, FileText, FileUp, PenLine, Send, TriangleAlert, User, Users } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { useContrato } from "../api/contratos";
@@ -55,6 +55,29 @@ function Cartao({ icone: Icone, rotulo, valor, detalhe, classe = "bg-nv-tint tex
 }
 
 /** Etapas deste contrato por responsável (só leitura; a troca de responsável continua em "Acompanhamento e delegação"). */
+/** Janela flutuante: fecha com Esc, clique fora ou no X; o fundo da página não rola enquanto ela está aberta. */
+function Janela({ titulo, aoFechar, children }: { titulo: string; aoFechar: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && aoFechar();
+    document.addEventListener("keydown", tecla);
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", tecla); document.body.style.overflow = antes; };
+  }, [aoFechar]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-3 sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}>
+      <div role="dialog" aria-modal="true" aria-label={titulo} className="flex max-h-full w-full max-w-[1100px] flex-col overflow-hidden rounded-xl border border-nv-line bg-white shadow-xl">
+        <div className="flex shrink-0 items-center gap-3 border-b border-nv-line px-[18px] py-3">
+          <Users size={16} className="text-nv-primary" aria-hidden="true" />
+          <h2 className="flex-1 text-[15px] font-semibold text-nv-ink">{titulo}</h2>
+          <button type="button" onClick={aoFechar} aria-label="Fechar" className="cursor-pointer rounded-md border border-nv-btn-line bg-white px-3 py-1 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">Fechar</button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 function Cronograma({ etapas, aoConcluir, ocupado }: { etapas: EtapaAdm[]; aoConcluir: (id: string) => void; ocupado: boolean }) {
   const [confirmar, setConfirmar] = useState<string | null>(null);
   const abertas = etapas.filter((e) => !e.concluida).sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"));
@@ -134,6 +157,8 @@ export function DetalheContrato() {
   const { codigo } = useParams();
   const { contrato: c, erro } = useContrato(codigo);
   const [versao, setVersao] = useState(0);
+  // Vindo de um aviso (?etapa=...), a janela das etapas já abre para mostrar a etapa.
+  const [janelaEtapas, setJanelaEtapas] = useState(() => new URLSearchParams(window.location.search).has("etapa"));
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
@@ -230,13 +255,23 @@ export function DetalheContrato() {
         </Bloco>
       )}
 
-      <Bloco icone={CalendarClock} titulo="Cronograma por responsável">
-        <Cronograma etapas={etapas} aoConcluir={concluir} ocupado={ocupado} />
-      </Bloco>
-
       <Bloco icone={Users} titulo="Acompanhamento e delegação">
-        <Delegacao codigo={c.codigo} vigenciaAte={c.vigenciaAte} aoMudar={() => setVersao((v) => v + 1)} />
+        <div className="flex flex-wrap items-center gap-3 px-[18px] py-[14px]">
+          <Botao onClick={() => setJanelaEtapas(true)}>Etapas e delegação</Botao>
+          <span className="text-[12px] text-nv-muted">
+            {etapas.length === 0 ? "Ainda sem etapas. Abra para acrescentar as etapas recorrentes." : `${etapas.filter((e) => !e.concluida).length} em aberto · ${etapas.filter((e) => e.concluida).length} concluídas`}
+          </span>
+        </div>
       </Bloco>
+      {janelaEtapas && (
+        <Janela titulo={`Etapas e delegação · ${c.codigo}`} aoFechar={() => setJanelaEtapas(false)}>
+          <Delegacao codigo={c.codigo} vigenciaAte={c.vigenciaAte} aoMudar={() => setVersao((v) => v + 1)} />
+          <div className="border-t border-nv-line">
+            <p className="px-[18px] pt-[14px] text-[11px] font-bold tracking-[1.2px] text-nv-muted">POR RESPONSÁVEL</p>
+            <Cronograma etapas={etapas} aoConcluir={concluir} ocupado={ocupado} />
+          </div>
+        </Janela>
+      )}
 
       {!importado && (
         <>
