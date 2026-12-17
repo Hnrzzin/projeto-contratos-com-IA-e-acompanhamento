@@ -139,7 +139,7 @@ test("ambiente: padrão simulada; IA_PROVEDOR escolhe; sem chave volta à simula
   assert.equal(provedorDoAmbiente({ IA_PROVEDOR: "anthropic", CHAVE_ANTHROPIC: "x" }).nome, "anthropic");
   assert.equal(provedorDoAmbiente({ IA_PROVEDOR: "simulada", IA_ANTHROPIC: "1", CHAVE_ANTHROPIC: "x" }).nome, "simulada");
   assert.equal(criarProvedorSimulado().nome, "simulada");
-  assert.deepEqual([...MODELOS_OPENROUTER_PADRAO], ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free"]);
+  assert.deepEqual([...MODELOS_OPENROUTER_PADRAO], ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"]);
 });
 
 test("ambiente: lista de modelos e limite vêm das variáveis, na ordem informada", async () => {

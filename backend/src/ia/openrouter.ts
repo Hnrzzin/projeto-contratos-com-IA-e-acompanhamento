@@ -6,8 +6,8 @@ import { ErroIA, type DadosImportacao, type EntradaExtracao, type EventoUso, typ
 import { validarDados, validarImportacao } from "./validar.js";
 import type { DadosContrato } from "../pdf/modelo-contrato.js";
 
-/** IDs conferidos na lista pública do OpenRouter em 17/12/2026. ERNIE-5.5-Flash-Preview existe, mas NÃO é gratuito (sem variante ":free"), por isso fica de fora do padrão. */
-export const MODELOS_OPENROUTER_PADRAO = ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free"] as const;
+/** IDs conferidos na lista pública do OpenRouter em 17/12/2026. Ordem após teste real: o Super VL responde em ~3 s; o Ultra estourou o tempo (90–120 s) e fica de reserva. ERNIE-5.5-Flash-Preview existe, mas NÃO é gratuito (sem variante ":free"), por isso fica de fora do padrão. */
+export const MODELOS_OPENROUTER_PADRAO = ["nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3-ultra-550b-a55b:free"] as const;
 
 export interface ConfigOpenRouter {
   chave: string;
