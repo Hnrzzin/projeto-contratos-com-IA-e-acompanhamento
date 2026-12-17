@@ -4,6 +4,7 @@ import { Biblioteca, Configuracoes, Empresas, Funcionarios } from "./paginas/Bas
 import { DetalheContrato } from "./paginas/DetalheContrato";
 import { Contratos } from "./paginas/Contratos";
 import { Hoje } from "./paginas/Hoje";
+import { ImportarContrato } from "./paginas/ImportarContrato";
 import { Operacao } from "./paginas/Operacao";
 import { EmAndamento, Finalizados, Historico } from "./paginas/Listas";
 import { NovaElaboracao } from "./paginas/NovaElaboracao";
@@ -35,6 +36,7 @@ export function App() {
         <Route index element={<Navigate to="/hoje" replace />} />
         <Route path="/hoje" element={<Hoje />} />
         <Route path="/contratos" element={<Contratos />} />
+        <Route path="/contratos/importar" element={<ImportarContrato />} />
         <Route path="/elaboracao/nova" element={<NovaElaboracao />} />
         <Route path="/contratos/:codigo" element={<DetalheContrato />} />
         <Route path="/formalizacao" element={<Navigate to="/elaboracao/historico" replace />} />

@@ -11,6 +11,7 @@ type EtapaAdm = { contrato: string; etapa: string; prazo: string | null; conclui
 
 /** Estado único para o ADM, a partir da elaboração e da assinatura já existentes (sem regra nova). */
 export function estadoGeral(c: Contrato): { rotulo: string; tom: TomStatus } {
+  if (c.origem === "importado") return { rotulo: "Importado (já assinado)", tom: "aprovada" };
   if (c.assinatura === "Assinada" || c.assinatura === "Formalizada") return { rotulo: "Assinada", tom: "aprovada" };
   if (c.assinatura === "Enviada" || c.assinatura === "Parcialmente assinada") return { rotulo: "Enviada para assinatura", tom: "andamento" };
   if (c.elaboracao === "Arquivada") return { rotulo: "Arquivada", tom: "arquivado" };
@@ -19,7 +20,7 @@ export function estadoGeral(c: Contrato): { rotulo: string; tom: TomStatus } {
   return { rotulo: c.elaboracao === "Em revisão" ? "Em revisão" : "Em elaboração", tom: "andamento" };
 }
 
-const ESTADOS = ["Em elaboração", "Em revisão", "Aguardando informações", "Aprovada, falta enviar", "Enviada para assinatura", "Assinada", "Arquivada"];
+const ESTADOS = ["Importado (já assinado)", "Em elaboração", "Em revisão", "Aguardando informações", "Aprovada, falta enviar", "Enviada para assinatura", "Assinada", "Arquivada"];
 
 export function Contratos() {
   const ir = useNavigate();
@@ -50,7 +51,7 @@ export function Contratos() {
         trilha="GESTÃO  /  CONTRATOS"
         titulo="Contratos"
         subtitulo="Todos os contratos, com o estado e a próxima etapa de cada um."
-        acao={<Botao para="/elaboracao/nova">Nova elaboração</Botao>}
+        acao={<span className="flex flex-wrap gap-2"><Botao variante="secundario" para="/contratos/importar">Importar contrato existente</Botao><Botao para="/elaboracao/nova">Nova elaboração</Botao></span>}
       />
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex min-w-[220px] flex-1 flex-col gap-1 text-[12px] font-semibold text-nv-muted">
@@ -84,7 +85,7 @@ export function Contratos() {
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={`${c.codigo} · ${c.empresa}`} /> },
           { rotulo: "ESTADO", largura: 170, celula: (c) => { const e = estadoGeral(c); return <Status tom={e.tom}>{e.rotulo}</Status>; } },
-          { rotulo: "VIGÊNCIA ATÉ", largura: 110, celula: (c) => <Texto>{c.vigenciaAte ?? "—"}</Texto> },
+          { rotulo: "VIGÊNCIA", largura: 170, celula: (c) => <Texto>{c.vigenciaAte ? (c.vigenciaInicio ? `${formatarData(c.vigenciaInicio)} a ${formatarData(c.vigenciaAte)}` : c.vigenciaAte) : "—"}</Texto> },
           {
             rotulo: "PRÓXIMA ETAPA",
             largura: 210,

@@ -21,6 +21,10 @@ export type Contrato = {
   vigencia?: "Vigente internamente" | "Substituída";
   operacao?: "Pendente" | "Em andamento" | "Concluída" | "Atrasada" | "Reaberta";
   vigenciaAte?: string;
+  origem?: "importado";
+  codigoReferencia?: string;
+  assinadoEm?: string;
+  vigenciaInicio?: string;
   proximoMarco?: { titulo: string; detalhe: string };
   criadoEm: string;
   atualizadoEm: string;

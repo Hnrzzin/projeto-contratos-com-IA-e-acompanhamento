@@ -1,4 +1,4 @@
-import { CalendarCheck, Files, Lock, Menu, Users, X } from "lucide-react";
+import { CalendarCheck, Files, FileUp, Lock, Menu, Users, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
@@ -59,7 +59,8 @@ function Conteudo({ pathname }: { pathname: string }) {
       </Link>
       <Grupo titulo="GESTÃO">
         <Item rotulo="Hoje" para="/hoje" icone={CalendarCheck} ativo={pathname === "/hoje"} />
-        <Item rotulo="Contratos" para="/contratos" icone={Files} ativo={pathname === "/contratos" || pathname.startsWith("/contratos/")} />
+        <Item rotulo="Contratos" para="/contratos" icone={Files} ativo={pathname === "/contratos" || (pathname.startsWith("/contratos/") && pathname !== "/contratos/importar")} />
+        <Item rotulo="Importar contrato" para="/contratos/importar" icone={FileUp} ativo={pathname === "/contratos/importar"} />
         <Item rotulo="Acompanhamento" para="/acompanhamento" icone={Users} ativo={pathname === "/acompanhamento"} />
       </Grupo>
       <Grupo titulo="ELABORAÇÃO">

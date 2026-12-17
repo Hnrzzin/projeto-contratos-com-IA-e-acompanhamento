@@ -1,7 +1,7 @@
-import { ArrowLeft, BarChart3, CalendarClock, CheckCircle2, FileText, PenLine, Send, TriangleAlert, User, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeft, BarChart3, CalendarClock, CheckCircle2, FileText, FileUp, PenLine, Send, TriangleAlert, User, Users } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useDados } from "../api/backend";
+import { chamar, ErroApi, useDados } from "../api/backend";
 import { useContrato } from "../api/contratos";
 import { Carregando, ChipAssinatura, ChipElaboracao, signatarios } from "../componentes/estados";
 import { Botao, Etiqueta, NotaContexto, Pagina, Status } from "../componentes/ui";
@@ -36,7 +36,8 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 }
 
 
-type EtapaAdm = { id: string; contrato: string; modulo: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string };
+type EtapaAdm = { id: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string; concluidaEm?: string | null; concluidaPor?: "adm" | "funcionario" | null; emNomeDe?: string | null };
+type EtapaApi = { id: string; nome: string; prazo: string | null; concluida: boolean; responsavel: { nome: string } | null; concluidaEm?: string | null; concluidaPor?: "adm" | "funcionario" | null; emNomeDe?: string | null };
 
 function Cartao({ icone: Icone, rotulo, valor, detalhe, classe = "bg-nv-tint text-nv-primary" }: { icone: typeof FileText; rotulo: string; valor: ReactNode; detalhe?: string; classe?: string }) {
   return (
@@ -54,7 +55,8 @@ function Cartao({ icone: Icone, rotulo, valor, detalhe, classe = "bg-nv-tint tex
 }
 
 /** Etapas deste contrato por responsável (só leitura; a troca de responsável continua em "Acompanhamento e delegação"). */
-function Cronograma({ etapas }: { etapas: EtapaAdm[] }) {
+function Cronograma({ etapas, aoConcluir, ocupado }: { etapas: EtapaAdm[]; aoConcluir: (id: string) => void; ocupado: boolean }) {
+  const [confirmar, setConfirmar] = useState<string | null>(null);
   const abertas = etapas.filter((e) => !e.concluida).sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"));
   const feitas = etapas.filter((e) => e.concluida).sort((a, b) => (b.prazo ?? "").localeCompare(a.prazo ?? ""));
   const nomes = [...new Set(abertas.map((e) => e.funcionario))];
@@ -83,6 +85,14 @@ function Cronograma({ etapas }: { etapas: EtapaAdm[] }) {
                         Atrasada
                       </span>
                     )}
+                    {confirmar === e.id ? (
+                      <span className="inline-flex flex-wrap items-center gap-2">
+                        <button type="button" disabled={ocupado} onClick={() => { setConfirmar(null); aoConcluir(e.id); }} className="rounded-[6px] bg-nv-primary px-2 py-[3px] text-[11px] font-semibold text-white disabled:opacity-50">{`Confirmar: concluir em nome de ${n}`}</button>
+                        <button type="button" onClick={() => setConfirmar(null)} className="text-[11px] font-semibold text-nv-link">Cancelar</button>
+                      </span>
+                    ) : (
+                      <button type="button" disabled={ocupado} onClick={() => setConfirmar(e.id)} className="rounded-[6px] border border-nv-btn-line bg-white px-2 py-[2px] text-[11px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50">{`Concluir em nome de ${n}`}</button>
+                    )}
                   </li>
                 ))}
                 {dele.length > 3 && <li className="text-[11px] text-nv-muted">{`e mais ${dele.length - 3}`}</li>}
@@ -101,11 +111,19 @@ function Cronograma({ etapas }: { etapas: EtapaAdm[] }) {
         ) : (
           <ul className="m-0 flex list-none flex-col gap-1 p-0 pt-2">
             {feitas.slice(0, 5).map((e) => (
-              <li key={e.id} className="text-[12px] text-nv-ink">{`${e.etapa} · prazo ${formatarData(e.prazo)} · ${e.funcionario}`}</li>
+              <li key={e.id} className="text-[12px] text-nv-ink">
+                {`${e.etapa} · prazo ${formatarData(e.prazo)} · ${e.funcionario}`}
+                <span className="block text-[11px] text-nv-muted">
+                  {e.concluidaEm
+                    ? e.concluidaPor === "adm"
+                      ? `Concluída em ${new Date(e.concluidaEm).toLocaleDateString("pt-BR")} pela administradora, em nome de ${e.emNomeDe ?? e.funcionario}`
+                      : `Concluída em ${new Date(e.concluidaEm).toLocaleDateString("pt-BR")} por ${e.funcionario}`
+                    : "Concluída (data não registrada)"}
+                </span>
+              </li>
             ))}
           </ul>
         )}
-        <p className="pt-2 text-[11px] text-nv-muted">O sistema ainda não guarda quem concluiu e quando; só mostra que a etapa foi concluída.</p>
       </div>
     </>
   );
@@ -115,9 +133,39 @@ function Cronograma({ etapas }: { etapas: EtapaAdm[] }) {
 export function DetalheContrato() {
   const { codigo } = useParams();
   const { contrato: c, erro } = useContrato(codigo);
-  const { dados: acomp } = useDados<{ etapas: EtapaAdm[] }>("/adm/acompanhamento");
+  const [versao, setVersao] = useState(0);
+  const [ocupado, setOcupado] = useState(false);
+  const [aviso, setAviso] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
+  const entrada = useRef<HTMLInputElement>(null);
+  const { dados: acomp } = useDados<{ etapas: EtapaApi[] }>(codigo ? `/adm/contratos/${encodeURIComponent(codigo)}/acompanhamento` : null, versao);
   if (!c) return <Carregando erro={erro} />;
-  const etapas = (acomp?.etapas ?? []).filter((e) => e.contrato === c.codigo);
+  const importado = c.origem === "importado";
+  const etapas: EtapaAdm[] = (acomp?.etapas ?? []).map((e) => ({ id: e.id, etapa: e.nome, prazo: e.prazo, concluida: e.concluida, funcionario: e.responsavel?.nome ?? "Sem responsável", concluidaEm: e.concluidaEm, concluidaPor: e.concluidaPor, emNomeDe: e.emNomeDe }));
+  const agir = async (acao: () => Promise<void>, ok: string) => {
+    setAviso(null);
+    setOcupado(true);
+    try {
+      await acao();
+      setAviso({ tom: "ok", texto: ok });
+      setVersao((v) => v + 1);
+    } catch (e) {
+      setAviso({ tom: "erro", texto: (e as ErroApi).message });
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const concluir = (id: string) => void agir(() => chamar(`/adm/etapas/${encodeURIComponent(id)}/concluir`, { metodo: "POST" }), "Etapa concluída em nome do responsável.");
+  const abrirPdf = () =>
+    void agir(async () => {
+      const r = await chamar<{ url: string }>(`/adm/contratos/${encodeURIComponent(c.codigo)}/assinado`);
+      window.open(r.url, "_blank", "noopener,noreferrer");
+    }, "PDF aberto em outra aba (o link vale 5 minutos).");
+  const trocarPdf = (f: File | undefined) => {
+    if (!f) return;
+    if (!f.name.toLowerCase().endsWith(".pdf")) return setAviso({ tom: "erro", texto: "Anexe o contrato em PDF." });
+    if (f.size > 20 * 1024 * 1024) return setAviso({ tom: "erro", texto: "O arquivo passa de 20 MB." });
+    void agir(() => chamar(`/adm/importacoes/${encodeURIComponent(c.codigo)}/pdf`, { metodo: "PUT", bruto: f }), "PDF guardado.");
+  };
   const emAberto = etapas.filter((e) => !e.concluida);
   const atrasadas = emAberto.filter((e) => atrasada(e.prazo, e.concluida));
   const proxima = [...emAberto].sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"))[0];
@@ -147,7 +195,7 @@ export function DetalheContrato() {
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <Cartao icone={FileText} rotulo="SITUAÇÃO" valor={estado.rotulo} detalhe={c.assinatura ? `Assinaturas: ${signatarios(c)}` : undefined} />
+        <Cartao icone={FileText} rotulo="SITUAÇÃO" valor={estado.rotulo} detalhe={importado ? `Assinado em ${formatarData(c.assinadoEm ?? null)}` : c.assinatura ? `Assinaturas: ${signatarios(c)}` : undefined} />
         <Cartao
           icone={CalendarClock}
           rotulo="PRÓXIMA ETAPA"
@@ -163,10 +211,31 @@ export function DetalheContrato() {
         />
       </div>
 
+      <div role="status" aria-live="polite" className="empty:hidden">
+        {aviso && <p className={`rounded-[7px] px-3 py-2 text-[12px] ${aviso.tom === "ok" ? "bg-nv-ok-bg font-semibold text-nv-ok-fg" : "bg-nv-rej-bg text-nv-rej-fg"}`}>{aviso.texto}</p>}
+      </div>
+
+      {importado && (
+        <Bloco icone={FileUp} titulo="Contrato assinado (importado)">
+          <Linha rotulo="Origem">Contrato já assinado, cadastrado pela administradora</Linha>
+          {c.codigoReferencia && <Linha rotulo="Código do contrato">{c.codigoReferencia}</Linha>}
+          <Linha rotulo="Assinado em">{formatarData(c.assinadoEm ?? null)}</Linha>
+          <Linha rotulo="Vigência">{`${formatarData(c.vigenciaInicio ?? null)} a ${formatarData(c.vigenciaAte ?? null)}`}</Linha>
+          <div className="flex flex-wrap items-center gap-2 px-[18px] py-[12px]">
+            <input ref={entrada} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => { trocarPdf(e.target.files?.[0]); e.target.value = ""; }} />
+            <Botao onClick={abrirPdf} desabilitado={ocupado}>Abrir PDF assinado</Botao>
+            <Botao variante="secundario" onClick={() => entrada.current?.click()} desabilitado={ocupado}>Anexar ou trocar PDF</Botao>
+            <span className="text-[11px] text-nv-muted">Área privada: só a administradora abre. O link vale 5 minutos.</span>
+          </div>
+        </Bloco>
+      )}
+
       <Bloco icone={CalendarClock} titulo="Cronograma por responsável">
-        <Cronograma etapas={etapas} />
+        <Cronograma etapas={etapas} aoConcluir={concluir} ocupado={ocupado} />
       </Bloco>
 
+      {!importado && (
+        <>
       <Bloco icone={Users} titulo="Acompanhamento e delegação">
         <Delegacao codigo={c.codigo} />
       </Bloco>
@@ -225,6 +294,8 @@ export function DetalheContrato() {
       </Bloco>
 
       <NotaContexto icone={FileText} titulo="Dados de demonstração" texto="A situação da formalização e a gestão operacional ainda usam dados fictícios. O envio e assinatura já usa o banco." />
+        </>
+      )}
     </Pagina>
   );
 }

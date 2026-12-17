@@ -37,7 +37,8 @@ function Resumo({ icone: Icone, n, rotulo, classe, alvo }: { icone: LucideIcon; 
   );
 }
 
-function Linha({ a, aoCobrar, ocupado }: { a: AvisoSino; aoCobrar: (id: string) => void; ocupado: boolean }) {
+function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (id: string) => void; aoConcluir: (id: string) => void; ocupado: boolean }) {
+  const [confirmar, setConfirmar] = useState(false);
   const u = URGENCIA[a.tipo];
   const Icone = u.icone;
   const cobrada = a.ultimaCobranca ? new Date(a.ultimaCobranca).toLocaleDateString("pt-BR") : null;
@@ -76,6 +77,20 @@ function Linha({ a, aoCobrar, ocupado }: { a: AvisoSino; aoCobrar: (id: string) 
             Registrar cobrança
           </button>
         )}
+        {confirmar ? (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <button type="button" disabled={ocupado} onClick={() => { setConfirmar(false); aoConcluir(a.etapaId); }} className="inline-flex items-center gap-2 rounded-[7px] bg-nv-ok-fg px-3 py-2 text-[12px] font-semibold text-white disabled:opacity-50">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              {`Confirmar${a.responsavel ? ` em nome de ${a.responsavel}` : ""}`}
+            </button>
+            <button type="button" onClick={() => setConfirmar(false)} className="text-[12px] font-semibold text-nv-link">Cancelar</button>
+          </span>
+        ) : (
+          <button type="button" disabled={ocupado} onClick={() => setConfirmar(true)} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50">
+            <CheckCircle2 size={14} aria-hidden="true" />
+            {a.responsavel ? `Concluir em nome de ${a.responsavel}` : "Marcar como concluída"}
+          </button>
+        )}
         <Link
           to={`/contratos/${encodeURIComponent(a.contrato)}?etapa=${encodeURIComponent(a.etapaId)}`}
           className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off"
@@ -88,7 +103,7 @@ function Linha({ a, aoCobrar, ocupado }: { a: AvisoSino; aoCobrar: (id: string) 
   );
 }
 
-function Secao({ id, titulo, dica, lista, aoCobrar, ocupado }: { id: string; titulo: string; dica: string; lista: AvisoSino[]; aoCobrar: (id: string) => void; ocupado: boolean }) {
+function Secao({ id, titulo, dica, lista, aoCobrar, aoConcluir, ocupado }: { id: string; titulo: string; dica: string; lista: AvisoSino[]; aoCobrar: (id: string) => void; aoConcluir: (id: string) => void; ocupado: boolean }) {
   if (lista.length === 0) return null;
   return (
     <section id={id} aria-labelledby={`${id}-t`} className="scroll-mt-4 overflow-hidden rounded-[10px] border border-nv-line bg-white">
@@ -98,7 +113,7 @@ function Secao({ id, titulo, dica, lista, aoCobrar, ocupado }: { id: string; tit
       </header>
       <ul className="m-0 list-none border-t border-nv-line p-0">
         {lista.map((a) => (
-          <Linha key={a.etapaId} a={a} aoCobrar={aoCobrar} ocupado={ocupado} />
+          <Linha key={a.etapaId} a={a} aoCobrar={aoCobrar} aoConcluir={aoConcluir} ocupado={ocupado} />
         ))}
       </ul>
     </section>
@@ -128,6 +143,21 @@ export function Hoje() {
     }
   };
 
+  const concluir = async (id: string) => {
+    setFalha("");
+    setOk("");
+    setOcupado(true);
+    try {
+      await chamar(`/adm/etapas/${encodeURIComponent(id)}/concluir`, { metodo: "POST" });
+      setOk("Etapa concluída em nome do responsável.");
+      setVersao((v) => v + 1);
+    } catch (e) {
+      setFalha((e as ErroApi).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const todos = ordenarAvisos(dados);
   const cobrancas = todos.filter((a) => a.cobrar);
   const resto = todos.filter((a) => !a.cobrar);
@@ -135,7 +165,7 @@ export function Hoje() {
   const hoje = resto.filter((a) => a.tipo === "hoje");
   const proximas = resto.filter((a) => a.tipo === "proxima");
   const dataHoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-  const p = { aoCobrar: (id: string) => void cobrar(id), ocupado };
+  const p = { aoCobrar: (id: string) => void cobrar(id), aoConcluir: (id: string) => void concluir(id), ocupado };
 
   return (
     <Pagina>
