@@ -261,6 +261,7 @@ export function ImportarContrato() {
           </button>
           <Link to="/contratos" className="text-[13px] font-semibold text-nv-link">Cancelar</Link>
         </div>
+        {falha && <p className="rounded-[7px] bg-nv-rej-bg px-3 py-2 text-[13px] text-nv-rej-fg">{falha}</p>}
       </form>
     </Pagina>
   );
