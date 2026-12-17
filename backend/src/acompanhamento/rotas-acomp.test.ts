@@ -159,7 +159,7 @@ test("calcularAvisos: dias corridos, 3 dias de antecedência, externa vira cobra
   const a = calcularAvisos([e("1", "2026-12-19"), e("2", "2026-12-20"), e("3", null), e("4", "2026-12-17", { concluida: true }), e("5", "2026-12-17", { tipo: "externa" }), e("6", "2026-12-15", { tipo: "externa" })], HOJE);
   assert.deepEqual(a.map((x) => x.etapaId), ["6", "5", "1"]);
   assert.equal(a[2]!.mensagem, "faltam 3 dias.");
-  assert.match(a[1]!.mensagem, /^Cobrar: faltam 1 dia\./);
+  assert.match(a[1]!.mensagem, /^Cobrar amanhã: vence amanhã\./);
   assert.match(a[0]!.mensagem, /^Cobrar: atrasada há 1 dia\./);
 });
 

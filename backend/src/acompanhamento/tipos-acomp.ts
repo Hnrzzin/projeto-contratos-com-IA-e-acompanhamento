@@ -99,7 +99,9 @@ export function calcularAvisos(abertas: EtapaAberta[], agoraMs: number): Aviso[]
         ? `${cobrar ? "Cobrar: " : ""}atrasada há ${-dias} dia${-dias === 1 ? "" : "s"}${quem}.`
         : tipo === "hoje"
           ? `${cobrar ? "Cobrar hoje: " : ""}vence hoje${quem}.`
-          : `${cobrar ? "Cobrar: " : ""}faltam ${dias} dia${dias === 1 ? "" : "s"}${quem}.`;
+          : dias === 1
+            ? `${cobrar ? "Cobrar amanhã: " : ""}vence amanhã${quem}.`
+            : `${cobrar ? "Cobrar: " : ""}faltam ${dias} dias${quem}.`;
     // Etapa externa: diz há quanto tempo foi a última cobrança, para a administradora saber se é hora de cobrar de novo.
     let situacaoCobranca = "";
     if (cobrar) {
