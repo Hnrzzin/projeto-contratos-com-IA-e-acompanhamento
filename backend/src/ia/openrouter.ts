@@ -144,7 +144,7 @@ export function criarProvedorOpenRouter(cfg: ConfigOpenRouter, f: typeof fetch =
   };
 
   /** Uma tentativa por modelo, em ordem; devolve o 1º resultado válido. `funcao` só rotula o evento de uso. */
-  async function executar<T>(funcao: string, sistema: string, conteudo: unknown[], ferramenta: { name: string; description: string; input_schema: unknown }, validar: (bruto: unknown) => T, comPdf: boolean): Promise<T> {
+  async function executar<T>(funcao: string, sistema: string, conteudo: unknown[], ferramenta: { name: string; description: string; input_schema: unknown }, validar: (bruto: unknown) => T, comPdf: boolean, tempoMs = 90_000): Promise<T> {
     let limiteEsgotado = false;
     let outras = 0; // falhas que não são de limite
     for (const modelo of cfg.modelos) {
@@ -167,7 +167,7 @@ export function criarProvedorOpenRouter(cfg: ConfigOpenRouter, f: typeof fetch =
             // PDF: leitura de texto gratuita do OpenRouter (sem OCR pago), para não gerar custo sem aprovação.
             ...(comPdf ? { plugins: [{ id: "file-parser", pdf: { engine: "pdf-text" } }] } : {}),
           }),
-          signal: AbortSignal.timeout(cfg.timeoutMs ?? 90_000),
+          signal: AbortSignal.timeout(cfg.timeoutMs ?? tempoMs),
         });
       } catch {
         evento(false);
@@ -214,19 +214,19 @@ export function criarProvedorOpenRouter(cfg: ConfigOpenRouter, f: typeof fetch =
     async extrairImportacao(texto: string): Promise<DadosImportacao> {
       // Só o texto, já extraído no computador (sem anexar o arquivo nem usar o plugin de PDF do provedor).
       const conteudo = [{ type: "text", text: `Extraia os dados básicos do contrato cujo texto está entre as marcas.\n\n<<<INICIO DO CONTRATO>>>\n${texto}\n<<<FIM DO CONTRATO>>>` }];
-      return executar("extrair_importacao", SISTEMA_IMPORTACAO, conteudo, FERRAMENTA_IMPORTACAO, validarImportacao, false);
+      return executar("extrair_importacao", SISTEMA_IMPORTACAO, conteudo, FERRAMENTA_IMPORTACAO, validarImportacao, false, 200_000); // lista de etapas longa: o modelo gratuito pode levar mais de 90 s
     },
     async conversar(e: EntradaConversa): Promise<RespostaConversa> {
       const clausulas = e.clausulas.map((c) => `${c.numero} | ${c.titulo} | estado: ${c.estado}\n${c.texto}`).join("\n\n");
       const historico = e.historico.slice(-6).map((m) => `${m.papel === "usuario" ? "Usuário" : "Assistente"}: ${m.texto.slice(0, 600)}`).join("\n");
       const anexo = e.anexo ? `\n\n<<<INICIO DO ANEXO>>>\n${e.anexo.slice(0, 30_000)}\n<<<FIM DO ANEXO>>>` : "";
       const conteudo = [{ type: "text", text: `Contrato: ${e.titulo} (${e.empresa})\n\nCláusulas atuais:\n${clausulas}\n\nConversa recente:\n${historico}\n\nNova mensagem do usuário:\n${e.mensagem.slice(0, 2000)}${anexo}` }];
-      return executar("conversar", SISTEMA_CONVERSA, conteudo, FERRAMENTA_CONVERSA, validarConversa, false);
+      return executar("conversar", SISTEMA_CONVERSA, conteudo, FERRAMENTA_CONVERSA, validarConversa, false, 150_000);
     },
     async elaborarMinuta(entrada: { mensagem: string; anexo?: string }): Promise<MinutaIA> {
       const anexo = entrada.anexo ? `\n\n<<<INICIO DO ANEXO>>>\n${entrada.anexo.slice(0, 30_000)}\n<<<FIM DO ANEXO>>>` : "";
       const conteudo = [{ type: "text", text: `Pedido do usuário:\n${entrada.mensagem.slice(0, 2000)}${anexo}` }];
-      return executar("elaborar_minuta", SISTEMA_MINUTA, conteudo, FERRAMENTA_MINUTA, validarMinuta, false);
+      return executar("elaborar_minuta", SISTEMA_MINUTA, conteudo, FERRAMENTA_MINUTA, validarMinuta, false, 150_000);
     },
   };
 }

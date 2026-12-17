@@ -196,7 +196,7 @@ export function ImportarContrato() {
             <div>
               <button type="button" disabled={!arquivo || !anonimo || sugerindo || !!criado} onClick={() => void sugerir()} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:cursor-not-allowed disabled:opacity-50">
                 <Sparkles size={14} aria-hidden="true" />
-                {sugerindo ? "Lendo o PDF…" : "Preencher com IA"}
+                {sugerindo ? "Lendo o PDF… (até 3 min, não clique de novo)" : "Preencher com IA"}
               </button>
             </div>
             {avisoIa && <p role="status" className="text-[12px] text-nv-ink">{avisoIa}</p>}
