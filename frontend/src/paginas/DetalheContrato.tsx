@@ -235,7 +235,7 @@ export function DetalheContrato() {
       </Bloco>
 
       <Bloco icone={Users} titulo="Acompanhamento e delegação">
-        <Delegacao codigo={c.codigo} />
+        <Delegacao codigo={c.codigo} vigenciaAte={c.vigenciaAte} />
       </Bloco>
 
       {!importado && (
