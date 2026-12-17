@@ -85,13 +85,13 @@ test("rotas de importação: sem login 401, funcionário 403", async () => {
   }
 });
 
-test("validação: dia acima de 28, tipo inválido, vigência invertida, sem etapas e responsável vazio", () => {
+test("validação: dia acima de 28, tipo inválido, vigência invertida, mais de 20 etapas e responsável vazio", () => {
   const ruim = (mud: Record<string, unknown>) => assert.throws(() => validarPedido({ ...PEDIDO, ...mud }, HOJE), /./);
   ruim({ etapas: [{ ...PEDIDO.etapas[0], dia: 29 }] });
   ruim({ etapas: [{ ...PEDIDO.etapas[0], dia: 0 }] });
   ruim({ etapas: [{ ...PEDIDO.etapas[0], tipo: "outra" }] });
   ruim({ etapas: [{ ...PEDIDO.etapas[0], responsavel: " " }] });
-  ruim({ etapas: [] });
+  ruim({ etapas: Array.from({ length: 21 }, () => ({ nome: "X", dia: 3, tipo: "interna", responsavel: "A" })) });
   ruim({ vigenciaFim: "2026-01-01" });
   ruim({ assinadoEm: "2026-02-30" });
   ruim({ iniciarEm: "2027-13" });
@@ -191,4 +191,10 @@ test("sugestão por IA sem serviço de leitura de PDF (IA simulada) responde 409
   const r = await t.app.inject({ method: "POST", url: "/adm/importacoes/sugestao", headers: { ...t.adm, "content-type": "application/pdf" }, payload: PDF });
   assert.equal(r.statusCode, 409);
   assert.match(r.json().erro, /não está ligada/);
+});
+
+test("importar sem etapas: cadastra o contrato assinado e não cria estrutura de acompanhamento", () => {
+  const p = validarPedido({ titulo: "T", empresa: "E", assinadoEm: "2026-11-30", vigenciaInicio: "2026-12-01", vigenciaFim: "2027-05-31" }, Date.parse("2026-12-17T12:00:00Z"));
+  assert.deepEqual(p.etapas, []);
+  assert.deepEqual(etapasDoModelo(p), []);
 });

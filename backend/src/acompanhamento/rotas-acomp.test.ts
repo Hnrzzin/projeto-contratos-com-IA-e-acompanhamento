@@ -44,6 +44,29 @@ function montar() {
       for (const x of etapas) if (x.id === id || (e.serieId && x.serieId === e.serieId)) x.responsavel = f ? { id: f, nome: "Fulano" } : null;
       return "ok";
     },
+    async criarSerie(_i, e) {
+      const serie = `s${etapas.length + 100}`;
+      for (const prazo of prazosDaEtapa({ ...e, recorrencia: "mensal" })) etapas.push({ id: `e${etapas.length + 1}`, moduloNumero: 9, moduloNome: "Etapas recorrentes", nome: `${e.nome} — ${prazo.slice(5, 7)}/${prazo.slice(0, 4)}`, tipo: e.tipo, recorrencia: "mensal", serieId: serie, prazo, concluida: false, responsavel: null, ultimaCobranca: null });
+      return serie;
+    },
+    async editarSerie(id, p) {
+      const l = etapas.filter((x) => x.serieId === id);
+      if (l.length === 0) return "serie_inexistente";
+      const abertas = l.filter((x) => !x.concluida);
+      if (abertas.length === 0) return "sem_abertas";
+      for (const x of abertas) {
+        if (p.nome) x.nome = `${p.nome} — ${x.prazo!.slice(5, 7)}/${x.prazo!.slice(0, 4)}`;
+        if (p.tipo) x.tipo = p.tipo;
+        if (p.dia) x.prazo = `${x.prazo!.slice(0, 8)}${String(p.dia).padStart(2, "0")}`;
+      }
+      return "ok";
+    },
+    async removerSerie(id) {
+      const l = etapas.filter((x) => x.serieId === id);
+      if (l.length === 0) return "serie_inexistente";
+      for (const x of l.filter((y) => !y.concluida)) etapas.splice(etapas.indexOf(x), 1);
+      return { removidas: l.filter((y) => !y.concluida).length, mantidas: l.filter((y) => y.concluida).length };
+    },
     async concluirPeloAdm(id) { const e = etapas.find((x) => x.id === id); if (!e) return "etapa_inexistente"; if (e.concluida) return "ja_concluida"; e.concluida = true; return "ok"; },
     async registrarCobranca(id) { if (!etapas.some((x) => x.id === id)) return false; cobrancas.push(id); return true; },
     async abertas(f) { return etapas.filter((x) => !f || x.responsavel?.id === f).map((x): EtapaAberta => ({ ...x, contrato: "CTR-002" })); },
@@ -151,4 +174,37 @@ test("IA simulada do acompanhamento reproduz o fluxo mensal real: tipos, dias 3,
   assert.ok(p.every((d) => d.endsWith("-03")));
   assert.equal(p[0]!, "2027-01-03");
   assert.ok(mods.slice(0, -1).every((m) => m.etapas.length === 2 && m.etapas[0]!.tipo === "interna" && m.etapas[1]!.tipo === "externa"));
+});
+
+test("etapas recorrentes: criar, alterar só as abertas, remover mantendo as concluídas; só ADM e depois das assinaturas", async () => {
+  const { app, adm, func, etapas, receber } = montar();
+  const nova = { nome: "Relatório mensal", tipo: "interna", dia: 5, inicio: "2027-01", ate: "2027-04" };
+  const post = (corpo: unknown, h = adm) => app.inject({ method: "POST", url: "/adm/contratos/CTR-002/series", headers: h, payload: corpo as object });
+  assert.equal((await app.inject({ method: "POST", url: "/adm/contratos/CTR-002/series", payload: nova })).statusCode, 401);
+  assert.equal((await post(nova, func as typeof adm)).statusCode, 403);
+  assert.equal((await post(nova)).statusCode, 409, "antes das assinaturas");
+  receber();
+  await app.inject({ method: "POST", url: "/adm/contratos/CTR-002/assinaturas-completas", headers: adm });
+  for (const ruim of [{ ...nova, dia: 29 }, { ...nova, dia: 0 }, { ...nova, dia: 5.5 }, { ...nova, tipo: "x" }, { ...nova, nome: "  " }, { ...nova, inicio: "2027-13" }, { ...nova, ate: "2026-12" }, { ...nova, ate: "2032-12" }])
+    assert.equal((await post(ruim)).statusCode, 422, JSON.stringify(ruim));
+  const r = await post(nova);
+  assert.equal(r.statusCode, 201);
+  const serieId = r.json().serieId as string;
+  const serie = () => etapas.filter((x) => x.serieId === serieId);
+  assert.deepEqual(serie().map((x) => x.prazo), ["2027-01-05", "2027-02-05", "2027-03-05", "2027-04-05"]);
+  serie()[0]!.concluida = true;
+  const put = (corpo: unknown, id = serieId) => app.inject({ method: "PUT", url: `/adm/series/${id}`, headers: adm, payload: corpo as object });
+  assert.equal((await put({})).statusCode, 422);
+  assert.equal((await put({ dia: 31 })).statusCode, 422);
+  assert.equal((await put({ dia: 10, nome: "Relatório", tipo: "externa" }, "nao-existe")).statusCode, 404);
+  assert.equal((await put({ dia: 10, nome: "Relatório", tipo: "externa" })).statusCode, 204);
+  assert.deepEqual(serie().map((x) => x.prazo), ["2027-01-05", "2027-02-10", "2027-03-10", "2027-04-10"], "a concluída não muda");
+  assert.equal(serie()[1]!.tipo, "externa");
+  assert.equal(serie()[0]!.tipo, "interna");
+  assert.equal((await app.inject({ method: "PUT", url: `/adm/series/${serieId}`, headers: func, payload: { dia: 3 } })).statusCode, 403);
+  const del = await app.inject({ method: "DELETE", url: `/adm/series/${serieId}`, headers: adm });
+  assert.deepEqual(del.json(), { removidas: 3, mantidas: 1 });
+  assert.equal(serie().length, 1);
+  assert.equal((await put({ dia: 3 })).statusCode, 409, "só restou a concluída");
+  assert.equal((await app.inject({ method: "DELETE", url: "/adm/series/nao-existe", headers: adm })).statusCode, 404);
 });

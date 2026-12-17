@@ -6,6 +6,7 @@ import type { BancoContratos } from "../banco.js";
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
 import { criarProvedorSimulado, criarServicoDados, type ServicoDados } from "../ia/servico.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
+import { validarAlteracaoSerie, validarNovaSerie } from "./series.js";
 import { sugerirAcompanhamento } from "./sugestao.js";
 import { calcularAvisos, type DependenciasAcomp } from "./tipos-acomp.js";
 
@@ -39,7 +40,8 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     const s = await situacao(c.codigo);
     if (!s.espelho || !s.confirmadaEm) return { assinadoRecebido: s.recebido, confirmadaEm: s.confirmadaEm, gerado: false, funcionarios: [], etapas: [] };
     const etapas = await repo.listar(s.espelho.contratoId);
-    return { assinadoRecebido: true, confirmadaEm: s.confirmadaEm, gerado: etapas.length > 0, funcionarios: await repo.funcionarios(), etapas };
+    // Contrato importado nasce sem etapas: o quadro aparece (vazio) e as etapas recorrentes são montadas ali, sem IA.
+    return { assinadoRecebido: true, confirmadaEm: s.confirmadaEm, gerado: etapas.length > 0 || c.origem === "importado", importado: c.origem === "importado", funcionarios: await repo.funcionarios(), etapas };
   });
 
   app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/assinaturas-completas", async (req, resposta) => {
@@ -56,10 +58,34 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     const c = await contrato(req.params.codigo);
     const s = await situacao(c.codigo);
     if (!s.espelho || !s.confirmadaEm) throw new ErroDominio("O acompanhamento só é montado depois das duas assinaturas.", 409);
+    if (c.origem === "importado") throw new ErroDominio("Contrato importado não usa a montagem por IA: crie as etapas recorrentes no próprio quadro.", 409);
     if (await repo.temModulos(s.espelho.contratoId)) throw new ErroDominio("O acompanhamento deste contrato já foi montado.", 409);
     const { dados } = await servicoDados.dadosDoContrato(c);
     await repo.criarEstrutura(s.espelho.contratoId, sugerirAcompanhamento(dados, agora()));
     return resposta.status(201).send({ gerado: true });
+  });
+
+  // Etapas recorrentes mensais: criar, alterar (só as repetições abertas) e remover (as concluídas ficam no histórico).
+  app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/series", async (req, resposta) => {
+    await exigir(req, "adm");
+    const c = await contrato(req.params.codigo);
+    const nova = validarNovaSerie(req.body);
+    const s = await situacao(c.codigo);
+    if (!s.espelho || !s.confirmadaEm) throw new ErroDominio("As etapas só podem ser criadas depois das duas assinaturas.", 409);
+    return resposta.status(201).send({ serieId: await repo.criarSerie(s.espelho.contratoId, nova) });
+  });
+  app.put<{ Params: { serieId: string } }>("/adm/series/:serieId", async (req, resposta) => {
+    await exigir(req, "adm");
+    const r = await repo.editarSerie(req.params.serieId, validarAlteracaoSerie(req.body));
+    if (r === "serie_inexistente") throw new ErroDominio("Etapa recorrente não encontrada.", 404);
+    if (r === "sem_abertas") throw new ErroDominio("Todas as repetições já foram concluídas; não há o que alterar.", 409);
+    return resposta.status(204).send();
+  });
+  app.delete<{ Params: { serieId: string } }>("/adm/series/:serieId", async (req) => {
+    await exigir(req, "adm");
+    const r = await repo.removerSerie(req.params.serieId);
+    if (r === "serie_inexistente") throw new ErroDominio("Etapa recorrente não encontrada.", 404);
+    return r;
   });
 
   app.put<{ Params: { id: string }; Body: { funcionarioId?: unknown } }>("/adm/etapas/:id/responsavel", async (req, resposta) => {

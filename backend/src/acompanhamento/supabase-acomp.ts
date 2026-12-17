@@ -84,6 +84,47 @@ export function criarRepositorioAcomp(cfg: Config, f: typeof fetch = fetch): Rep
       }
       await gravar("/etapas", "POST", etapas);
     },
+    async criarSerie(contratoId, e) {
+      const mods = await ler<{ id: string; numero: number; nome: string }[]>(`/modulos?contrato_id=eq.${q(contratoId)}&select=id,numero,nome&order=numero`);
+      let modulo = mods.find((m) => m.nome === "Etapas recorrentes") ?? mods.find((m) => m.nome === "Rotina mensal");
+      if (!modulo) {
+        const criado = (await (await gravar("/modulos", "POST", [{ contrato_id: contratoId, numero: Math.max(0, ...mods.map((m) => m.numero)) + 1, nome: "Etapas recorrentes", descricao: "Etapas que se repetem até o fim do contrato." }], "return=representation")).json()) as { id: string; numero: number; nome: string }[];
+        modulo = criado[0]!;
+      }
+      const ult = await ler<{ numero: number }[]>(`/etapas?modulo_id=eq.${q(modulo.id)}&select=numero&order=numero.desc&limit=1`);
+      let n = ult[0]?.numero ?? 0;
+      const serie = randomUUID();
+      const linhas = prazosDaEtapa({ ...e, recorrencia: "mensal" }).map((prazo) => {
+        n += 1;
+        const [a, mes] = prazo.split("-");
+        return { modulo_id: modulo!.id, numero: n, prazo, tipo: e.tipo, recorrencia: "mensal", serie_id: serie, nome: `${e.nome} — ${mes}/${a}`, criterio_aceite: null, responsavel_nome: e.responsavelNome ?? null };
+      });
+      await gravar("/etapas", "POST", linhas);
+      return serie;
+    },
+    async editarSerie(serieId, p) {
+      if (!UUID.test(serieId)) return "serie_inexistente";
+      const l = await ler<{ id: string; prazo: string | null; concluida: boolean }[]>(`/etapas?serie_id=eq.${q(serieId)}&select=id,prazo,concluida`);
+      if (l.length === 0) return "serie_inexistente";
+      const abertas = l.filter((x) => !x.concluida && x.prazo);
+      if (abertas.length === 0) return "sem_abertas";
+      for (const x of abertas) {
+        const [a, mes] = x.prazo!.split("-");
+        const patch: Record<string, unknown> = {};
+        if (p.nome !== undefined) patch.nome = `${p.nome} — ${mes}/${a}`;
+        if (p.tipo !== undefined) patch.tipo = p.tipo;
+        if (p.dia !== undefined) patch.prazo = `${a}-${mes}-${String(p.dia).padStart(2, "0")}`;
+        if (Object.keys(patch).length > 0) await gravar(`/etapas?id=eq.${q(x.id)}&concluida=eq.false`, "PATCH", patch);
+      }
+      return "ok";
+    },
+    async removerSerie(serieId) {
+      if (!UUID.test(serieId)) return "serie_inexistente";
+      const l = await ler<{ id: string; concluida: boolean }[]>(`/etapas?serie_id=eq.${q(serieId)}&select=id,concluida`);
+      if (l.length === 0) return "serie_inexistente";
+      await gravar(`/etapas?serie_id=eq.${q(serieId)}&concluida=eq.false`, "DELETE");
+      return { removidas: l.filter((x) => !x.concluida).length, mantidas: l.filter((x) => x.concluida).length };
+    },
     async listar(id) {
       const l = await ler<Linha[]>(`/etapas?select=${CAMPOS},modulos!inner(numero,nome,contrato_id)&modulos.contrato_id=eq.${q(id)}&order=prazo`);
       return l.map(paraLinha);

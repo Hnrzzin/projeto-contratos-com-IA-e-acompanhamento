@@ -37,6 +37,9 @@ export interface EtapaAberta extends LinhaEtapa { contrato: string }
 export type ResultadoConclusao = "ok" | "etapa_inexistente" | "ja_concluida";
 export type ResultadoAtribuir = "ok" | "etapa_inexistente" | "funcionario_invalido";
 
+export type ResultadoEdicaoSerie = "ok" | "serie_inexistente" | "sem_abertas";
+export interface AlteracaoSerie { nome?: string; tipo?: TipoEtapa; dia?: number }
+
 export interface RepositorioAcomp {
   confirmacao(contratoId: string): Promise<string | null>;
   confirmarAssinaturas(contratoId: string, quando: Date): Promise<void>;
@@ -49,6 +52,12 @@ export interface RepositorioAcomp {
   registrarCobranca(etapaId: string, quando: Date): Promise<boolean>;
   /** O ADM conclui a etapa em nome do responsável; registra quem concluiu, em nome de quem e quando. */
   concluirPeloAdm(etapaId: string, quando: Date): Promise<ResultadoConclusao>;
+  /** Cria uma série recorrente num contrato que já tem acompanhamento; devolve o id da série. */
+  criarSerie(contratoId: string, etapa: EtapaNova): Promise<string>;
+  /** Altera as repetições ainda abertas da série (as concluídas ficam como estão). */
+  editarSerie(serieId: string, alteracao: AlteracaoSerie): Promise<ResultadoEdicaoSerie>;
+  /** Remove as repetições abertas; as concluídas ficam (histórico). */
+  removerSerie(serieId: string): Promise<{ removidas: number; mantidas: number } | "serie_inexistente">;
   /** Etapas ainda abertas com prazo; de um funcionário, ou todas (ADM). */
   abertas(funcionarioId?: string): Promise<EtapaAberta[]>;
 }

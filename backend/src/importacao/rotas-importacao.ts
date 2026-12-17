@@ -1,5 +1,5 @@
 // Item C: importar contrato existente (já assinado). ADM cadastra dados básicos, anexa o PDF assinado (armazenamento
-// privado) e o acompanhamento mensal nasce direto do modelo editável, sem IA. Sem valores e sem dados bancários.
+// privado); as etapas recorrentes são montadas depois, no detalhe do contrato (ou vêm no pedido, no modelo antigo). Sem valores e sem dados bancários.
 import { createHash } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Papel } from "../auth/tipos-auth.js";
@@ -62,8 +62,10 @@ export function validarPedido(b: unknown, agora: number): PedidoImportacao {
   if (typeof iniciarEm !== "string" || !MES.test(iniciarEm)) throw new ErroDominio("Informe o mês de início (AAAA-MM).", 422);
   if (iniciarEm > vigenciaFim!.slice(0, 7)) throw new ErroDominio("O mês de início é depois do fim da vigência.", 422);
 
-  if (!Array.isArray(x.etapas) || x.etapas.length < 1 || x.etapas.length > 20) throw new ErroDominio("Informe de 1 a 20 etapas no cronograma.", 422);
-  const etapas = x.etapas.map((e, i): EtapaModelo => {
+  // As etapas recorrentes agora são montadas no detalhe do contrato; aqui são opcionais (compatível com o modelo antigo).
+  const brutas = x.etapas === undefined || x.etapas === null ? [] : x.etapas;
+  if (!Array.isArray(brutas) || brutas.length > 20) throw new ErroDominio("Informe até 20 etapas recorrentes.", 422);
+  const etapas = brutas.map((e, i): EtapaModelo => {
     const o = (e ?? {}) as Record<string, unknown>;
     const n = i + 1;
     const nome = texto(o.nome, `o nome da etapa ${n}`, 160)!;
@@ -135,7 +137,7 @@ export function registrarRotasImportacao(
       if (await envio.espelhoDoCodigo(c.codigo)) throw new ErroDominio("Já existe um contrato com este código no banco. Nada foi alterado.", 409);
       const { contratoId } = await envio.garantirEspelho(c.codigo, p.titulo, p.empresa);
       await envio.marcarImportado(contratoId, { codigoReferencia: p.codigoReferencia, assinadoEm: p.assinadoEm, vigenciaInicio: p.vigenciaInicio, vigenciaFim: p.vigenciaFim });
-      await acomp.criarEstrutura(contratoId, [modulo]);
+      if (modulo.etapas.length > 0) await acomp.criarEstrutura(contratoId, [modulo]);
       await acomp.confirmarAssinaturas(contratoId, new Date(agora()));
     } catch (e) {
       if (e instanceof ErroDominio) throw e;
