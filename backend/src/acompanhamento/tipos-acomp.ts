@@ -94,12 +94,22 @@ export function calcularAvisos(abertas: EtapaAberta[], agoraMs: number): Aviso[]
     const tipo: TipoAviso = dias < 0 ? "atrasada" : dias === 0 ? "hoje" : "proxima";
     const cobrar = e.tipo === "externa";
     const quem = e.responsavel?.nome ? ` (${e.responsavel.nome})` : "";
-    const mensagem =
+    const base =
       tipo === "atrasada"
         ? `${cobrar ? "Cobrar: " : ""}atrasada há ${-dias} dia${-dias === 1 ? "" : "s"}${quem}.`
         : tipo === "hoje"
           ? `${cobrar ? "Cobrar hoje: " : ""}vence hoje${quem}.`
           : `${cobrar ? "Cobrar: " : ""}faltam ${dias} dia${dias === 1 ? "" : "s"}${quem}.`;
+    // Etapa externa: diz há quanto tempo foi a última cobrança, para a administradora saber se é hora de cobrar de novo.
+    let situacaoCobranca = "";
+    if (cobrar) {
+      if (!e.ultimaCobranca) situacaoCobranca = " Ainda não cobrada.";
+      else {
+        const d = Math.max(0, Math.round((hoje - Date.parse(soData(Date.parse(e.ultimaCobranca)))) / DIA));
+        situacaoCobranca = d === 0 ? " Cobrada hoje." : ` Última cobrança há ${d} dia${d === 1 ? "" : "s"}.`;
+      }
+    }
+    const mensagem = base + situacaoCobranca;
     lista.push({
       etapaId: e.id, contrato: e.contrato, titulo: `Módulo ${e.moduloNumero} · ${e.nome}`, tipo, dias: tipo === "atrasada" ? -dias : dias,
       prazo: e.prazo, etapaTipo: e.tipo, cobrar, responsavel: e.responsavel?.nome ?? null, ultimaCobranca: e.ultimaCobranca, mensagem,

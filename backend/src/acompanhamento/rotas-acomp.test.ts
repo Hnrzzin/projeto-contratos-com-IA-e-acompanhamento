@@ -208,3 +208,20 @@ test("etapas recorrentes: criar, alterar só as abertas, remover mantendo as con
   assert.equal((await put({ dia: 3 })).statusCode, 409, "só restou a concluída");
   assert.equal((await app.inject({ method: "DELETE", url: "/adm/series/nao-existe", headers: adm })).statusCode, 404);
 });
+
+test("aviso de etapa externa diz se já foi cobrada e há quantos dias", async () => {
+  const dia = 24 * 3600 * 1000;
+  const agora = Date.parse("2027-02-10T12:00:00Z");
+  const base = { contrato: "CTR-1", moduloNumero: 1, tipo: "externa" as const, concluida: false, responsavel: null };
+  const a = calcularAvisos(
+    [
+      { ...base, id: "a", nome: "Aprovação do relatório", prazo: "2027-02-08", ultimaCobranca: null },
+      { ...base, id: "b", nome: "Pagamento", prazo: "2027-02-09", ultimaCobranca: new Date(agora - 2 * dia).toISOString() },
+      { ...base, id: "c", nome: "Nota", prazo: "2027-02-10", ultimaCobranca: new Date(agora).toISOString() },
+    ] as never,
+    agora,
+  );
+  assert.match(a.find((x) => x.etapaId === "a")!.mensagem, /Ainda não cobrada\.$/);
+  assert.match(a.find((x) => x.etapaId === "b")!.mensagem, /Última cobrança há 2 dias\.$/);
+  assert.match(a.find((x) => x.etapaId === "c")!.mensagem, /Cobrada hoje\.$/);
+});
