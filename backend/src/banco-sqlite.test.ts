@@ -123,3 +123,20 @@ test("testes não criam arquivo de banco: roda isolado em pasta temporária", as
     rmSync(pasta, { recursive: true, force: true });
   }
 });
+
+test("sqlite: banco esvaziado com a marca não recria os contratos de demonstração", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { DatabaseSync } = await import("node:sqlite");
+  const caminho = join(mkdtempSync(join(tmpdir(), "esvaziar-")), "t.db");
+  const a = criarBancoSqlite(caminho);
+  assert.ok((await a.listarContratos()).length > 0);
+  a.fechar();
+  const d = new DatabaseSync(caminho);
+  d.exec("DELETE FROM mensagens; DELETE FROM clausulas; DELETE FROM contratos; INSERT INTO migracoes_aplicadas (versao, aplicada_em) VALUES ('sem-dados-demonstracao', 'teste')");
+  d.close();
+  const b = criarBancoSqlite(caminho);
+  assert.equal((await b.listarContratos()).length, 0);
+  b.fechar();
+});

@@ -139,7 +139,9 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
 
   const proximoNumero = () => Number((db.prepare("SELECT COALESCE(MAX(numero), 0) + 1 AS n FROM contratos").get() as Linha).n);
 
-  if (!opcoes.semDadosIniciais && Number((db.prepare("SELECT COUNT(*) AS n FROM contratos").get() as Linha).n) === 0) {
+  // Banco esvaziado de propósito (marca em migracoes_aplicadas): não recria os contratos de demonstração.
+  const semDemonstracao = db.prepare("SELECT 1 FROM migracoes_aplicadas WHERE versao = 'sem-dados-demonstracao'").get() !== undefined;
+  if (!opcoes.semDadosIniciais && !semDemonstracao && Number((db.prepare("SELECT COUNT(*) AS n FROM contratos").get() as Linha).n) === 0) {
     transacao(() => dadosIniciais().forEach((c, i) => inserirContrato(c, i + 1)));
   }
 
