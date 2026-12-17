@@ -2,17 +2,15 @@ import { CalendarCheck, Files, FileUp, Lock, Menu, Users, X } from "lucide-react
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
+import { Logo } from "../componentes/Logo";
 import { Sino } from "../componentes/Sino";
 import { MENU_BASE, MENU_ELABORACAO, type ItemMenu } from "../navegacao";
 
 function Marca() {
   return (
-    <Link to="/hoje" className="flex items-center gap-[10px] px-2">
-      <div className="rounded-[8px] bg-nv-primary px-[9px] py-[6px] text-[19px] font-bold leading-none text-white">N</div>
-      <div className="flex flex-col gap-[3px] font-bold leading-none">
-        <span className="text-[20px] text-white">novale</span>
-        <span className="text-[8px] tracking-[1.8px] text-nv-side-text">CONTRATOS</span>
-      </div>
+    <Link to="/hoje" aria-label="Novale Contratos, início" className="flex flex-col gap-[7px] px-2">
+      <Logo fundo="escuro" altura={30} className="self-start" />
+      <span className="text-[11px] font-medium text-nv-side-muted">Contratos</span>
     </Link>
   );
 }
@@ -134,6 +132,7 @@ export function Shell() {
             <Menu size={16} aria-hidden="true" />
             Menu
           </button>
+          <Logo fundo="claro" altura={22} className="lg:hidden" />
           <span className="hidden lg:block" />
           <Sino adm />
         </header>

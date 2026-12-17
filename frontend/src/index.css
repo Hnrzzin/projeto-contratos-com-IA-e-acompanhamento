@@ -1,40 +1,40 @@
 @import "tailwindcss";
 
-/* Cores e fonte tiradas do Figma (arquivo KqqvWusJspaxE3x7cA7slP). O Figma usa cores fixas, sem variáveis. */
+/* Cores da marca Novale (azul-marinho do logotipo, #162887) sobre a estrutura de tokens do Figma. */
 @theme {
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
 
-  --color-nv-primary: #5541bd;
-  --color-nv-navy: #1b1d3a;
-  --color-nv-side-active: #34376b;
-  --color-nv-side-hover: #272a52;
-  --color-nv-side-text: #c6c9e6;
-  --color-nv-side-muted: #8b8fb8;
-  --color-nv-bar: #201d30;
-  --color-nv-bar-active: #383050;
-  --color-nv-bar-chip: #332e46;
-  --color-nv-bar-text: #d3cde3;
-  --color-nv-bg: #f7f6fa;
-  --color-nv-side: #fdfcff;
-  --color-nv-panel: #fbfafd;
-  --color-nv-line: #e4e0ec;
-  --color-nv-ink: #252238;
-  --color-nv-muted: #625d73;
-  --color-nv-tint: #ece8fa;
-  --color-nv-chip: #efedf4;
-  --color-nv-step-off: #f0eef4;
-  --color-nv-thead: #f2f0f7;
-  --color-nv-hero: #2b2443;
-  --color-nv-hero-icon: #43375e;
-  --color-nv-hero-stat: #3a3054;
-  --color-nv-hero-sub: #dfd7f5;
-  --color-nv-msg-user: #f0ecfb;
-  --color-nv-msg-ai: #f8f7fb;
-  --color-nv-send: #ede9fa;
-  --color-nv-btn-line: #e4e3ec;
-  --color-nv-btn-ink: #202038;
-  --color-nv-attach: #5f6075;
-  --color-nv-link: #4531a8;
+  --color-nv-primary: #162887;
+  --color-nv-navy: #0c1650;
+  --color-nv-side-active: #1f34a6;
+  --color-nv-side-hover: #14216f;
+  --color-nv-side-text: #c5ccf0;
+  --color-nv-side-muted: #8f9bd3;
+  --color-nv-bar: #101a4d;
+  --color-nv-bar-active: #1d2c7a;
+  --color-nv-bar-chip: #18246a;
+  --color-nv-bar-text: #d3d9f4;
+  --color-nv-bg: #f5f6fb;
+  --color-nv-side: #fcfcff;
+  --color-nv-panel: #f9fafe;
+  --color-nv-line: #e0e4f1;
+  --color-nv-ink: #141a3b;
+  --color-nv-muted: #576082;
+  --color-nv-tint: #e5e9fb;
+  --color-nv-chip: #eceef8;
+  --color-nv-step-off: #eef0f8;
+  --color-nv-thead: #f0f2fa;
+  --color-nv-hero: #122070;
+  --color-nv-hero-icon: #233a9c;
+  --color-nv-hero-stat: #1b2c86;
+  --color-nv-hero-sub: #d6defa;
+  --color-nv-msg-user: #e9edfc;
+  --color-nv-msg-ai: #f6f7fc;
+  --color-nv-send: #e5e9fb;
+  --color-nv-btn-line: #dde2f1;
+  --color-nv-btn-ink: #121a3a;
+  --color-nv-attach: #566083;
+  --color-nv-link: #162887;
 
   --color-nv-rej-bg: #fde8e8;
   --color-nv-rej-fg: #8a1f1f;
@@ -93,4 +93,14 @@ body {
     scroll-behavior: auto !important;
     transition: none !important;
   }
+}
+
+/* Logotipo oficial (imagem com fundo cinza claro). Em fundo claro o cinza some por mistura; em fundo escuro o logo vira branco. */
+.logo-claro {
+  mix-blend-mode: multiply;
+  filter: brightness(1.04) contrast(1.05);
+}
+.logo-escuro {
+  mix-blend-mode: screen;
+  filter: invert(1) grayscale(1) brightness(1.4) contrast(1.2);
 }

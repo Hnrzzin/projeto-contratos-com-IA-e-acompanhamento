@@ -1,20 +1,30 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { chamar, ErroApi, sessao } from "../api/backend";
+import { Logo } from "../componentes/Logo";
 
 type Entrada = { accessToken: string };
 const msg = (e: unknown) => (e instanceof ErroApi ? e.message : "Não foi possível concluir. Tente de novo.");
 
 function Cartao({ titulo, texto, children }: { titulo: string; texto: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-full items-center justify-center bg-nv-bg px-4 py-10">
-      <div className="flex w-full max-w-[400px] flex-col gap-5 rounded-[12px] border border-nv-line bg-white p-7">
-        <div className="flex flex-col gap-1">
-          <p className="text-[10px] font-bold tracking-[1.45px] text-nv-primary">NOVALE CONTRATOS</p>
-          <h1 className="text-[24px] leading-[32px] font-semibold text-nv-ink">{titulo}</h1>
-          <p className="text-[13px] leading-[19px] text-nv-muted">{texto}</p>
+    <div className="flex min-h-full flex-col bg-nv-bg lg:flex-row">
+      <div className="flex flex-col justify-between gap-10 bg-nv-navy px-8 py-8 text-white lg:w-[44%] lg:px-14 lg:py-14">
+        <Logo fundo="escuro" altura={46} className="self-start" />
+        <div className="hidden max-w-[420px] flex-col gap-3 lg:flex">
+          <p className="text-[30px] leading-[38px] font-semibold">Contratos da elaboração à assinatura, com cada etapa no prazo.</p>
+          <p className="text-[14px] leading-[22px] text-nv-side-text">Minutas com apoio de IA, revisão por cláusula e acompanhamento do que a Novale e a contratante precisam entregar.</p>
         </div>
-        {children}
+        <p className="hidden text-[12px] text-nv-side-muted lg:block">Ambiente interno da Novale</p>
+      </div>
+      <div className="flex flex-1 items-center justify-center px-4 py-10">
+        <div className="flex w-full max-w-[400px] flex-col gap-5 rounded-[12px] border border-nv-line bg-white p-7 shadow-[0_1px_2px_rgba(20,26,59,0.04),0_8px_24px_-12px_rgba(20,26,59,0.12)]">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-[24px] leading-[32px] font-semibold text-nv-ink">{titulo}</h1>
+            <p className="text-[13px] leading-[19px] text-nv-muted">{texto}</p>
+          </div>
+          {children}
+        </div>
       </div>
     </div>
   );
