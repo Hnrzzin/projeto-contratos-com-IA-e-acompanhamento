@@ -5,11 +5,14 @@ import { chamar, ErroApi } from "../api/backend";
 import { useContratos } from "../api/contratos";
 import { CabecalhoPagina, Pagina } from "../componentes/ui";
 
-/** Cadastro guiado de um contrato que já foi assinado: dados básicos e PDF assinado. As etapas recorrentes são montadas depois, no detalhe do contrato. Sem valores. */
+/** Cadastro guiado de um contrato que já foi assinado: dados básicos, PDF assinado e etapas (mensais e com data), que a IA pode sugerir e a administradora revisa. Sem valores. */
 
 const campo = "w-full rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[13px] text-nv-ink";
 
-type Sugestao = { titulo?: string; empresa?: string; codigoReferencia?: string; assinadoEm?: string; vigenciaInicio?: string; vigenciaFim?: string; etapas?: { nome: string; dia: number; tipo: "interna" | "externa" }[] };
+type Sugestao = { titulo?: string; empresa?: string; codigoReferencia?: string; assinadoEm?: string; vigenciaInicio?: string; vigenciaFim?: string; etapas?: { nome: string; dia: number; tipo: "interna" | "externa" }[]; etapasPontuais?: { nome: string; data: string; tipo: "interna" | "externa"; modulo?: string }[] };
+type Tipo = "interna" | "externa";
+type Mensal = { nome: string; dia: number; tipo: Tipo };
+type Pontual = { nome: string; data: string; tipo: Tipo; modulo: string; concluida: boolean };
 
 function Rotulo({ texto, dica, sugerido, children }: { texto: string; dica?: string; sugerido?: boolean; children: React.ReactNode }) {
   return (
@@ -44,6 +47,8 @@ export function ImportarContrato() {
   const [sugerindo, setSugerindo] = useState(false);
   const [sugeridos, setSugeridos] = useState<Set<string>>(new Set());
   const [avisoIa, setAvisoIa] = useState("");
+  const [mensais, setMensais] = useState<Mensal[]>([]);
+  const [pontuais, setPontuais] = useState<Pontual[]>([]);
 
   const escolher = (f: File | undefined) => {
     setFalha("");
@@ -68,7 +73,10 @@ export function ImportarContrato() {
       if (r.vigenciaInicio) { setVigenciaInicio(r.vigenciaInicio); novos.add("vigenciaInicio"); }
       if (r.vigenciaFim) { setVigenciaFim(r.vigenciaFim); novos.add("vigenciaFim"); }
       setSugeridos(novos);
-      setAvisoIa(novos.size === 0 ? "A IA não encontrou dados no PDF. Preencha à mão." : "Campos preenchidos pela IA estão marcados. Confira tudo antes de cadastrar. As etapas recorrentes você monta depois, no detalhe do contrato.");
+      if (r.etapas?.length) setMensais(r.etapas.map((e) => ({ nome: e.nome, dia: e.dia, tipo: e.tipo })));
+      if (r.etapasPontuais?.length) setPontuais(r.etapasPontuais.map((e) => ({ nome: e.nome, data: e.data, tipo: e.tipo, modulo: e.modulo ?? "", concluida: false })));
+      const achouEtapas = !!(r.etapas?.length || r.etapasPontuais?.length);
+      setAvisoIa(novos.size === 0 && !achouEtapas ? "A IA não encontrou dados no PDF. Preencha à mão." : `Campos e etapas preenchidos pela IA estão na tela. Confira tudo antes de cadastrar${achouEtapas ? ": ajuste, remova ou marque como já concluída cada etapa (seção 3)" : ""}.`);
     } catch (e) {
       setFalha((e as ErroApi).message);
     } finally {
@@ -83,6 +91,8 @@ export function ImportarContrato() {
     if (!vigenciaInicio || !vigenciaFim) return "Informe o início e o fim da vigência.";
     if (vigenciaFim < vigenciaInicio) return "O fim da vigência não pode ser antes do início.";
     if (!arquivo && !criado) return "Anexe o PDF do contrato assinado.";
+    if (mensais.some((e) => !e.nome.trim() || !(e.dia >= 1 && e.dia <= 28))) return "Etapa mensal: informe o nome e o dia (1 a 28).";
+    if (pontuais.some((e) => !e.nome.trim() || !e.data)) return "Etapa com data: informe o nome e a data.";
     return "";
   };
 
@@ -102,6 +112,8 @@ export function ImportarContrato() {
           metodo: "POST",
           corpo: {
             titulo, empresa, codigoReferencia: codigoReferencia || undefined, assinadoEm, vigenciaInicio, vigenciaFim,
+            etapas: mensais.map((e) => ({ nome: e.nome.trim(), dia: e.dia, tipo: e.tipo })),
+            pontuais: pontuais.map((e) => ({ nome: e.nome.trim(), data: e.data, tipo: e.tipo, modulo: e.modulo.trim() || undefined, concluida: e.concluida })),
           },
         });
         codigo = r.codigo;
@@ -122,7 +134,7 @@ export function ImportarContrato() {
       <CabecalhoPagina
         trilha="GESTÃO  /  IMPORTAR"
         titulo="Importar contrato existente"
-        subtitulo="Para contrato que já foi assinado: guarde o PDF assinado e os dados básicos. Depois de cadastrar, as etapas recorrentes de acompanhamento são montadas no detalhe do contrato, igual aos demais contratos assinados. Não peça valores nem dados bancários aqui."
+        subtitulo="Para contrato que já foi assinado: guarde o PDF assinado e os dados básicos. Depois de cadastrar, as etapas (mensais e com data) entram no acompanhamento, e você pode ajustar depois no detalhe do contrato. Não peça valores nem dados bancários aqui."
       />
 
       {criado && (
@@ -176,7 +188,7 @@ export function ImportarContrato() {
           </div>
           <div className="flex flex-col gap-2 rounded-[8px] border border-nv-line bg-nv-panel p-3">
             <p className="text-[12px] font-semibold text-nv-ink">Opcional: deixar a IA sugerir os dados</p>
-            <p className="text-[12px] text-nv-muted">Ela lê o PDF e propõe título, empresa, código e datas. Nada é salvo: você confere e corrige. IA gratuita, qualidade menor.</p>
+            <p className="text-[12px] text-nv-muted">Ela lê o PDF e propõe título, empresa, código, datas e as etapas (mensais e com data). Nada é salvo: você confere e corrige. IA gratuita, qualidade menor.</p>
             <label className="flex items-start gap-2 text-[12px] text-nv-ink">
               <input type="checkbox" checked={anonimo} onChange={(e) => setAnonimo(e.target.checked)} className="mt-[2px]" />
               Confirmo que este PDF é fictício ou anonimizado. Contrato real não pode ser enviado à IA por enquanto.
@@ -190,6 +202,54 @@ export function ImportarContrato() {
             {avisoIa && <p role="status" className="text-[12px] text-nv-ink">{avisoIa}</p>}
           </div>
         </section>
+
+        <fieldset disabled={!!criado} className="flex flex-col gap-4 rounded-[10px] border border-nv-line bg-white p-[18px]">
+          <legend className="px-1 text-[15px] font-semibold text-nv-ink">3. Etapas do acompanhamento</legend>
+          <p className="text-[12px] text-nv-muted">Interna = a Novale faz. Externa = depende da contratante. A IA sugere; você confere, ajusta e marca o que já foi feito. Etapa com data já vencida e não marcada fica como atrasada.</p>
+
+          <div className="flex flex-col gap-2">
+            <p className="text-[12px] font-semibold text-nv-ink">Etapas mensais (todo mês, no mesmo dia)</p>
+            {mensais.length === 0 && <p className="text-[12px] text-nv-muted">Nenhuma. Você pode adicionar ou montar depois, no detalhe do contrato.</p>}
+            {mensais.map((e, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <input aria-label="Nome da etapa mensal" className={`${campo} min-w-[220px] flex-1`} value={e.nome} maxLength={160} onChange={(ev) => setMensais((l) => l.map((x, j) => (j === i ? { ...x, nome: ev.target.value } : x)))} />
+                <label className="flex items-center gap-1 text-[12px] text-nv-muted">dia
+                  <input aria-label="Dia do mês" type="number" min={1} max={28} className={`${campo} w-[70px]`} value={e.dia} onChange={(ev) => setMensais((l) => l.map((x, j) => (j === i ? { ...x, dia: Number(ev.target.value) } : x)))} />
+                </label>
+                <select aria-label="Tipo da etapa" className={`${campo} w-[110px]`} value={e.tipo} onChange={(ev) => setMensais((l) => l.map((x, j) => (j === i ? { ...x, tipo: ev.target.value as Tipo } : x)))}>
+                  <option value="interna">interna</option><option value="externa">externa</option>
+                </select>
+                <button type="button" onClick={() => setMensais((l) => l.filter((_, j) => j !== i))} className="text-[12px] font-semibold text-nv-rej-fg">Remover</button>
+              </div>
+            ))}
+            <div><button type="button" onClick={() => setMensais((l) => [...l, { nome: "", dia: 10, tipo: "interna" }])} className="text-[12px] font-semibold text-nv-link">+ Adicionar etapa mensal</button></div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <p className="text-[12px] font-semibold text-nv-ink">Etapas com data (entregas, validações, pagamentos)</p>
+            {pontuais.length === 0 && <p className="text-[12px] text-nv-muted">Nenhuma. Use o botão da IA ou adicione à mão.</p>}
+            {pontuais.map((e, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <input aria-label="Nome da etapa com data" className={`${campo} min-w-[200px] flex-1`} value={e.nome} maxLength={160} onChange={(ev) => setPontuais((l) => l.map((x, j) => (j === i ? { ...x, nome: ev.target.value } : x)))} />
+                <input aria-label="Data da etapa" type="date" className={`${campo} w-[150px]`} value={e.data} onChange={(ev) => setPontuais((l) => l.map((x, j) => (j === i ? { ...x, data: ev.target.value } : x)))} />
+                <input aria-label="Módulo ou grupo" placeholder="Módulo" className={`${campo} w-[140px]`} value={e.modulo} maxLength={80} onChange={(ev) => setPontuais((l) => l.map((x, j) => (j === i ? { ...x, modulo: ev.target.value } : x)))} />
+                <select aria-label="Tipo da etapa" className={`${campo} w-[110px]`} value={e.tipo} onChange={(ev) => setPontuais((l) => l.map((x, j) => (j === i ? { ...x, tipo: ev.target.value as Tipo } : x)))}>
+                  <option value="interna">interna</option><option value="externa">externa</option>
+                </select>
+                <label className="flex items-center gap-1 text-[12px] text-nv-ink">
+                  <input type="checkbox" checked={e.concluida} onChange={(ev) => setPontuais((l) => l.map((x, j) => (j === i ? { ...x, concluida: ev.target.checked } : x)))} />já concluída
+                </label>
+                <button type="button" onClick={() => setPontuais((l) => l.filter((_, j) => j !== i))} className="text-[12px] font-semibold text-nv-rej-fg">Remover</button>
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-4">
+              <button type="button" onClick={() => setPontuais((l) => [...l, { nome: "", data: "", tipo: "interna", modulo: "", concluida: false }])} className="text-[12px] font-semibold text-nv-link">+ Adicionar etapa com data</button>
+              {pontuais.some((e) => e.data && e.data < new Date().toISOString().slice(0, 10)) && (
+                <button type="button" onClick={() => setPontuais((l) => l.map((x) => (x.data && x.data < new Date().toISOString().slice(0, 10) ? { ...x, concluida: true } : x)))} className="text-[12px] font-semibold text-nv-link">Marcar todas as vencidas como concluídas</button>
+              )}
+            </div>
+          </div>
+        </fieldset>
 
         <div className="flex flex-wrap items-center gap-3">
           <button
