@@ -4,6 +4,7 @@ import { criarProvedorOpenRouter, jsonDoTexto, MODELOS_OPENROUTER_PADRAO } from 
 import { criarProvedorSimulado, criarServicoDados, provedorDoAmbiente } from "./servico.js";
 import { ErroIA, type EntradaExtracao, type EventoUso } from "./tipos-ia.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
+import { gerarPdf } from "../pdf/escrever-pdf.js";
 
 // Respostas gravadas/simuladas: nenhuma chamada de rede. Dados fictícios.
 const CHAVE_FALSA = "chave-de-teste-nao-real";
@@ -158,17 +159,18 @@ test("ambiente: lista de modelos e limite vêm das variáveis, na ordem informad
 // ---- Função (a): dados básicos a partir do PDF (item E aprovado) ----
 const BASICOS = { titulo: "Contrato Y", empresa: "Empresa Y Ltda.", codigoReferencia: "Y-1", assinadoEm: "2026-11-30", vigenciaInicio: "2026-12-01", vigenciaFim: "2027-05-31", etapas: [{ nome: "Relatório", dia: 3, tipo: "interna" }, { nome: "Pagamento", dia: 15, tipo: "externa" }] };
 
-test("importação por IA: PDF vai como arquivo (nome genérico, leitura de texto), ferramenta de dados básicos e resultado validado", async () => {
+test("importação por IA: só o TEXTO vai ao provedor (sem arquivo nem plugin), ferramenta de dados básicos e resultado validado", async () => {
   const { ia, chamadas, eventos } = montar([comTool(BASICOS)]);
-  const d = await ia.extrairImportacao!("JVBERi0=");
+  const d = await ia.extrairImportacao!("Texto fictício do contrato assinado, com vigência e partes.");
   assert.deepEqual(d, BASICOS);
   const corpo = JSON.parse(String(chamadas[0]!.init.body));
   assert.equal(corpo.tool_choice.function.name, "registrar_dados_basicos");
-  assert.equal(corpo.messages[1].content[0].file.filename, "documento-1.pdf");
-  assert.deepEqual(corpo.plugins, [{ id: "file-parser", pdf: { engine: "pdf-text" } }]);
+  assert.equal(corpo.plugins, undefined);
+  assert.ok(!String(chamadas[0]!.init.body).includes('"type":"file"'));
+  assert.match(corpo.messages[1].content[0].text, /Texto fictício do contrato/);
   assert.match(corpo.messages[0].content, /NÃO extraia nem repita valores/);
   assert.equal(eventos[0]!.funcao, "extrair_importacao");
-  assert.ok(!JSON.stringify(eventos).includes("Empresa Y"));
+  assert.ok(!JSON.stringify(eventos).includes("Texto fictício"));
 });
 
 test("importação por IA: campos inválidos são descartados (ficam em branco), nada é inventado; sem nada reconhecido falha e tenta o próximo modelo", async () => {
@@ -181,7 +183,7 @@ test("importação por IA: campos inválidos são descartados (ficam em branco),
 });
 
 test("importação por IA: limite diário compartilhado e erros claros pelo serviço (429, 502, 409 sem leitura de PDF)", async () => {
-  const pdf = Buffer.from("%PDF-1.4\nfictício\n");
+  const pdf = gerarPdf([{ t: "paragrafo", texto: "Contrato fictício de teste com vigência de doze meses e partes identificadas." }], { titulo: "T", cabecalhoEsquerda: "N", cabecalhoDireita: "D", subcabecalho: "C" });
   await assert.rejects(() => criarServicoDados(montar([http(429), http(429)]).ia).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 429 && /limite diário/.test(e.message));
   await assert.rejects(() => criarServicoDados(montar([http(500), http(500)]).ia).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 502 && !e.message.includes("SECRETO"));
   await assert.rejects(() => criarServicoDados(criarProvedorSimulado()).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 409);

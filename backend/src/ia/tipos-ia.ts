@@ -32,8 +32,8 @@ export interface DadosImportacao {
 export interface ProvedorIA {
   readonly nome: "simulada" | "anthropic" | "openrouter";
   extrairDados(e: EntradaExtracao): Promise<DadosContrato>;
-  /** Opcional: sugere os dados básicos de um contrato já assinado a partir do PDF (base64). Só quem lê PDF implementa. */
-  extrairImportacao?(pdfBase64: string): Promise<DadosImportacao>;
+  /** Opcional: sugere os dados básicos de um contrato já assinado a partir do TEXTO do documento (lido localmente; o arquivo não vai ao provedor). */
+  extrairImportacao?(texto: string): Promise<DadosImportacao>;
 }
 
 /** `limite`: o limite diário gratuito acabou (todos os modelos recusaram por limite ou o contador local chegou ao teto). */

@@ -5,6 +5,7 @@ import { simularIA, textoDoContrato } from "../pdf/ia-simulada.js";
 import { dadosComClausulasDoContrato, type DadosContrato } from "../pdf/modelo-contrato.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import { criarProvedorAnthropic } from "./anthropic.js";
+import { extrairTexto } from "../documentos/extrair-texto.js";
 import { criarProvedorOpenRouter, MODELOS_OPENROUTER_PADRAO } from "./openrouter.js";
 import { ErroIA, type DadosImportacao, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
 
@@ -62,7 +63,9 @@ export function criarServicoDados(provedor: ProvedorIA): ServicoDados {
       const chave = createHash("sha256").update(pdf).digest("hex");
       let p = cacheImportacao.get(chave);
       if (!p) {
-        p = provedor.extrairImportacao(pdf.toString("base64"));
+        // Lê o texto no computador e manda só o texto (até 60 mil caracteres) à IA.
+        const ler = provedor.extrairImportacao.bind(provedor);
+        p = extrairTexto(pdf, "contrato.pdf").then((t) => ler(t.texto.slice(0, 60_000)));
         cacheImportacao.set(chave, p);
         p.catch(() => cacheImportacao.delete(chave));
       }
