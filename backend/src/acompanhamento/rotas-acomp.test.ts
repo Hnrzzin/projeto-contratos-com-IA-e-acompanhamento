@@ -44,6 +44,7 @@ function montar() {
       for (const x of etapas) if (x.id === id || (e.serieId && x.serieId === e.serieId)) x.responsavel = f ? { id: f, nome: "Fulano" } : null;
       return "ok";
     },
+    async concluirPeloAdm(id) { const e = etapas.find((x) => x.id === id); if (!e) return "etapa_inexistente"; if (e.concluida) return "ja_concluida"; e.concluida = true; return "ok"; },
     async registrarCobranca(id) { if (!etapas.some((x) => x.id === id)) return false; cobrancas.push(id); return true; },
     async abertas(f) { return etapas.filter((x) => !f || x.responsavel?.id === f).map((x): EtapaAberta => ({ ...x, contrato: "CTR-002" })); },
   };

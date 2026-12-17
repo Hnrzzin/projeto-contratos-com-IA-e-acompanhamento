@@ -56,9 +56,9 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
 
   const inserirContrato = (c: Contrato, numero: number) => {
     db.prepare(
-      `INSERT INTO contratos (codigo, numero, titulo, empresa, responsavel, etapa, elaboracao, assinatura, vigencia, operacao, vigencia_ate, proximo_marco_titulo, proximo_marco_detalhe, criado_em, atualizado_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(c.codigo, numero, c.titulo, c.empresa, c.responsavel, c.etapa, c.elaboracao, c.assinatura ?? null, c.vigencia ?? null, c.operacao ?? null, c.vigenciaAte ?? null, c.proximoMarco?.titulo ?? null, c.proximoMarco?.detalhe ?? null, c.criadoEm, c.atualizadoEm);
+      `INSERT INTO contratos (codigo, numero, titulo, empresa, responsavel, etapa, elaboracao, assinatura, vigencia, operacao, vigencia_ate, proximo_marco_titulo, proximo_marco_detalhe, criado_em, atualizado_em, origem, codigo_referencia, assinado_em, vigencia_inicio)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(c.codigo, numero, c.titulo, c.empresa, c.responsavel, c.etapa, c.elaboracao, c.assinatura ?? null, c.vigencia ?? null, c.operacao ?? null, c.vigenciaAte ?? null, c.proximoMarco?.titulo ?? null, c.proximoMarco?.detalhe ?? null, c.criadoEm, c.atualizadoEm, c.origem ?? null, c.codigoReferencia ?? null, c.assinadoEm ?? null, c.vigenciaInicio ?? null);
     c.clausulas.forEach((x, i) => inserirClausula(c.codigo, i, x));
     inserirMensagens(c.codigo, 0, c.mensagens);
   };
@@ -102,6 +102,13 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
     if (operacao) c.operacao = operacao as Contrato["operacao"];
     const ate = txt(l.vigencia_ate);
     if (ate) c.vigenciaAte = ate;
+    if (txt(l.origem) === "importado") c.origem = "importado";
+    const ref = txt(l.codigo_referencia);
+    if (ref) c.codigoReferencia = ref;
+    const assinadoEm = txt(l.assinado_em);
+    if (assinadoEm) c.assinadoEm = assinadoEm;
+    const vi = txt(l.vigencia_inicio);
+    if (vi) c.vigenciaInicio = vi;
     if (l.proximo_marco_titulo !== null) c.proximoMarco = { titulo: String(l.proximo_marco_titulo), detalhe: String(l.proximo_marco_detalhe) };
     return c;
   };

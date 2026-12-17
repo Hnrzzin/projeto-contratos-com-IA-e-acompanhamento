@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { criarApp } from "../app.js";
+import { criarBancoSimulado } from "../banco-simulado.js";
+import type { CadastroAcesso, GatewayAuth } from "../auth/tipos-auth.js";
+import type { Armazenamento, RepositorioLinks } from "../empresa/tipos-empresa.js";
+import type { DadosEnvio, RepositorioEnvio } from "../envio/tipos-envio.js";
+import type { LinhaEtapa, ModuloNovo, RepositorioAcomp } from "../acompanhamento/tipos-acomp.js";
+import { prazosDaEtapa } from "../acompanhamento/sugestao.js";
+import { etapasDoModelo, validarPedido } from "./rotas-importacao.js";
+
+const HOJE = Date.parse("2026-12-17T12:00:00Z");
+const PDF = Buffer.from("%PDF-1.4\n% fixture ficticia\n%%EOF\n", "latin1");
+
+// Dados 100% fictícios (empresa, responsáveis e datas inventados).
+const PEDIDO = {
+  titulo: "Contrato de licenciamento de software (cópia fictícia)",
+  empresa: "Empresa Beta Indústria Ltda.",
+  codigoReferencia: "REF-0001",
+  assinadoEm: "2026-11-30",
+  vigenciaInicio: "2026-12-01",
+  vigenciaFim: "2027-05-31",
+  iniciarEm: "2027-01",
+  etapas: [
+    { nome: "Relatório de usuários", dia: 3, tipo: "interna", responsavel: "Responsável A" },
+    { nome: "Aprovação pela contratante", dia: 8, tipo: "externa", responsavel: "Responsável B" },
+    { nome: "Pagamento", dia: 15, tipo: "externa", responsavel: "Responsável B" },
+  ],
+};
+
+function montar() {
+  const espelhos = new Map<string, { contratoId: string; empresaId: string }>();
+  const marcados: Array<Record<string, unknown>> = [];
+  let confirmada: string | null = null;
+  let estrutura: ModuloNovo[] = [];
+  const etapas: Array<LinhaEtapa & { concluidaPor?: "adm" | "funcionario"; emNomeDe?: string }> = [];
+  const assinados: Array<{ versao: number; caminho: string; nome: string; hash: string }> = [];
+  const arquivos = new Map<string, Buffer>();
+  const envio = {
+    async espelhoDoCodigo(c: string) { return espelhos.get(c) ?? null; },
+    async garantirEspelho(c: string) { const e = { contratoId: `id-${c}`, empresaId: "e1" }; espelhos.set(c, e); return e; },
+    async marcarImportado(id: string, d: Record<string, unknown>) { marcados.push({ id, ...d }); },
+    async dados(): Promise<DadosEnvio> { return { pdf: null, link: null, assinado: null }; },
+  } as unknown as RepositorioEnvio;
+  const acomp = {
+    async confirmarAssinaturas(_i: string, q: Date) { confirmada = q.toISOString(); },
+    async criarEstrutura(_i: string, m: ModuloNovo[]) {
+      estrutura = m;
+      for (const e of m[0]!.etapas) for (const prazo of prazosDaEtapa(e))
+        etapas.push({ id: `e${etapas.length + 1}`, moduloNumero: 1, moduloNome: "Rotina mensal", nome: e.nome, tipo: e.tipo, recorrencia: "mensal", serieId: "s", prazo, concluida: false, responsavel: e.responsavelNome ? { id: "", nome: e.responsavelNome } : null, ultimaCobranca: null });
+    },
+    async concluirPeloAdm(id: string) {
+      const e = etapas.find((x) => x.id === id);
+      if (!e) return "etapa_inexistente";
+      if (e.concluida) return "ja_concluida";
+      e.concluida = true; e.concluidaPor = "adm"; e.emNomeDe = e.responsavel?.nome;
+      return "ok";
+    },
+    async abertas() { return etapas.filter((x) => !x.concluida).map((x) => ({ ...x, contrato: "CTR-X" })); },
+  } as unknown as RepositorioAcomp;
+  const links = {
+    async proximoCaminhoAssinado(c: string) { const v = assinados.length + 1; return { versao: v, caminho: `${c}/assinado/v${v}.pdf` }; },
+    async registrarVersaoAssinada(_c: string, versao: number, caminho: string, hash: string, nome: string) { assinados.push({ versao, caminho, nome, hash }); },
+  } as unknown as RepositorioLinks;
+  const armazenamento: Armazenamento = {
+    async enviar(c, b) { arquivos.set(c, b); },
+    async remover(c) { arquivos.delete(c); },
+    async linkTemporario() { return "https://exemplo.invalid/x"; },
+  };
+  const gateway = { async usuarioDoToken(t: string) { return t === "tok-adm" ? { id: "u-adm", email: "adm@teste.invalid" } : t === "tok-func" ? { id: "u-f", email: "f@teste.invalid" } : null; } } as unknown as GatewayAuth;
+  const cadastro = {
+    async perfilPorId(id: string) { return id === "u-adm" ? { papel: "adm", ativo: true } : { papel: "funcionario", ativo: true }; },
+    async funcionarioPorEmail() { return { id: "f1", ativo: true, perfilId: "u-f" }; },
+  } as unknown as CadastroAcesso;
+  const banco = criarBancoSimulado();
+  const app = criarApp(banco, false, { gateway, cadastro }, { repositorio: links, armazenamento }, undefined, { repositorio: envio }, { repositorio: acomp, agora: () => HOJE });
+  return { app, banco, etapas, marcados, assinados, arquivos, estrutura: () => estrutura, confirmada: () => confirmada, adm: { authorization: "Bearer tok-adm" }, func: { authorization: "Bearer tok-func" } };
+}
+
+test("rotas de importação: sem login 401, funcionário 403", async () => {
+  const { app, func } = montar();
+  for (const [m, u] of [["POST", "/adm/importacoes"], ["PUT", "/adm/importacoes/CTR-001/pdf"], ["POST", "/adm/etapas/e1/concluir"]] as const) {
+    assert.equal((await app.inject({ method: m, url: u, payload: {} })).statusCode, 401, u);
+    assert.equal((await app.inject({ method: m, url: u, headers: func, payload: {} })).statusCode, 403, u);
+  }
+});
+
+test("validação: dia acima de 28, tipo inválido, vigência invertida, sem etapas e responsável vazio", () => {
+  const ruim = (mud: Record<string, unknown>) => assert.throws(() => validarPedido({ ...PEDIDO, ...mud }, HOJE), /./);
+  ruim({ etapas: [{ ...PEDIDO.etapas[0], dia: 29 }] });
+  ruim({ etapas: [{ ...PEDIDO.etapas[0], dia: 0 }] });
+  ruim({ etapas: [{ ...PEDIDO.etapas[0], tipo: "outra" }] });
+  ruim({ etapas: [{ ...PEDIDO.etapas[0], responsavel: " " }] });
+  ruim({ etapas: [] });
+  ruim({ vigenciaFim: "2026-01-01" });
+  ruim({ assinadoEm: "2026-02-30" });
+  ruim({ iniciarEm: "2027-13" });
+  ruim({ iniciarEm: "2028-01" });
+  ruim({ titulo: "" });
+  assert.equal(validarPedido({ ...PEDIDO, iniciarEm: undefined }, HOJE).iniciarEm, "2027-01", "padrão = próximo mês");
+});
+
+test("modelo mensal: do mês de início ao fim da vigência, respeitando o dia e o limite de repetições", () => {
+  const e = etapasDoModelo(validarPedido(PEDIDO, HOJE));
+  assert.deepEqual(prazosDaEtapa(e[0]!), ["2027-01-03", "2027-02-03", "2027-03-03", "2027-04-03", "2027-05-03"]);
+  assert.equal(prazosDaEtapa(e[2]!).at(-1), "2027-05-15");
+  const longo = etapasDoModelo(validarPedido({ ...PEDIDO, vigenciaFim: "2040-12-31" }, HOJE));
+  assert.equal(prazosDaEtapa(longo[0]!).length, 60);
+});
+
+test("importar: contrato entra como Assinada/importado, com assinaturas confirmadas e cronograma por nome; PDF fica guardado", async () => {
+  const t = montar();
+  const r = await t.app.inject({ method: "POST", url: "/adm/importacoes", headers: t.adm, payload: PEDIDO });
+  assert.equal(r.statusCode, 201);
+  const { codigo } = r.json();
+  const c = await t.banco.buscarContrato(codigo);
+  assert.equal(c?.assinatura, "Assinada");
+  assert.equal(c?.origem, "importado");
+  assert.equal(c?.vigenciaAte, "2027-05-31");
+  assert.equal(c?.codigoReferencia, "REF-0001");
+  assert.equal(t.marcados.length, 1);
+  assert.equal(t.confirmada(), new Date(HOJE).toISOString());
+  assert.equal(t.etapas.length, 15);
+  assert.ok(t.etapas.every((e) => e.responsavel && e.responsavel.id === ""), "responsável só com nome");
+  assert.equal(t.etapas.filter((e) => e.responsavel?.nome === "Responsável B").length, 10);
+  assert.ok(!JSON.stringify(t.estrutura()).includes("valor"), "sem valores");
+
+  const ruim = await t.app.inject({ method: "PUT", url: `/adm/importacoes/${codigo}/pdf`, headers: { ...t.adm, "content-type": "application/pdf" }, payload: Buffer.from("não é pdf") });
+  assert.equal(ruim.statusCode, 422);
+  const ok = await t.app.inject({ method: "PUT", url: `/adm/importacoes/${codigo}/pdf`, headers: { ...t.adm, "content-type": "application/pdf", "x-nome-arquivo": encodeURIComponent("Contrato assinado.pdf") }, payload: PDF });
+  assert.equal(ok.statusCode, 201);
+  assert.equal(t.assinados.length, 1);
+  assert.equal(t.assinados[0]!.nome, "Contrato assinado.pdf");
+  assert.equal(t.arquivos.size, 1);
+  assert.equal(t.assinados[0]!.hash.length, 64);
+  // contrato que não é importado não aceita este envio
+  assert.equal((await t.app.inject({ method: "PUT", url: "/adm/importacoes/CTR-001/pdf", headers: { ...t.adm, "content-type": "application/pdf" }, payload: PDF })).statusCode, 404);
+  // PDF de funcionário
+  assert.equal((await t.app.inject({ method: "PUT", url: `/adm/importacoes/${codigo}/pdf`, headers: { ...t.func, "content-type": "application/pdf" }, payload: PDF })).statusCode, 403);
+});
+
+test("ADM conclui em nome do responsável uma vez; some dos avisos; segunda vez 409; inexistente 404", async () => {
+  const t = montar();
+  await t.app.inject({ method: "POST", url: "/adm/importacoes", headers: t.adm, payload: PEDIDO });
+  assert.equal((await t.app.inject({ method: "POST", url: "/adm/etapas/e1/concluir", headers: t.adm })).statusCode, 204);
+  assert.equal(t.etapas[0]!.concluidaPor, "adm");
+  assert.equal(t.etapas[0]!.emNomeDe, "Responsável A");
+  assert.equal((await t.app.inject({ method: "POST", url: "/adm/etapas/e1/concluir", headers: t.adm })).statusCode, 409);
+  assert.equal((await t.app.inject({ method: "POST", url: "/adm/etapas/nao/concluir", headers: t.adm })).statusCode, 404);
+  const avisos = (await t.app.inject({ method: "GET", url: "/adm/avisos", headers: t.adm })).json() as Array<{ etapaId: string; responsavel: string | null }>;
+  assert.ok(!avisos.some((a) => a.etapaId === "e1"));
+  assert.ok(avisos.every((a) => a.responsavel), "o sino mostra o responsável pelo nome");
+});

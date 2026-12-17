@@ -62,11 +62,17 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
     },
     async acompanhamento() {
       const l = await ler<Array<{ etapas: LinhaEtapa; funcionarios: { nome: string } }>>(`/atribuicoes?select=${SELECT_ETAPA},funcionarios(nome)`);
-      return l.map((a): LinhaAcompanhamento => ({ ...paraEtapa(a.etapas), funcionario: a.funcionarios.nome }));
+      const delegadas = l.map((a): LinhaAcompanhamento => ({ ...paraEtapa(a.etapas), funcionario: a.funcionarios.nome }));
+      // Contrato importado: o responsável é só um nome (sem cadastro de funcionário).
+      const soNome = await ler<Array<LinhaEtapa & { responsavel_nome: string; atribuicoes: unknown[] }>>(
+        `/etapas?responsavel_nome=not.is.null&select=id,nome,prazo,criterio_aceite,concluida,responsavel_nome,atribuicoes(etapa_id),modulos(numero,nome,contratos(codigo,origem_codigo))`,
+      );
+      const importadas = soNome.filter((e) => e.atribuicoes.length === 0).map((e): LinhaAcompanhamento => ({ ...paraEtapa(e), funcionario: e.responsavel_nome }));
+      return [...delegadas, ...importadas];
     },
     async modulos() {
       const l = await ler<Array<{ id: string; numero: number; nome: string; aceite_em: string | null; contratos: { codigo: string; origem_codigo: string | null } }>>(
-        `/modulos?select=id,numero,nome,aceite_em,contratos(codigo,origem_codigo)&order=numero`,
+        `/modulos?select=id,numero,nome,aceite_em,contratos!inner(codigo,origem_codigo,origem)&contratos.origem=eq.elaboracao&order=numero`,
       );
       return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.origem_codigo ?? m.contratos.codigo, modulo: `Módulo ${m.numero} · ${m.nome}`, aceito: m.aceite_em !== null }));
     },

@@ -25,6 +25,11 @@ export type Contrato = {
   vigencia?: EstadoVigencia;
   operacao?: EstadoOperacao;
   vigenciaAte?: string;
+  /** Contrato já assinado, cadastrado pelo ADM (não montado na plataforma). */
+  origem?: "importado";
+  codigoReferencia?: string;
+  assinadoEm?: string;
+  vigenciaInicio?: string;
   proximoMarco?: { titulo: string; detalhe: string };
   criadoEm: string;
   atualizadoEm: string;

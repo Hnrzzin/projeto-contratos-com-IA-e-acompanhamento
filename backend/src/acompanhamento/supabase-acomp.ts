@@ -1,7 +1,7 @@
 // Parte B: acesso ao Postgres (PostgREST, chave de serviço só no backend). Sem pacote novo.
 import { randomUUID } from "node:crypto";
 import { prazosDaEtapa } from "./sugestao.js";
-import type { EtapaAberta, LinhaEtapa, ModuloNovo, RepositorioAcomp, ResultadoAtribuir } from "./tipos-acomp.js";
+import type { EtapaAberta, LinhaEtapa, ModuloNovo, RepositorioAcomp, ResultadoAtribuir, ResultadoConclusao } from "./tipos-acomp.js";
 
 interface Config { url: string; chaveServico: string }
 
@@ -16,16 +16,22 @@ type Linha = {
   modulos: { numero: number; nome: string; contratos?: { codigo: string; origem_codigo: string | null } };
   atribuicoes: { funcionarios: { id: string; nome: string } | null }[];
   cobrancas: { registrada_em: string }[];
+  responsavel_nome: string | null;
+  concluida_em: string | null;
+  concluida_por: "funcionario" | "adm" | null;
+  concluida_em_nome_de: string | null;
 };
 
-const CAMPOS = "id,nome,tipo,recorrencia,serie_id,prazo,concluida,atribuicoes(funcionarios(id,nome)),cobrancas(registrada_em)";
+const CAMPOS = "id,nome,tipo,recorrencia,serie_id,prazo,concluida,atribuicoes(funcionarios(id,nome)),cobrancas(registrada_em),responsavel_nome,concluida_em,concluida_por,concluida_em_nome_de";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function paraLinha(e: Linha): LinhaEtapa {
   return {
     id: e.id, moduloNumero: e.modulos.numero, moduloNome: e.modulos.nome, nome: e.nome, tipo: e.tipo, recorrencia: e.recorrencia,
-    serieId: e.serie_id, prazo: e.prazo, concluida: e.concluida, responsavel: e.atribuicoes[0]?.funcionarios ?? null,
+    serieId: e.serie_id, prazo: e.prazo, concluida: e.concluida,
+    responsavel: e.atribuicoes[0]?.funcionarios ?? (e.responsavel_nome ? { id: "", nome: e.responsavel_nome } : null),
     ultimaCobranca: e.cobrancas.map((c) => c.registrada_em).sort().at(-1) ?? null,
+    concluidaEm: e.concluida_em, concluidaPor: e.concluida_por, emNomeDe: e.concluida_em_nome_de,
   };
 }
 
@@ -71,7 +77,7 @@ export function criarRepositorioAcomp(cfg: Config, f: typeof fetch = fetch): Rep
             const [a, mes] = prazo.split("-");
             etapas.push({
               modulo_id: idDoModulo.get(m.numero), numero: n, prazo, tipo: e.tipo, recorrencia: e.recorrencia ?? "nenhuma", serie_id: serie,
-              nome: serie ? `${e.nome} — ${mes}/${a}` : e.nome, criterio_aceite: e.criterio ?? null,
+              nome: serie ? `${e.nome} — ${mes}/${a}` : e.nome, criterio_aceite: e.criterio ?? null, responsavel_nome: e.responsavelNome ?? null,
             });
           }
         }
@@ -101,6 +107,20 @@ export function criarRepositorioAcomp(cfg: Config, f: typeof fetch = fetch): Rep
       if (!UUID.test(etapaId) || (await ler<unknown[]>(`/etapas?id=eq.${q(etapaId)}&select=id`)).length === 0) return false;
       await gravar("/cobrancas", "POST", { etapa_id: etapaId, registrada_em: quando.toISOString() });
       return true;
+    },
+    async concluirPeloAdm(etapaId, quando): Promise<ResultadoConclusao> {
+      if (!UUID.test(etapaId)) return "etapa_inexistente";
+      const l = await ler<Linha[]>(`/etapas?id=eq.${q(etapaId)}&select=${CAMPOS},modulos(numero,nome)`);
+      if (!l[0]) return "etapa_inexistente";
+      if (l[0].concluida) return "ja_concluida";
+      const nome = paraLinha(l[0]).responsavel?.nome ?? null;
+      // Só conclui se ainda estiver aberta (evita concluir duas vezes ao mesmo tempo).
+      const r = await rest(`/etapas?id=eq.${q(etapaId)}&concluida=eq.false`, {
+        method: "PATCH", headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ concluida: true, concluida_em: quando.toISOString(), concluida_por: "adm", concluida_em_nome_de: nome }),
+      });
+      if (!r.ok) throw new Error(`Falha ao gravar no banco (HTTP ${r.status}).`);
+      return ((await r.json()) as unknown[]).length > 0 ? "ok" : "ja_concluida";
     },
     async abertas(funcionarioId) {
       const filtro = funcionarioId ? `&atribuicoes.funcionario_id=eq.${q(funcionarioId)}` : "";

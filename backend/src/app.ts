@@ -9,6 +9,7 @@ import { registrarRotasEnvio, type DependenciasEnvio } from "./envio/rotas-envio
 import type { ServicoDados } from "./ia/servico.js";
 import { registrarRotasAcomp } from "./acompanhamento/rotas-acomp.js";
 import type { DependenciasAcomp } from "./acompanhamento/tipos-acomp.js";
+import { registrarRotasImportacao } from "./importacao/rotas-importacao.js";
 import { registrarRotasGestao } from "./gestao/rotas-gestao.js";
 import type { DependenciasGestao } from "./gestao/tipos-gestao.js";
 import { montarMinuta, responderAssistente } from "./respostas-ia.js";
@@ -47,6 +48,8 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   if (gestao && identificar && auth) registrarRotasGestao(app, gestao, identificar, auth.cadastro);
   if (envio && empresa && identificar) registrarRotasEnvio(app, envio, empresa.repositorio, empresa.armazenamento, banco, identificar, servicoDados);
   if (acomp && envio && identificar && auth) registrarRotasAcomp(app, acomp, envio.repositorio, banco, identificar, auth.cadastro, servicoDados);
+
+  if (acomp && envio && empresa && identificar) registrarRotasImportacao(app, { agora: acomp.agora }, envio.repositorio, acomp.repositorio, empresa.repositorio, empresa.armazenamento, banco, identificar);
 
   app.get("/health", async () => {
     let servicoIa: { status: string; detalhe?: string } = { status: "indisponivel" };

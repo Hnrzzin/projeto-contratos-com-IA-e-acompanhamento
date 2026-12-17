@@ -7,6 +7,8 @@ export interface EtapaNova {
   tipo: TipoEtapa;
   prazo: string; // AAAA-MM-DD
   criterio?: string;
+  /** Responsável informativo (só o nome, sem login), usado em contratos importados. */
+  responsavelNome?: string;
   recorrencia?: Recorrencia;
   /** Para recorrentes: último prazo gerado (AAAA-MM-DD). */
   ate?: string;
@@ -23,11 +25,16 @@ export interface LinhaEtapa {
   serieId: string | null;
   prazo: string | null;
   concluida: boolean;
+  /** `id` vazio = só o nome (sem cadastro de funcionário). */
   responsavel: { id: string; nome: string } | null;
   ultimaCobranca: string | null;
+  concluidaEm?: string | null;
+  concluidaPor?: "funcionario" | "adm" | null;
+  emNomeDe?: string | null;
 }
 export interface EtapaAberta extends LinhaEtapa { contrato: string }
 
+export type ResultadoConclusao = "ok" | "etapa_inexistente" | "ja_concluida";
 export type ResultadoAtribuir = "ok" | "etapa_inexistente" | "funcionario_invalido";
 
 export interface RepositorioAcomp {
@@ -40,6 +47,8 @@ export interface RepositorioAcomp {
   /** Atribui a etapa (e toda a série, se for recorrente). funcionarioId null remove a atribuição. */
   atribuir(etapaId: string, funcionarioId: string | null): Promise<ResultadoAtribuir>;
   registrarCobranca(etapaId: string, quando: Date): Promise<boolean>;
+  /** O ADM conclui a etapa em nome do responsável; registra quem concluiu, em nome de quem e quando. */
+  concluirPeloAdm(etapaId: string, quando: Date): Promise<ResultadoConclusao>;
   /** Etapas ainda abertas com prazo; de um funcionário, ou todas (ADM). */
   abertas(funcionarioId?: string): Promise<EtapaAberta[]>;
 }

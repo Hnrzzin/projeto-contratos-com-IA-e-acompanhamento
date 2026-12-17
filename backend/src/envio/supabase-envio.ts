@@ -43,6 +43,14 @@ export function criarRepositorioEnvio(cfg: Config, f: typeof fetch = fetch): Rep
       }
       return { contratoId: c.linhas[0].id, empresaId: emp.id };
     },
+    async marcarImportado(contratoId, d) {
+      const r = await rest(`/contratos?id=eq.${q(contratoId)}`, {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ origem: "importado", codigo_referencia: d.codigoReferencia, assinado_em: d.assinadoEm, vigencia_inicio: d.vigenciaInicio, vigencia_fim: d.vigenciaFim, fase: "operacao" }),
+      });
+      if (!r.ok) throw new Error(`Falha ao marcar o contrato importado (HTTP ${r.status}).`);
+    },
     async dados(contratoId): Promise<DadosEnvio> {
       const [pdfs, links, assin] = await Promise.all([
         ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=nome,documento_versoes(versao,criado_em)&limit=1`, "consultar o PDF"),

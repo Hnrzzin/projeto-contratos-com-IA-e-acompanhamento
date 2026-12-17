@@ -29,6 +29,7 @@ function montar(opcoes: { falhaArmazenamento?: boolean; servico?: ServicoDados }
       if (!espelhos.has(c)) { criacoes++; espelhos.set(c, { contratoId: CID, empresaId: "e1" }); }
       return espelhos.get(c)!;
     },
+    async marcarImportado() { /* não usado aqui */ },
     async dados(): Promise<DadosEnvio> {
       const p = pdfs.at(-1), a = assinados.at(-1), l = links.at(-1);
       return {
