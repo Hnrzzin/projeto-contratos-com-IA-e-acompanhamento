@@ -6,6 +6,7 @@ import type { BancoContratos } from "../banco.js";
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
 import { criarProvedorSimulado, criarServicoDados, type ServicoDados } from "../ia/servico.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
+import { interpretarMensagem } from "./interpretar-mensagem.js";
 import { validarAlteracaoSerie, validarNovaSerie } from "./series.js";
 import { sugerirAcompanhamento } from "./sugestao.js";
 import { calcularAvisos, type DependenciasAcomp } from "./tipos-acomp.js";
@@ -73,6 +74,14 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     const s = await situacao(c.codigo);
     if (!s.espelho || !s.confirmadaEm) throw new ErroDominio("As etapas só podem ser criadas depois das duas assinaturas.", 409);
     return resposta.status(201).send({ serieId: await repo.criarSerie(s.espelho.contratoId, nova) });
+  });
+  // Lê uma mensagem/e-mail colado e PROPÕE etapas recorrentes (leitura local, sem IA e sem gravar nada).
+  app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/series/interpretar", async (req) => {
+    await exigir(req, "adm");
+    await contrato(req.params.codigo);
+    const t = (req.body as { texto?: unknown } | null)?.texto;
+    if (typeof t !== "string" || t.trim().length < 10 || t.length > 20000) throw new ErroDominio("Cole a mensagem (até 20 mil caracteres).", 422);
+    return interpretarMensagem(t);
   });
   app.put<{ Params: { serieId: string } }>("/adm/series/:serieId", async (req, resposta) => {
     await exigir(req, "adm");

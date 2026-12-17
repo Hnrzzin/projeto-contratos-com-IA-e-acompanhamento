@@ -230,6 +230,24 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
   const [inicio, setInicio] = useState(mesAtual(1));
   const [ate, setAte] = useState(fimPadrao);
   const [erro, setErro] = useState("");
+  const [mensagem, setMensagem] = useState("");
+  const [avisosLeitura, setAvisosLeitura] = useState<string[]>([]);
+  const [lendo, setLendo] = useState(false);
+  const ler = async () => {
+    setErro("");
+    setAvisosLeitura([]);
+    setLendo(true);
+    try {
+      const r = await chamar<{ propostas: { nome: string; dia: number; tipo: Etapa["tipo"]; observacao?: string }[]; avisos: string[] }>(`${base}/series/interpretar`, { metodo: "POST", corpo: { texto: mensagem } });
+      setRascunho((l) => [...l, ...r.propostas.map((x) => ({ nome: x.nome, dia: String(x.dia), tipo: x.tipo }))].slice(0, 20));
+      setAvisosLeitura([...r.avisos, ...r.propostas.filter((x) => x.observacao).map((x) => `${x.nome}: ${x.observacao}`)]);
+      if (r.propostas.length > 0) setMensagem("");
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setLendo(false);
+    }
+  };
   const invalido = (r: Rascunho) => !r.nome.trim() || !Number.isInteger(Number(r.dia)) || Number(r.dia) < 1 || Number(r.dia) > 28;
   const criar = () => {
     if (rascunho.length === 0) return setErro("Acrescente ao menos uma etapa.");
@@ -304,6 +322,17 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
             ))}
           </ul>
         )}
+        <div className="flex flex-col gap-2 rounded-[7px] bg-nv-panel p-3">
+          <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
+            Chegou uma mensagem ou e-mail com as datas? Cole aqui
+            <textarea value={mensagem} onChange={(e) => setMensagem(e.target.value)} rows={4} placeholder={"Ex.: Até o dia 8: análise e aprovação do relatório pela contratante\nDia 15: pagamento pela contratante"} className={`${campoTxt} font-normal`} />
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={lendo || mensagem.trim().length < 10} onClick={() => void ler()} className="rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50">{lendo ? "Lendo…" : "Ler mensagem"}</button>
+            <span className="text-[11px] text-nv-muted">A leitura é feita no computador, sem IA. As etapas encontradas entram na lista abaixo para você revisar antes de criar.</span>
+          </div>
+          {avisosLeitura.length > 0 && <ul className="m-0 list-disc pl-5 text-[11px] text-nv-muted">{avisosLeitura.map((a, i) => <li key={i}>{a}</li>)}</ul>}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" disabled={rascunho.length >= 20} onClick={() => setRascunho((l) => [...l, { nome: "", dia: "10", tipo: "interna" }])} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50">
             <Plus size={14} aria-hidden="true" />
