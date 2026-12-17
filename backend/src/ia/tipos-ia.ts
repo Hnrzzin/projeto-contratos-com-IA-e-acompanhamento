@@ -27,6 +27,8 @@ export interface DadosImportacao {
   vigenciaInicio?: string;
   vigenciaFim?: string;
   etapas?: { nome: string; dia: number; tipo: "interna" | "externa" }[];
+  /** Etapas com data certa (entregas, validações, pagamentos, marcos), agrupadas por módulo/frente quando houver. */
+  etapasPontuais?: { nome: string; data: string; tipo: "interna" | "externa"; modulo?: string }[];
 }
 
 /** Primeira minuta proposta pela IA na elaboração: só PROPÕE; vira cláusulas "Pendente" para revisão humana. */

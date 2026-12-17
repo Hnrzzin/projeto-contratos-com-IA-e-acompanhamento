@@ -12,6 +12,8 @@ export interface EtapaNova {
   recorrencia?: Recorrencia;
   /** Para recorrentes: último prazo gerado (AAAA-MM-DD). */
   ate?: string;
+  /** Contrato importado: etapa que já foi feita; entra concluída (pelo ADM) em vez de pendente. */
+  concluida?: boolean;
 }
 export interface ModuloNovo { numero: number; nome: string; descricao: string; etapas: EtapaNova[] }
 

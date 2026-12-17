@@ -85,12 +85,12 @@ test("rotas de importação: sem login 401, funcionário 403", async () => {
   }
 });
 
-test("validação: dia acima de 28, tipo inválido, vigência invertida, mais de 20 etapas e responsável vazio", () => {
+test("validação: dia acima de 28, tipo inválido, vigência invertida, mais de 20 etapas", () => {
   const ruim = (mud: Record<string, unknown>) => assert.throws(() => validarPedido({ ...PEDIDO, ...mud }, HOJE), /./);
   ruim({ etapas: [{ ...PEDIDO.etapas[0], dia: 29 }] });
   ruim({ etapas: [{ ...PEDIDO.etapas[0], dia: 0 }] });
   ruim({ etapas: [{ ...PEDIDO.etapas[0], tipo: "outra" }] });
-  ruim({ etapas: [{ ...PEDIDO.etapas[0], responsavel: " " }] });
+  // responsável em branco agora é aceito (etapas lidas da IA não têm responsável; a delegação vem depois)
   ruim({ etapas: Array.from({ length: 21 }, () => ({ nome: "X", dia: 3, tipo: "interna", responsavel: "A" })) });
   ruim({ vigenciaFim: "2026-01-01" });
   ruim({ assinadoEm: "2026-02-30" });
@@ -197,4 +197,27 @@ test("importar sem etapas: cadastra o contrato assinado e não cria estrutura de
   const p = validarPedido({ titulo: "T", empresa: "E", assinadoEm: "2026-11-30", vigenciaInicio: "2026-12-01", vigenciaFim: "2027-05-31" }, Date.parse("2026-12-17T12:00:00Z"));
   assert.deepEqual(p.etapas, []);
   assert.deepEqual(etapasDoModelo(p), []);
+});
+
+// ---- Etapas com data (pontuais) ----
+import { modulosDasPontuais } from "./rotas-importacao.js";
+
+test("importação: etapas com data viram módulos por nome, ordenadas por data, e concluídas só se marcadas", () => {
+  const p = validarPedido({ ...PEDIDO, etapas: [], pontuais: [
+    { nome: "Entrega do Módulo 2", data: "2026-12-20", tipo: "interna", modulo: "Módulo 2" },
+    { nome: "Validação do Módulo 2", data: "2026-12-10", tipo: "externa", modulo: "Módulo 2", concluida: true },
+    { nome: "Primeira mensalidade", data: "2026-12-12", tipo: "externa" },
+  ] }, HOJE);
+  const m = modulosDasPontuais(p, 2);
+  assert.deepEqual(m.map((x) => [x.numero, x.nome]), [[2, "Módulo 2"], [3, "Etapas do contrato"]]);
+  assert.deepEqual(m[0]!.etapas.map((e) => [e.nome, e.concluida === true, e.recorrencia]), [["Validação do Módulo 2", true, "nenhuma"], ["Entrega do Módulo 2", false, "nenhuma"]]);
+  assert.equal(m[1]!.etapas[0]!.prazo, "2026-12-12");
+});
+
+test("importação: etapa com data inválida, tipo inválido ou lista grande demais é recusada; responsável da mensal é opcional", () => {
+  assert.throws(() => validarPedido({ ...PEDIDO, pontuais: [{ nome: "X", data: "2026-02-31", tipo: "interna" }] }, HOJE), /data/);
+  assert.throws(() => validarPedido({ ...PEDIDO, pontuais: [{ nome: "X", data: "2026-12-01", tipo: "talvez" }] }, HOJE), /interna ou externa/);
+  assert.throws(() => validarPedido({ ...PEDIDO, pontuais: Array.from({ length: 61 }, () => ({ nome: "X", data: "2026-12-01", tipo: "interna" })) }, HOJE), /até 60/);
+  const p = validarPedido({ ...PEDIDO, etapas: [{ nome: "Relatório", dia: 3, tipo: "interna" }] }, HOJE);
+  assert.equal(etapasDoModelo(p)[0]!.responsavelNome, undefined);
 });

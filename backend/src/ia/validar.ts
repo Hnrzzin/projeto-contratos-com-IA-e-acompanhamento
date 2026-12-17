@@ -97,6 +97,17 @@ export function validarImportacao(v: unknown): DadosImportacao {
     });
     if (etapas.length > 0) saida.etapas = etapas;
   }
+  if (Array.isArray(o.etapasPontuais)) {
+    const pontuais = o.etapasPontuais.slice(0, 60).flatMap((e): NonNullable<DadosImportacao["etapasPontuais"]> => {
+      const x = e && typeof e === "object" ? (e as Record<string, unknown>) : {};
+      const nome = curto(x.nome, 160);
+      const data = dataOk(x.data);
+      const tipo = x.tipo === "interna" || x.tipo === "externa" ? x.tipo : undefined;
+      const modulo = curto(x.modulo, 80);
+      return nome && data && tipo ? [{ nome, data, tipo, ...(modulo ? { modulo } : {}) }] : [];
+    });
+    if (pontuais.length > 0) saida.etapasPontuais = pontuais;
+  }
   if (Object.keys(saida).length === 0) falha("nenhum dado básico reconhecido");
   return saida;
 }

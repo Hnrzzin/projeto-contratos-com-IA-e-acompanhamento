@@ -78,6 +78,7 @@ export function criarRepositorioAcomp(cfg: Config, f: typeof fetch = fetch): Rep
             etapas.push({
               modulo_id: idDoModulo.get(m.numero), numero: n, prazo, tipo: e.tipo, recorrencia: e.recorrencia ?? "nenhuma", serie_id: serie,
               nome: serie ? `${e.nome} — ${mes}/${a}` : e.nome, criterio_aceite: e.criterio ?? null, responsavel_nome: e.responsavelNome ?? null,
+              ...(e.concluida ? { concluida: true, concluida_em: new Date().toISOString(), concluida_por: "adm", concluida_em_nome_de: e.responsavelNome ?? null } : {}),
             });
           }
         }

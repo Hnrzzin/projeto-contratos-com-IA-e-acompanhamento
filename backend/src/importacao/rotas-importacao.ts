@@ -8,7 +8,7 @@ import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../e
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
 import { criarProvedorSimulado, criarServicoDados, type ServicoDados } from "../ia/servico.js";
 import { ErroDominio } from "../tipos.js";
-import type { EtapaNova, RepositorioAcomp, TipoEtapa } from "../acompanhamento/tipos-acomp.js";
+import type { EtapaNova, ModuloNovo, RepositorioAcomp, TipoEtapa } from "../acompanhamento/tipos-acomp.js";
 
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 
@@ -16,7 +16,9 @@ export interface DependenciasImportacao {
   agora?: () => number;
 }
 
-export interface EtapaModelo { nome: string; dia: number; tipo: TipoEtapa; responsavel: string }
+export interface EtapaModelo { nome: string; dia: number; tipo: TipoEtapa; responsavel: string | null }
+/** Etapa com data certa (entrega, validação, pagamento, marco); `concluida` = já foi feita (a administradora marca na importação). */
+export interface EtapaPontual { nome: string; data: string; tipo: TipoEtapa; modulo: string; concluida: boolean }
 export interface PedidoImportacao {
   titulo: string;
   empresa: string;
@@ -26,11 +28,14 @@ export interface PedidoImportacao {
   vigenciaFim: string;
   iniciarEm: string; // AAAA-MM
   etapas: EtapaModelo[];
+  pontuais: EtapaPontual[];
 }
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const dataValida = (s: string) => DATA.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+const MAX_PONTUAIS = 60;
+const MODULO_PADRAO = "Etapas do contrato";
 const MAX_REPETICOES = 60; // mesmo limite das etapas recorrentes existentes
 export const DIA_MAXIMO = 28;
 
@@ -69,12 +74,37 @@ export function validarPedido(b: unknown, agora: number): PedidoImportacao {
     const o = (e ?? {}) as Record<string, unknown>;
     const n = i + 1;
     const nome = texto(o.nome, `o nome da etapa ${n}`, 160)!;
-    const responsavel = texto(o.responsavel, `o responsável da etapa ${n}`, 80)!;
+    const responsavel = texto(o.responsavel, `o responsável da etapa ${n}`, 80, false);
     if (typeof o.dia !== "number" || !Number.isInteger(o.dia) || o.dia < 1 || o.dia > DIA_MAXIMO) throw new ErroDominio(`O dia da etapa ${n} deve ser de 1 a ${DIA_MAXIMO}.`, 422);
     if (o.tipo !== "interna" && o.tipo !== "externa") throw new ErroDominio(`Informe se a etapa ${n} é interna ou externa.`, 422);
     return { nome, dia: o.dia, tipo: o.tipo, responsavel };
   });
-  return { titulo, empresa, codigoReferencia, assinadoEm, vigenciaInicio, vigenciaFim, iniciarEm, etapas };
+  const brutasP = x.pontuais === undefined || x.pontuais === null ? [] : x.pontuais;
+  if (!Array.isArray(brutasP) || brutasP.length > MAX_PONTUAIS) throw new ErroDominio(`Informe até ${MAX_PONTUAIS} etapas com data.`, 422);
+  const pontuais = brutasP.map((e, i): EtapaPontual => {
+    const o = (e ?? {}) as Record<string, unknown>;
+    const n = i + 1;
+    const nome = texto(o.nome, `o nome da etapa com data ${n}`, 160)!;
+    if (typeof o.data !== "string" || !dataValida(o.data)) throw new ErroDominio(`Informe a data da etapa com data ${n} (AAAA-MM-DD).`, 422);
+    if (o.tipo !== "interna" && o.tipo !== "externa") throw new ErroDominio(`Informe se a etapa com data ${n} é interna ou externa.`, 422);
+    const modulo = texto(o.modulo, `o módulo da etapa com data ${n}`, 80, false) ?? MODULO_PADRAO;
+    return { nome, data: o.data, tipo: o.tipo, modulo, concluida: o.concluida === true };
+  });
+  return { titulo, empresa, codigoReferencia, assinadoEm, vigenciaInicio, vigenciaFim, iniciarEm, etapas, pontuais };
+}
+
+/** Módulos das etapas com data: um por nome de módulo (ordem de aparição), numerados a partir de `primeiro`. */
+export function modulosDasPontuais(p: PedidoImportacao, primeiro: number): ModuloNovo[] {
+  const nomes = [...new Set(p.pontuais.map((e) => e.modulo))];
+  return nomes.map((nome, i) => ({
+    numero: primeiro + i,
+    nome,
+    descricao: "Etapas com data prevista no contrato importado.",
+    etapas: p.pontuais
+      .filter((e) => e.modulo === nome)
+      .sort((a, b) => a.data.localeCompare(b.data))
+      .map((e): EtapaNova => ({ nome: e.nome, tipo: e.tipo, prazo: e.data, recorrencia: "nenhuma", ...(e.concluida ? { concluida: true } : {}) })),
+  }));
 }
 
 /** Monta o módulo recorrente mensal: do mês de início até o mês do fim da vigência (no máximo 60 repetições). */
@@ -85,7 +115,7 @@ export function etapasDoModelo(p: PedidoImportacao): EtapaNova[] {
   return p.etapas.map((e) => {
     const dd = String(e.dia).padStart(2, "0");
     const ultimo = new Date(Date.UTC(ai, mi - 1 + meses - 1, e.dia)).toISOString().slice(0, 10);
-    return { nome: e.nome, tipo: e.tipo, prazo: `${p.iniciarEm}-${dd}`, recorrencia: "mensal", ate: ultimo, responsavelNome: e.responsavel };
+    return { nome: e.nome, tipo: e.tipo, prazo: `${p.iniciarEm}-${dd}`, recorrencia: "mensal", ate: ultimo, ...(e.responsavel ? { responsavelNome: e.responsavel } : {}) };
   });
 }
 
@@ -115,7 +145,11 @@ export function registrarRotasImportacao(
   app.post("/adm/importacoes", async (req, resposta) => {
     await exigirAdm(req);
     const p = validarPedido(req.body, agora());
-    const modulo = { numero: 1, nome: "Rotina mensal", descricao: "Fluxo mensal do contrato importado.", etapas: etapasDoModelo(p) };
+    const etapasMensais = etapasDoModelo(p);
+    const modulos: ModuloNovo[] = [
+      ...(etapasMensais.length > 0 ? [{ numero: 1, nome: "Rotina mensal", descricao: "Fluxo mensal do contrato importado.", etapas: etapasMensais }] : []),
+      ...modulosDasPontuais(p, etapasMensais.length > 0 ? 2 : 1),
+    ];
     const c = await banco.criarContrato({
       titulo: p.titulo,
       empresa: p.empresa,
@@ -137,7 +171,7 @@ export function registrarRotasImportacao(
       if (await envio.espelhoDoCodigo(c.codigo)) throw new ErroDominio("Já existe um contrato com este código no banco. Nada foi alterado.", 409);
       const { contratoId } = await envio.garantirEspelho(c.codigo, p.titulo, p.empresa);
       await envio.marcarImportado(contratoId, { codigoReferencia: p.codigoReferencia, assinadoEm: p.assinadoEm, vigenciaInicio: p.vigenciaInicio, vigenciaFim: p.vigenciaFim });
-      if (modulo.etapas.length > 0) await acomp.criarEstrutura(contratoId, [modulo]);
+      if (modulos.length > 0) await acomp.criarEstrutura(contratoId, modulos);
       await acomp.confirmarAssinaturas(contratoId, new Date(agora()));
     } catch (e) {
       if (e instanceof ErroDominio) throw e;
