@@ -1,4 +1,5 @@
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Etiqueta } from "../componentes/ui";
 
@@ -7,7 +8,7 @@ type Etapa = {
   serieId: string | null; prazo: string | null; concluida: boolean; responsavel: { id: string; nome: string } | null; ultimaCobranca: string | null;
 };
 type Dados = { assinadoRecebido: boolean; confirmadaEm: string | null; gerado: boolean; funcionarios: { id: string; nome: string }[]; etapas: Etapa[] };
-type Cartao = { chave: string; etapa: Etapa; total: number; abertas: number };
+type Cartao = { chave: string; etapa: Etapa; total: number; abertas: number; ids: string[] };
 
 const dia = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "sem prazo");
 const REC = { mensal: "mensal", semanal: "semanal", nenhuma: "" } as const;
@@ -29,14 +30,14 @@ function cartoes(etapas: Etapa[]): Cartao[] {
       vistas.add(e.serieId);
       const serie = etapas.filter((x) => x.serieId === e.serieId);
       const abertas = serie.filter((x) => !x.concluida);
-      saida.push({ chave: e.serieId, etapa: abertas[0] ?? e, total: serie.length, abertas: abertas.length });
-    } else saida.push({ chave: e.id, etapa: e, total: 1, abertas: e.concluida ? 0 : 1 });
+      saida.push({ chave: e.serieId, etapa: abertas[0] ?? e, total: serie.length, abertas: abertas.length, ids: serie.map((x) => x.id) });
+    } else saida.push({ chave: e.id, etapa: e, total: 1, abertas: e.concluida ? 0 : 1, ids: [e.id] });
   }
   return saida;
 }
 
-function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar }: {
-  titulo: string; dica: string; lista: Cartao[]; funcionarios: { id: string; nome: string }[];
+function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: {
+  destaque: string | null; titulo: string; dica: string; lista: Cartao[]; funcionarios: { id: string; nome: string }[];
   mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void;
 }) {
   const colunas: { id: string | null; nome: string }[] = [{ id: null, nome: "Sem responsável" }, ...funcionarios];
@@ -58,8 +59,9 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar }: {
               className="flex min-h-[90px] w-[230px] shrink-0 flex-col gap-2 rounded-[8px] border border-nv-line bg-nv-panel p-2">
               <p className="text-[12px] font-semibold text-nv-ink">{col.nome}</p>
               {lista.filter((c) => (c.etapa.responsavel?.id ?? null) === col.id).map((c) => (
-                <div key={c.chave} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", c.etapa.id)}
-                  className="flex cursor-grab flex-col gap-1 rounded-[7px] border border-nv-line bg-white p-2 active:cursor-grabbing">
+                <div key={c.chave} id={`cartao-${c.etapa.id}`} data-destaque={destaque && c.ids.includes(destaque) ? "sim" : undefined} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", c.etapa.id)}
+                  className={`flex cursor-grab flex-col gap-1 rounded-[7px] border bg-white p-2 active:cursor-grabbing ${destaque && c.ids.includes(destaque) ? "border-nv-primary ring-2 ring-nv-primary" : "border-nv-line"}`}>
+                  {destaque && c.ids.includes(destaque) && <span className="w-fit rounded-full bg-nv-tint px-2 py-[2px] text-[11px] font-semibold text-nv-primary">Etapa do aviso</span>}
                   <p className="text-[12px] font-semibold text-nv-ink">{c.etapa.serieId ? c.etapa.nome.replace(/ — \d\d\/\d{4}$/, "") : c.etapa.nome}</p>
                   <p className="text-[11px] text-nv-muted">{`Módulo ${c.etapa.moduloNumero} · ${c.etapa.moduloNome}`}</p>
                   <div className="flex flex-wrap items-center gap-1">
@@ -96,6 +98,13 @@ export function Delegacao({ codigo }: { codigo: string }) {
   const { dados, erro } = useDados<Dados>(`${base}/acompanhamento`, versao);
   const [falha, setFalha] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [params] = useSearchParams();
+  const destaque = params.get("etapa");
+  const pronto = !!dados?.gerado;
+  useEffect(() => {
+    if (!destaque || !pronto) return;
+    document.querySelector('[data-destaque="sim"]')?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [destaque, pronto]);
   if (!dados) return <p role={erro ? "alert" : "status"} className="px-[18px] py-[13px] text-[12px] text-nv-muted">{erro ? erro.message : "Carregando…"}</p>;
 
   const agir = async (f: () => Promise<unknown>) => {
@@ -137,7 +146,7 @@ export function Delegacao({ codigo }: { codigo: string }) {
   const recorrentes = cartoes(dados.etapas.filter((e) => e.recorrencia !== "nenhuma"));
   const internas = cartoes(dados.etapas.filter((e) => e.recorrencia === "nenhuma" && e.tipo === "interna"));
   const externas = cartoes(dados.etapas.filter((e) => e.recorrencia === "nenhuma" && e.tipo === "externa"));
-  const p = { funcionarios: dados.funcionarios, mover, cobrar };
+  const p = { funcionarios: dados.funcionarios, mover, cobrar, destaque };
   return (
     <>
       <p className="px-[18px] pt-3 text-[12px] text-nv-muted">Arraste a etapa para o funcionário, ou escolha no seletor do cartão. Em etapa recorrente, a escolha vale para todas as repetições.</p>

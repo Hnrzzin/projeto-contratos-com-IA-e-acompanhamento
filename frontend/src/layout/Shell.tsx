@@ -4,6 +4,7 @@ import { MENU_BASE, MENU_ELABORACAO, type ItemMenu } from "../navegacao";
 import { Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Sino } from "../componentes/Sino";
 
 function Marca() {
   return (
@@ -90,9 +91,14 @@ export function Shell() {
   return (
     <div className="flex h-full bg-nv-bg">
       <BarraLateral />
-      <main className="flex min-w-0 flex-1 flex-col overflow-auto">
-        <Outlet />
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="relative z-30 flex shrink-0 items-center justify-end border-b border-nv-line bg-nv-bg px-6 py-2">
+          <Sino adm />
+        </header>
+        <main className="flex min-w-0 flex-1 flex-col overflow-auto">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
