@@ -5,6 +5,7 @@ import { simularIA, textoDoContrato } from "../pdf/ia-simulada.js";
 import { dadosComClausulasDoContrato, type DadosContrato } from "../pdf/modelo-contrato.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import { criarProvedorAnthropic } from "./anthropic.js";
+import { criarProvedorOpenRouter, MODELOS_OPENROUTER_PADRAO } from "./openrouter.js";
 import { ErroIA, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
 
 export function criarProvedorSimulado(): ProvedorIA {
@@ -16,9 +17,26 @@ export function criarProvedorSimulado(): ProvedorIA {
   };
 }
 
-/** IA real só com IA_ANTHROPIC=1 e a chave no ambiente (nomes das variáveis; valores nunca em arquivo). Senão, simulada. */
+/**
+ * Escolha do provedor pelo ambiente (nomes das variáveis; valores nunca em arquivo). Padrão: simulada.
+ *  - IA_PROVEDOR = simulada | anthropic | openrouter (tem prioridade quando definida);
+ *  - sem IA_PROVEDOR, vale o jeito antigo: IA_ANTHROPIC=1 + CHAVE_ANTHROPIC (+ MODELO_ANTHROPIC);
+ *  - openrouter: CHAVE_OPENROUTER, MODELOS_OPENROUTER (lista separada por vírgula, em ordem) e LIMITE_DIARIO_OPENROUTER (padrão 50).
+ * Escolhido um provedor real sem a chave, volta para a simulada.
+ */
 export function provedorDoAmbiente(env: NodeJS.ProcessEnv, registrar?: (e: EventoUso) => void): ProvedorIA {
-  if (env.IA_ANTHROPIC === "1" && env.CHAVE_ANTHROPIC) {
+  const escolhido = env.IA_PROVEDOR?.trim().toLowerCase() || (env.IA_ANTHROPIC === "1" ? "anthropic" : "simulada");
+  if (escolhido === "openrouter" && env.CHAVE_OPENROUTER) {
+    const lista = (env.MODELOS_OPENROUTER ?? "").split(",").map((m) => m.trim()).filter(Boolean);
+    const limite = Number(env.LIMITE_DIARIO_OPENROUTER);
+    return criarProvedorOpenRouter({
+      chave: env.CHAVE_OPENROUTER,
+      modelos: lista.length > 0 ? lista : [...MODELOS_OPENROUTER_PADRAO],
+      limiteDiario: Number.isInteger(limite) && limite > 0 ? limite : 50,
+      registrar,
+    });
+  }
+  if (escolhido === "anthropic" && env.CHAVE_ANTHROPIC) {
     return criarProvedorAnthropic({ chave: env.CHAVE_ANTHROPIC, modelo: env.MODELO_ANTHROPIC || "claude-sonnet-5-5", registrar });
   }
   return criarProvedorSimulado();
@@ -26,7 +44,7 @@ export function provedorDoAmbiente(env: NodeJS.ProcessEnv, registrar?: (e: Event
 
 export interface DadosDoContrato {
   dados: DadosContrato;
-  fonte: "simulada" | "anthropic";
+  fonte: "simulada" | "anthropic" | "openrouter";
 }
 
 export interface ServicoDados {
@@ -48,6 +66,7 @@ export function criarServicoDados(provedor: ProvedorIA): ServicoDados {
       try {
         return { dados: dadosComClausulasDoContrato(await p, c), fonte: provedor.nome };
       } catch (e) {
+        if (e instanceof ErroIA && e.limite) throw new ErroDominio("O limite diário gratuito da IA acabou. Tente de novo amanhã ou siga sem a IA.", 429);
         if (e instanceof ErroIA) throw new ErroDominio("A IA não conseguiu preparar os dados do contrato. Tente novamente em instantes.", 502);
         throw e;
       }

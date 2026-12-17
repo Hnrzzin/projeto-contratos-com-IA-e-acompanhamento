@@ -4,7 +4,7 @@ import { ErroApi, sessao, useDados } from "../api/backend";
 
 type Parte = { razaoSocial: string; cnpj?: string; representante?: string };
 type Resumo = {
-  codigo: string; fonte: "simulada" | "anthropic"; titulo: string; programa: string; contratada: Parte; contratante: Parte; valorTotal: string | null;
+  codigo: string; fonte: "simulada" | "anthropic" | "openrouter"; titulo: string; programa: string; contratada: Parte; contratante: Parte; valorTotal: string | null;
   pagamentos: { descricao: string; data: string; valor: string }[];
   modulos: { n: number; frente: string; abrangencia: string }[];
   cronograma: { n: number; entrega: string; data: string; validacao: string }[];
@@ -61,7 +61,7 @@ function ResumoContrato({ codigo }: { codigo: string }) {
   if (!r) return <p role={erro ? "alert" : "status"} className="text-[12px] text-nv-muted">{erro ? erro.message : "Carregando o resumo…"}</p>;
   return (
     <>
-      <p className="shrink-0 text-[11px] leading-4 text-nv-muted">{r.fonte === "anthropic" ? "Dados preparados pela IA (Claude) a partir do pedido e das cláusulas. Confira antes de enviar." : "Dados de simulação (IA simulada): a IA real ainda não está ligada neste ambiente."}</p>
+      <p className="shrink-0 text-[11px] leading-4 text-nv-muted">{r.fonte === "anthropic" ? "Dados preparados pela IA (Claude) a partir do pedido e das cláusulas. Confira antes de enviar." : r.fonte === "openrouter" ? "Dados preparados por IA gratuita (OpenRouter), de qualidade menor: confira tudo antes de enviar." : "Dados de simulação (IA simulada): a IA real ainda não está ligada neste ambiente."}</p>
       <Cartao titulo="PARTES">
         <Par r="Contratada" v={r.contratada.razaoSocial} />
         <Par r="Contratante" v={r.contratante.razaoSocial} />

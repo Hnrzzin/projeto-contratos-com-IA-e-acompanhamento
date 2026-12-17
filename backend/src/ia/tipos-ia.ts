@@ -15,15 +15,20 @@ export interface EntradaExtracao {
 
 export interface ResultadoIA<T> {
   dados: T;
-  fonte: "simulada" | "anthropic";
+  fonte: "simulada" | "anthropic" | "openrouter";
 }
 
 export interface ProvedorIA {
-  readonly nome: "simulada" | "anthropic";
+  readonly nome: "simulada" | "anthropic" | "openrouter";
   extrairDados(e: EntradaExtracao): Promise<DadosContrato>;
 }
 
-export class ErroIA extends Error {}
+/** `limite`: o limite diário gratuito acabou (todos os modelos recusaram por limite ou o contador local chegou ao teto). */
+export class ErroIA extends Error {
+  constructor(mensagem: string, public limite = false) {
+    super(mensagem);
+  }
+}
 
 export interface EventoUso {
   funcao: string;
