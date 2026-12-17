@@ -8,7 +8,8 @@ Somente Postgres/Supabase (usam `auth.users`, RLS e funções do Supabase). Sepa
 3. `20261216000003_corrige_gatilho_etapas_servico.sql` (A-28: USAGE no schema `privado` e EXECUTE em `eh_adm()` para a chave de serviço; criada na T-031, **aplicada só em Contrato-Testes; produção aguarda autorização**)
 4. `20261216000004_origem_codigo_contrato.sql` (campo `origem_codigo` para o espelho do contrato; **só Contrato-Testes; produção aguarda autorização**)
 5. `20261216000005_acompanhamento_delegacao.sql` (tipo/repetição das etapas, cobranças, confirmação das assinaturas; **só Contrato-Testes; produção aguarda autorização**)
-6. `testes/isolamento.sql` (termina em ROLLBACK; exige tabelas vazias; só no projeto de testes)
+6. `20261217000007_dados_empresa_novale.sql` (endereço e representante em `empresas`, para os perfis da Novale; **só Contrato-Testes; produção aguarda autorização**; reversão em `reverter/20261217000007_reverter.sql`)
+7. `testes/isolamento.sql` (termina em ROLLBACK; exige tabelas vazias; só no projeto de testes)
 
 ## Reversão
 `reverter/20261216000005_reverter.sql`, `reverter/20261216000004_reverter.sql`, `reverter/20261216000003_reverter.sql`, `reverter/20261216000002_reverter.sql` (retira acesso, mantém dados) e depois `reverter/20261216000001_reverter.sql` (apaga tabelas; só no projeto de testes). Em produção, reverter = nova migração corretiva.
