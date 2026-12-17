@@ -41,6 +41,8 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: 
   mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void;
 }) {
   const colunas: { id: string | null; nome: string }[] = [{ id: null, nome: "Sem responsável" }, ...funcionarios];
+  // Responsável só com nome (contrato importado, sem usuário) vem com id vazio: fica em "Sem responsável" e o nome aparece no cartão.
+  const idDe = (e: Etapa) => e.responsavel?.id || null;
   const soltar = (e: DragEvent, id: string | null) => {
     e.preventDefault();
     const etapa = e.dataTransfer.getData("text/plain");
@@ -58,7 +60,7 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: 
             <div key={col.id ?? "nenhum"} onDragOver={(e) => e.preventDefault()} onDrop={(e) => soltar(e, col.id)} aria-label={`${titulo}: ${col.nome}`}
               className="flex min-h-[90px] w-[230px] shrink-0 flex-col gap-2 rounded-[8px] border border-nv-line bg-nv-panel p-2">
               <p className="text-[12px] font-semibold text-nv-ink">{col.nome}</p>
-              {lista.filter((c) => (c.etapa.responsavel?.id ?? null) === col.id).map((c) => (
+              {lista.filter((c) => idDe(c.etapa) === col.id).map((c) => (
                 <div key={c.chave} id={`cartao-${c.etapa.id}`} data-destaque={destaque && c.ids.includes(destaque) ? "sim" : undefined} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", c.etapa.id)}
                   className={`flex cursor-grab flex-col gap-1 rounded-[7px] border bg-white p-2 active:cursor-grabbing ${destaque && c.ids.includes(destaque) ? "border-nv-primary ring-2 ring-nv-primary" : "border-nv-line"}`}>
                   {destaque && c.ids.includes(destaque) && <span className="w-fit rounded-full bg-nv-tint px-2 py-[2px] text-[11px] font-semibold text-nv-primary">Etapa do aviso</span>}
@@ -68,10 +70,11 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: 
                     <Etiqueta cor={c.etapa.tipo === "externa" ? "envio" : "neutra"}>{c.etapa.tipo === "externa" ? "Externa" : "Interna"}</Etiqueta>
                     {c.etapa.recorrencia !== "nenhuma" && <Etiqueta cor="roxa">{`Repete ${REC[c.etapa.recorrencia]}`}</Etiqueta>}
                   </div>
+                  {c.etapa.responsavel && !c.etapa.responsavel.id && <p className="text-[11px] text-nv-muted">{`Responsável informado: ${c.etapa.responsavel.nome} (sem usuário no sistema)`}</p>}
                   <p className="text-[11px] text-nv-muted">
                     {c.etapa.serieId ? `Próxima: ${dia(c.etapa.prazo)} · ${c.abertas} de ${c.total} em aberto` : `Prazo ${dia(c.etapa.prazo)}${c.etapa.concluida ? " · concluída" : ""}`}
                   </p>
-                  <select aria-label={`Responsável por ${c.etapa.nome}`} value={c.etapa.responsavel?.id ?? ""} onChange={(e) => mover(c.etapa.id, e.target.value || null)}
+                  <select aria-label={`Responsável por ${c.etapa.nome}`} value={idDe(c.etapa) ?? ""} onChange={(e) => mover(c.etapa.id, e.target.value || null)}
                     className="rounded-[6px] border border-nv-btn-line bg-white px-2 py-1 text-[11px] text-nv-ink">
                     <option value="">Sem responsável</option>
                     {funcionarios.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}

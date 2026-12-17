@@ -216,8 +216,8 @@ export function DetalheContrato() {
       </div>
 
       {importado && (
-        <Bloco icone={FileUp} titulo="Contrato assinado (importado)">
-          <Linha rotulo="Origem">Contrato já assinado, cadastrado pela administradora</Linha>
+        <Bloco icone={FileUp} titulo="Contrato assinado (arquivo subido)">
+          <Linha rotulo="Origem">Arquivo assinado subido pela administradora; sem elaboração nem envio na plataforma</Linha>
           {c.codigoReferencia && <Linha rotulo="Código do contrato">{c.codigoReferencia}</Linha>}
           <Linha rotulo="Assinado em">{formatarData(c.assinadoEm ?? null)}</Linha>
           <Linha rotulo="Vigência">{`${formatarData(c.vigenciaInicio ?? null)} a ${formatarData(c.vigenciaAte ?? null)}`}</Linha>
@@ -234,12 +234,12 @@ export function DetalheContrato() {
         <Cronograma etapas={etapas} aoConcluir={concluir} ocupado={ocupado} />
       </Bloco>
 
-      {!importado && (
-        <>
       <Bloco icone={Users} titulo="Acompanhamento e delegação">
         <Delegacao codigo={c.codigo} />
       </Bloco>
 
+      {!importado && (
+        <>
       <Bloco icone={Send} titulo="Envio e assinatura">
         <EnvioAssinatura codigo={c.codigo} />
       </Bloco>

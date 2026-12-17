@@ -5,11 +5,11 @@ import { chamar, ErroApi } from "../api/backend";
 import { useContratos } from "../api/contratos";
 import { CabecalhoPagina, Pagina } from "../componentes/ui";
 
-/** Cadastro guiado de um contrato que já foi assinado: dados básicos, PDF assinado e cronograma mensal editável. Sem valores. */
+/** Cadastro guiado de um contrato que já foi assinado: dados básicos, PDF assinado e etapas recorrentes (modelo inicial editável). Sem valores. */
 
 type Linha = { nome: string; dia: string; tipo: "interna" | "externa"; responsavel: string };
 
-// Modelo inicial (fluxo mensal do contrato Century); tudo pode ser editado, removido ou acrescentado.
+// Modelo inicial das etapas recorrentes (fluxo mensal do contrato Century; dias da proposta por e-mail, C-06, ainda não confirmados): tudo pode ser editado, removido ou acrescentado.
 const MODELO: Linha[] = [
   { nome: "Relatório de usuários (envio interno)", dia: "3", tipo: "interna", responsavel: "Guilherme" },
   { nome: "Análise e aprovação do relatório pela contratante", dia: "8", tipo: "externa", responsavel: "Contratante" },
@@ -106,10 +106,10 @@ export function ImportarContrato() {
     if (!assinadoEm) return "Informe a data de assinatura.";
     if (!vigenciaInicio || !vigenciaFim) return "Informe o início e o fim da vigência.";
     if (vigenciaFim < vigenciaInicio) return "O fim da vigência não pode ser antes do início.";
-    if (!iniciarEm) return "Informe o mês em que o cronograma começa.";
+    if (!iniciarEm) return "Informe o mês da primeira repetição das etapas.";
     if (iniciarEm > vigenciaFim.slice(0, 7)) return "O cronograma começa depois do fim da vigência.";
     if (!arquivo && !criado) return "Anexe o PDF do contrato assinado.";
-    if (linhas.length === 0) return "Deixe ao menos uma etapa no cronograma.";
+    if (linhas.length === 0) return "Deixe ao menos uma etapa recorrente.";
     for (const [i, l] of linhas.entries()) {
       const n = i + 1;
       if (!l.nome.trim()) return `Escreva o nome da etapa ${n}.`;
@@ -157,7 +157,7 @@ export function ImportarContrato() {
       <CabecalhoPagina
         trilha="GESTÃO  /  IMPORTAR"
         titulo="Importar contrato existente"
-        subtitulo="Para contrato que já foi assinado: guarde o PDF e monte a rotina mensal de acompanhamento. Não peça valores nem dados bancários aqui."
+        subtitulo="Para contrato que já foi assinado: guarde o PDF e defina as etapas recorrentes de acompanhamento, iguais às dos demais contratos assinados. Não peça valores nem dados bancários aqui."
       />
 
       {criado && (
@@ -227,12 +227,12 @@ export function ImportarContrato() {
         </section>
 
         <fieldset disabled={!!criado} className="flex flex-col gap-4 rounded-[10px] border border-nv-line bg-white p-[18px]">
-          <legend className="px-1 text-[15px] font-semibold text-nv-ink">3. Rotina mensal de acompanhamento</legend>
+          <legend className="px-1 text-[15px] font-semibold text-nv-ink">3. Etapas recorrentes (modelo inicial)</legend>
           <p className="text-[12px] text-nv-muted">
             {sugeridos.has("etapas") && <strong className="mr-1 inline-flex items-center gap-1 text-nv-primary"><Sparkles size={12} aria-hidden="true" />Etapas sugeridas pela IA: confira e escolha os responsáveis.</strong>}
-            Cada etapa se repete todo mês, do mês de início até o fim da vigência. O dia vai de 1 a 28. Interna: a equipe faz. Externa: depende da outra parte (aparece como cobrança).
+            Modelo inicial editável: cada etapa vira uma etapa recorrente mensal, do mês da primeira repetição até o fim da vigência, como nos demais contratos assinados. Os dias do modelo vêm de uma proposta por e-mail ainda não confirmada: ajuste se preciso. O dia vai de 1 a 28. Interna: a equipe faz. Externa: depende da outra parte (aparece como cobrança). Depois de cadastrar, a edição e a delegação ficam em “Acompanhamento e delegação”, no detalhe do contrato.
           </p>
-          <Rotulo texto="Começar em (mês)" dica="Sugestão: o próximo mês.">
+          <Rotulo texto="Primeira repetição (mês)" dica="Sugestão: o próximo mês.">
             <input type="month" className={`${campo} max-w-[220px]`} value={iniciarEm} onChange={(e) => setIniciarEm(e.target.value)} />
           </Rotulo>
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
@@ -272,7 +272,7 @@ export function ImportarContrato() {
               className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50"
             >
               <Plus size={14} aria-hidden="true" />
-              Acrescentar etapa
+              Acrescentar etapa recorrente
             </button>
           </div>
         </fieldset>
