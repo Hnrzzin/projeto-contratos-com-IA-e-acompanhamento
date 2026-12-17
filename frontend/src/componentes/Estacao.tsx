@@ -29,17 +29,23 @@ export function PainelConversa({
   const [texto, setTexto] = useState("");
   const [anexo, setAnexo] = useState<AnexoLido | null>(null);
   const [lendo, setLendo] = useState(false);
+  const [enviando, setEnviando] = useState(false);
   const [erroAnexo, setErroAnexo] = useState<string | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
   const ativo = !!onEnviar && !desabilitado;
-  const podeEnviar = ativo && !lendo && (!!texto.trim() || !!anexo);
+  const podeEnviar = ativo && !lendo && !enviando && (!!texto.trim() || !!anexo);
   const enviar = async () => {
     const t = texto.trim();
     if (!podeEnviar) return;
     const a = anexo ?? undefined;
     setTexto("");
     setAnexo(null);
-    await onEnviar?.(t, a);
+    setEnviando(true);
+    try {
+      await onEnviar?.(t, a);
+    } finally {
+      setEnviando(false);
+    }
   };
   const escolher = async (arquivo: File | undefined) => {
     if (!arquivo) return;
@@ -121,6 +127,7 @@ export function PainelConversa({
             </button>
           </div>
         </div>
+        {enviando && <p role="status" aria-live="polite" className="text-[11px] leading-4 font-semibold text-nv-primary">Enviando e aguardando o assistente… pode levar até 2 minutos. Não envie de novo.</p>}
         <p className="text-[10px] leading-[14px] text-nv-muted">Revise as informações sugeridas antes de confirmar o contrato.</p>
       </div>
     </section>
