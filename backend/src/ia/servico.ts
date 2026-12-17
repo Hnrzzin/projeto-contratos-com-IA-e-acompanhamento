@@ -7,7 +7,7 @@ import { ErroDominio, type Contrato } from "../tipos.js";
 import { criarProvedorAnthropic } from "./anthropic.js";
 import { extrairTexto } from "../documentos/extrair-texto.js";
 import { criarProvedorOpenRouter, MODELOS_OPENROUTER_PADRAO } from "./openrouter.js";
-import { ErroIA, type DadosImportacao, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
+import { ErroIA, type MinutaIA, type DadosImportacao, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
 
 export function criarProvedorSimulado(): ProvedorIA {
   return {
@@ -52,12 +52,27 @@ export interface ServicoDados {
   dadosDoContrato(c: Contrato): Promise<DadosDoContrato>;
   /** Sugere os dados básicos de um contrato assinado a partir do PDF; guarda por hash (o mesmo PDF não gasta outro pedido). */
   sugerirImportacao?(pdf: Buffer): Promise<DadosImportacao>;
+  /** Primeira minuta pela IA real; ausente com a IA simulada. Falha vira ErroDominio (a rota cai na minuta simulada). Cada chamada gasta pedidos. */
+  elaborarMinuta?(entrada: { mensagem: string; anexo?: string }): Promise<MinutaIA>;
 }
 
 export function criarServicoDados(provedor: ProvedorIA): ServicoDados {
   const cache = new Map<string, Promise<DadosContrato>>();
   const cacheImportacao = new Map<string, Promise<DadosImportacao>>();
   return {
+    ...(provedor.elaborarMinuta
+      ? {
+          async elaborarMinuta(entrada: { mensagem: string; anexo?: string }) {
+            try {
+              return await provedor.elaborarMinuta!(entrada);
+            } catch (e) {
+              if (e instanceof ErroIA && e.limite) throw new ErroDominio("O limite diário gratuito da IA acabou.", 429);
+              if (e instanceof ErroIA) throw new ErroDominio("A IA não conseguiu montar a minuta agora.", 502);
+              throw e;
+            }
+          },
+        }
+      : {}),
     async sugerirImportacao(pdf) {
       if (!provedor.extrairImportacao) throw new ErroDominio("A leitura do PDF por IA não está ligada neste ambiente. Preencha os dados à mão.", 409);
       const chave = createHash("sha256").update(pdf).digest("hex");

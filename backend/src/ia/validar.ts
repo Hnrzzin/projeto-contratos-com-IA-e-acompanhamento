@@ -1,6 +1,6 @@
 // Valida o JSON devolvido pela IA. Nada vindo da IA chega ao PDF, à tela ou ao banco sem passar por aqui.
 import type { DadosContrato, Parte } from "../pdf/modelo-contrato.js";
-import { ErroIA, type DadosImportacao } from "./tipos-ia.js";
+import { ErroIA, type DadosImportacao, type MinutaIA } from "./tipos-ia.js";
 
 const falha = (m: string): never => {
   throw new ErroIA(`Resposta da IA fora do formato: ${m}`);
@@ -99,4 +99,20 @@ export function validarImportacao(v: unknown): DadosImportacao {
   }
   if (Object.keys(saida).length === 0) falha("nenhum dado básico reconhecido");
   return saida;
+}
+
+/** Valida a primeira minuta: título, empresa e de 1 a 8 cláusulas com título e texto; qualquer falha recusa a resposta (a rota volta à minuta simulada). */
+export function validarMinuta(v: unknown): MinutaIA {
+  const o = obj(v, "minuta");
+  const clausulas = lista(o.clausulas, "clausulas", 8).map((c, i) => {
+    const x = obj(c, `clausulas[${i}]`);
+    return { titulo: texto(x.titulo, `clausulas[${i}].titulo`, 120, true)!, texto: texto(x.texto, `clausulas[${i}].texto`, 1500, true)! };
+  });
+  if (clausulas.length === 0) falha("é preciso ao menos uma cláusula");
+  return {
+    titulo: texto(o.titulo, "titulo", 200, true)!,
+    empresa: texto(o.empresa, "empresa", 200) ?? "Empresa a definir",
+    clausulas,
+    resposta: texto(o.resposta, "resposta", 600) ?? "Preparei uma minuta inicial. Revise as cláusulas no painel ao lado.",
+  };
 }

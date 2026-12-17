@@ -43,8 +43,11 @@ function mensagemComAnexo(v: unknown, anexo: AnexoLido | null): string {
   return textoValido(v);
 }
 
-/** Resposta do assistente: o conteúdo do anexo é usado só localmente (escolha do modelo de minuta); não vai a provedor de IA. */
-const avisoAnexo = (a: AnexoLido) => ` Li o anexo "${a.arquivo}" (${a.texto.length.toLocaleString("pt-BR")} caracteres) e usei o conteúdo para montar e organizar a minuta.`;
+/** Aviso do anexo na resposta. Com a IA real, o texto do anexo foi enviado ao provedor; no modelo simulado ele só foi lido no computador e ajudou a escolher o modelo de minuta. */
+const avisoAnexo = (a: AnexoLido, comIA = false) =>
+  comIA
+    ? ` Usei o anexo "${a.arquivo}" (${a.texto.length.toLocaleString("pt-BR")} caracteres) para montar a minuta; confira cada cláusula.`
+    : ` Li o anexo "${a.arquivo}" (${a.texto.length.toLocaleString("pt-BR")} caracteres) no computador, mas o assistente está no modo simulado: o anexo só ajudou a escolher o modelo de minuta.`;
 
 function textoValido(v: unknown): string {
   if (typeof v !== "string" || v.trim().length === 0 || v.length > 2000) throw new ErroDominio("Informe uma mensagem de até 2000 caracteres.", 422);
@@ -111,8 +114,18 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   app.post<{ Body: { mensagem?: unknown; anexo?: unknown } }>("/elaboracoes", async (req, resposta) => {
     const anexo = anexoValido(req.body?.anexo);
     const texto = mensagemComAnexo(req.body?.mensagem, anexo);
-    const minuta = montarMinuta(anexo ? `${texto}\n${anexo.texto}` : texto);
-    const resp = (await responderAssistente(texto, 0)) + (anexo ? avisoAnexo(anexo) : "");
+    // Só a primeira minuta usa a IA real (se ligada); qualquer falha ou limite volta ao modelo simulado, dizendo isso na resposta.
+    let minuta = montarMinuta(anexo ? `${texto}\n${anexo.texto}` : texto);
+    let resp = (await responderAssistente(texto, 0)) + (anexo ? avisoAnexo(anexo) : "");
+    if (servicoDados?.elaborarMinuta) {
+      try {
+        const ia = await servicoDados.elaborarMinuta({ mensagem: texto, anexo: anexo?.texto });
+        minuta = { titulo: ia.titulo, empresa: ia.empresa, clausulas: ia.clausulas.map((c, i) => ({ numero: String(i + 1).padStart(2, "0"), titulo: c.titulo, texto: c.texto, estado: "Pendente" as const })) };
+        resp = ia.resposta + (anexo ? avisoAnexo(anexo, true) : "");
+      } catch {
+        resp = `A IA não respondeu agora (limite diário ou instabilidade), então usei um modelo de minuta simulado. ${resp}`;
+      }
+    }
     const mensagens: Mensagem[] = [
       { papel: "usuario", autor: AUTOR_USUARIO, hora: hora(), texto, ...(anexo ? { anexo: { arquivo: anexo.arquivo, tamanho: anexo.tamanho } } : {}) },
       { papel: "assistente", autor: AUTOR_IA, hora: hora(), texto: resp },

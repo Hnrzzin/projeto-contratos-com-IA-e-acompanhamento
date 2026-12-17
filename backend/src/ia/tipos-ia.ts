@@ -29,11 +29,22 @@ export interface DadosImportacao {
   etapas?: { nome: string; dia: number; tipo: "interna" | "externa" }[];
 }
 
+/** Primeira minuta proposta pela IA na elaboração: só PROPÕE; vira cláusulas "Pendente" para revisão humana. */
+export interface MinutaIA {
+  titulo: string;
+  empresa: string;
+  clausulas: { titulo: string; texto: string }[];
+  /** Resposta curta ao usuário (até 600 caracteres). */
+  resposta: string;
+}
+
 export interface ProvedorIA {
   readonly nome: "simulada" | "anthropic" | "openrouter";
   extrairDados(e: EntradaExtracao): Promise<DadosContrato>;
   /** Opcional: sugere os dados básicos de um contrato já assinado a partir do TEXTO do documento (lido localmente; o arquivo não vai ao provedor). */
   extrairImportacao?(texto: string): Promise<DadosImportacao>;
+  /** Opcional: monta a primeira minuta (título, empresa, cláusulas) a partir da mensagem e do texto do anexo (lido localmente). Só dados fictícios/anonimizados. */
+  elaborarMinuta?(entrada: { mensagem: string; anexo?: string }): Promise<MinutaIA>;
 }
 
 /** `limite`: o limite diário gratuito acabou (todos os modelos recusaram por limite ou o contador local chegou ao teto). */

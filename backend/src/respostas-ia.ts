@@ -1,7 +1,6 @@
 import type { Clausula } from "./tipos.js";
 
-// Respostas prontas (mocks). Por padrão não há chamada a nenhum modelo.
-// Modo real (desligado por padrão): IA_REAL=1 + CHAVE_OPENROUTER + MODELO_OPENROUTER. Só com dados fictícios (D-30).
+// Respostas prontas (simuladas). Nenhuma chamada a modelo aqui; a IA real da primeira minuta fica em ia/ (D-30: só dados fictícios).
 
 export type Minuta = { titulo: string; empresa: string; clausulas: Clausula[] };
 
@@ -67,30 +66,7 @@ const SEQUENCIA = [
   "Registrado. A minuta continua em Contexto e minuta até você avançar.",
 ];
 
-/** Resposta do assistente: mock por padrão; modelo real só se IA_REAL=1. */
-export async function responderAssistente(texto: string, indice: number): Promise<string> {
-  if (process.env.IA_REAL === "1" && process.env.CHAVE_OPENROUTER && process.env.MODELO_OPENROUTER) {
-    try {
-      const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${process.env.CHAVE_OPENROUTER}` },
-        body: JSON.stringify({
-          model: process.env.MODELO_OPENROUTER,
-          messages: [
-            { role: "system", content: "Você é o assistente de elaboração de contratos. Use apenas dados fictícios. Responda em português do Brasil, em até 3 frases." },
-            { role: "user", content: texto },
-          ],
-        }),
-        signal: AbortSignal.timeout(15000),
-      });
-      if (r.ok) {
-        const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
-        const c = j.choices?.[0]?.message?.content;
-        if (c) return c;
-      }
-    } catch {
-      // cai no mock
-    }
-  }
+/** Resposta do assistente: sempre pronta (sem chamada a modelo). A IA real só atua na primeira minuta (ver /elaboracoes). */
+export async function responderAssistente(_texto: string, indice: number): Promise<string> {
   return SEQUENCIA[Math.min(indice, SEQUENCIA.length - 1)];
 }
