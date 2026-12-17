@@ -16,3 +16,24 @@ backend/dados/
 
 # Pasta temporária de instalação de skill do Codex
 .codex-skill-install-temp-*/
+
+# Material interno e de apoio (nunca versionar; repositorio publico)
+/docs/
+/CLAUDE.md
+/.claude/
+/servico-ia/
+/entregas/
+/teste.py
+/ideia_do_front*/
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# PDFs de contratos (nenhum PDF versionado hoje)
+*.pdf
+
+# Dependencias e builds
+node_modules/
+dist/
