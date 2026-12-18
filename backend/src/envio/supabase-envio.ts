@@ -51,6 +51,10 @@ export function criarRepositorioEnvio(cfg: Config, f: typeof fetch = fetch): Rep
       });
       if (!r.ok) throw new Error(`Falha ao marcar o contrato importado (HTTP ${r.status}).`);
     },
+    async arquivarEspelho(contratoId) {
+      const r = await rest(`/contratos?id=eq.${q(contratoId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ativo: false }) });
+      if (!r.ok) throw new Error(`Falha ao arquivar o contrato (HTTP ${r.status}).`);
+    },
     async perfilNovale(contratoId) {
       const l = await ler(`/contratos?id=eq.${q(contratoId)}&select=perfil:empresas!empresa_novale_id(id,nome,cnpj,endereco,representante)&limit=1`, "consultar o perfil da Novale");
       return l[0]?.perfil ?? null;

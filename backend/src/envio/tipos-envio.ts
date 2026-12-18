@@ -25,6 +25,8 @@ export interface RepositorioEnvio {
   /** Marca o contrato espelhado como importado e grava os dados básicos digitados (sem valores). */
   marcarImportado(contratoId: string, d: { codigoReferencia: string | null; assinadoEm: string; vigenciaInicio: string; vigenciaFim: string }): Promise<void>;
   dados(contratoId: string): Promise<DadosEnvio>;
+  /** Contrato arquivado: o espelho fica inativo, e suas etapas saem das listas e avisos (nada é apagado). */
+  arquivarEspelho(contratoId: string): Promise<void>;
   perfilNovale(contratoId: string): Promise<PerfilNovale | null>;
   /** Grava o perfil do contrato (null tira). Só aceita empresa do tipo "novale". */
   definirPerfilNovale(contratoId: string, perfilId: string | null): Promise<"ok" | "perfil_invalido">;

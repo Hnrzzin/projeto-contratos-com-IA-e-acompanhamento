@@ -187,7 +187,21 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     ]);
   });
 
-  app.post<{ Params: { codigo: string } }>("/contratos/:codigo/arquivar", async (req) => banco.arquivar(req.params.codigo));
+  app.post<{ Params: { codigo: string } }>("/contratos/:codigo/arquivar", async (req) => {
+    // Arquivar também grava no Postgres (chave de serviço): com login ligado, só o ADM.
+    if (identificar) {
+      const q = await identificar(req);
+      if (!q) throw new ErroDominio("Sessão inválida ou expirada.", 401);
+      if (q.papel !== "adm") throw new ErroDominio("Acesso restrito ao administrador.", 403);
+    }
+    const c = await banco.buscarContrato(req.params.codigo);
+    // O espelho vai primeiro: se falhar, o contrato segue ativo aqui e dá para tentar de novo.
+    if (c && c.elaboracao !== "Arquivada" && envio) {
+      const espelho = await envio.repositorio.espelhoDoCodigo(c.codigo);
+      if (espelho) await envio.repositorio.arquivarEspelho(espelho.contratoId);
+    }
+    return banco.arquivar(req.params.codigo);
+  });
   app.post<{ Params: { codigo: string } }>("/contratos/:codigo/avancar-etapa", async (req) => banco.avancarEtapa(req.params.codigo));
   app.post<{ Params: { codigo: string } }>("/contratos/:codigo/avancar-situacao", async (req) => banco.avancarSituacao(req.params.codigo));
   app.post<{ Params: { codigo: string; numero: string } }>("/contratos/:codigo/clausulas/:numero/aprovar", async (req) =>

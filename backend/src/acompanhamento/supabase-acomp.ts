@@ -168,7 +168,7 @@ export function criarRepositorioAcomp(cfg: Config, f: typeof fetch = fetch): Rep
       const filtro = funcionarioId ? `&atribuicoes.funcionario_id=eq.${q(funcionarioId)}` : "";
       const join = funcionarioId ? "atribuicoes!inner(funcionarios(id,nome))" : "atribuicoes(funcionarios(id,nome))";
       const campos = CAMPOS.replace("atribuicoes(funcionarios(id,nome))", join);
-      const l = await ler<Linha[]>(`/etapas?concluida=eq.false&prazo=not.is.null&select=${campos},modulos(numero,nome,contratos(codigo,origem_codigo))${filtro}&order=prazo`);
+      const l = await ler<Linha[]>(`/etapas?concluida=eq.false&prazo=not.is.null&select=${campos},modulos!inner(numero,nome,contratos!inner(codigo,origem_codigo))&modulos.contratos.ativo=eq.true${filtro}&order=prazo`);
       return l.map((e): EtapaAberta => ({ ...paraLinha(e), contrato: e.modulos.contratos?.origem_codigo ?? e.modulos.contratos?.codigo ?? "" }));
     },
   };

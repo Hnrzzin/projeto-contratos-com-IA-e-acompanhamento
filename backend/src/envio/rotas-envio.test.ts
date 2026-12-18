@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inflateSync } from "node:zlib";
+import { criarRepositorioAcomp } from "../acompanhamento/supabase-acomp.js";
+import { criarRepositorioGestao } from "../gestao/supabase-gestao.js";
 import { criarApp } from "../app.js";
 import { criarProvedorSimulado, criarServicoDados } from "../ia/servico.js";
 import { ErroDominio } from "../tipos.js";
@@ -24,9 +26,11 @@ function montar(opcoes: { falhaArmazenamento?: boolean; servico?: ServicoDados }
   const arquivos = new Map<string, Buffer>();
   const PERFIL = { id: "22222222-2222-4222-8222-222222222222", nome: "Novale Filial Teste Ltda.", cnpj: "11.111.111/0001-11", endereco: "Rua Fictícia, 1", representante: "Rita Teste" };
   let perfilDoContrato: string | null = null;
+  const arquivados: string[] = [];
   let seq = 0;
 
   const envio: RepositorioEnvio = {
+    async arquivarEspelho(id) { arquivados.push(id); },
     async perfilNovale() { return perfilDoContrato === PERFIL.id ? PERFIL : null; },
     async definirPerfilNovale(_c, id) { if (id !== null && id !== PERFIL.id) return "perfil_invalido"; perfilDoContrato = id; return "ok"; },
     async espelhoDoCodigo(c) { return espelhos.get(c) ?? null; },
@@ -76,7 +80,7 @@ function montar(opcoes: { falhaArmazenamento?: boolean; servico?: ServicoDados }
     app.inject({ method: "PUT", url: `/adm/contratos/${codigo}/pdf`, headers: { ...cab, "content-type": tipo, "x-nome-arquivo": encodeURIComponent("Contrato açaí.pdf") }, payload: corpo });
   const link = (codigo: string, corpo: object = {}) => app.inject({ method: "POST", url: `/adm/contratos/${codigo}/link`, headers: h, payload: corpo });
   const estado = (codigo: string, cab = h) => app.inject({ method: "GET", url: `/adm/contratos/${codigo}/envio`, headers: cab });
-  return { app, h, PERFIL, pdf, link, estado, espelhos, pdfs, assinados, links, arquivos, criacoes: () => criacoes, avancar: (ms: number) => (agora += ms) };
+  return { app, h, arquivados, PERFIL, pdf, link, estado, espelhos, pdfs, assinados, links, arquivos, criacoes: () => criacoes, avancar: (ms: number) => (agora += ms) };
 }
 
 test("sem login 401 e funcionário 403 em todas as rotas de envio", async () => {
@@ -250,4 +254,30 @@ test("perfil da Novale por contrato: só ADM, só aprovado, e vira a CONTRATADA 
 
   assert.equal((await por(null)).statusCode, 200);
   assert.notEqual((await resumo()).contratada.razaoSocial, PERFIL.nome);
+});
+
+test("arquivar: só o ADM, e desativa o contrato espelhado (tira etapas e avisos)", async () => {
+  const { app, h, pdf, arquivados } = montar();
+  const url = "/contratos/CTR-002/arquivar";
+  await pdf("CTR-002");
+  assert.equal((await app.inject({ method: "POST", url })).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url, headers: { authorization: "Bearer tok-func" } })).statusCode, 403);
+  assert.deepEqual(arquivados, []);
+  assert.equal((await app.inject({ method: "POST", url, headers: h })).statusCode, 200);
+  assert.deepEqual(arquivados, [CID]);
+  assert.equal((await app.inject({ method: "POST", url, headers: h })).statusCode, 409);
+  assert.equal((await app.inject({ method: "POST", url: "/contratos/CTR-001/arquivar", headers: h })).statusCode, 200, "sem espelho também arquiva");
+});
+
+test("listas de etapas ignoram contrato arquivado", async () => {
+  const urls: string[] = [];
+  const f = (async (u: string) => { urls.push(decodeURIComponent(u)); return new Response("[]"); }) as typeof fetch;
+  const cfg = { url: "http://x.invalid", chavePublica: "p", chaveServico: "s" };
+  const gestao = criarRepositorioGestao(cfg, f);
+  await criarRepositorioAcomp(cfg, f).abertas();
+  await gestao.etapasDoFuncionario("f1");
+  await gestao.acompanhamento();
+  await gestao.modulos();
+  assert.equal(urls.length, 5);
+  for (const u of urls) assert.match(u, /contratos!inner\([^)]*\).*contratos\.ativo=eq\.true/, u);
 });
