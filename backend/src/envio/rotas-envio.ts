@@ -19,6 +19,8 @@ export interface DependenciasEnvio {
   agora?: () => number;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function nomeSeguro(v: unknown): string {
   let s = typeof v === "string" ? v : "";
   try {
@@ -61,12 +63,39 @@ export function registrarRotasEnvio(
   const estadoDoLink = (l: { expiraEm: string; revogadoEm: string | null; desativadoEm: string | null }): EstadoLink =>
     l.desativadoEm ? "usado" : l.revogadoEm ? "revogado" : new Date(l.expiraEm).getTime() <= agora() ? "vencido" : "ativo";
 
+  /** Dados do contrato com o perfil da Novale escolhido no lugar da CONTRATADA. */
+  async function dadosComPerfil(c: Contrato) {
+    const r = await servicoDados.dadosDoContrato(c);
+    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    const p = espelho ? await repo.perfilNovale(espelho.contratoId) : null;
+    if (!p) return r;
+    return { ...r, dados: { ...r.dados, contratada: { razaoSocial: p.nome, cnpj: p.cnpj ?? "", endereco: p.endereco ?? "", representante: p.representante ?? "" } } };
+  }
+
+  app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/perfil-novale", async (req) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    return { perfilId: espelho ? ((await repo.perfilNovale(espelho.contratoId))?.id ?? null) : null };
+  });
+
+  app.put<{ Params: { codigo: string }; Body: { perfilId?: unknown } }>("/adm/contratos/:codigo/perfil-novale", async (req) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    exigirAprovado(c);
+    const id = req.body?.perfilId;
+    if (id !== null && (typeof id !== "string" || !UUID.test(id))) throw new ErroDominio("Perfil inválido.", 422);
+    const { contratoId } = await repo.garantirEspelho(c.codigo, c.titulo, c.empresa);
+    if ((await repo.definirPerfilNovale(contratoId, id)) === "perfil_invalido") throw new ErroDominio("Perfil inválido.", 422);
+    return { perfilId: id };
+  });
+
   // PDF gerado pelo sistema no modelo da Novale, a partir das cláusulas aprovadas (provisório até a T-002).
   app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/pdf-gerado", async (req, resposta) => {
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
     exigirAprovado(c);
-    const { dados } = await servicoDados.dadosDoContrato(c);
+    const { dados } = await dadosComPerfil(c);
     return resposta
       .header("Content-Type", "application/pdf")
       .header("Content-Disposition", `attachment; filename="${c.codigo}.pdf"`)
@@ -78,7 +107,7 @@ export function registrarRotasEnvio(
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
     exigirAprovado(c);
-    const { dados: d, fonte } = await servicoDados.dadosDoContrato(c);
+    const { dados: d, fonte } = await dadosComPerfil(c);
     const falta = (rotulo: string, v?: string) => (v && v.trim() ? [] : [rotulo]);
     return {
       codigo: c.codigo,

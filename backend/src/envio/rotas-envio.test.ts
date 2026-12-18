@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { inflateSync } from "node:zlib";
 import { criarApp } from "../app.js";
 import { criarProvedorSimulado, criarServicoDados } from "../ia/servico.js";
 import { ErroDominio } from "../tipos.js";
@@ -21,9 +22,13 @@ function montar(opcoes: { falhaArmazenamento?: boolean; servico?: ServicoDados }
   const assinados: Array<{ versao: number; caminho: string; nome: string; hash: string }> = [];
   const links: Array<LinkEmpresa & { hash: string }> = [];
   const arquivos = new Map<string, Buffer>();
+  const PERFIL = { id: "22222222-2222-4222-8222-222222222222", nome: "Novale Filial Teste Ltda.", cnpj: "11.111.111/0001-11", endereco: "Rua Fictícia, 1", representante: "Rita Teste" };
+  let perfilDoContrato: string | null = null;
   let seq = 0;
 
   const envio: RepositorioEnvio = {
+    async perfilNovale() { return perfilDoContrato === PERFIL.id ? PERFIL : null; },
+    async definirPerfilNovale(_c, id) { if (id !== null && id !== PERFIL.id) return "perfil_invalido"; perfilDoContrato = id; return "ok"; },
     async espelhoDoCodigo(c) { return espelhos.get(c) ?? null; },
     async garantirEspelho(c) {
       if (!espelhos.has(c)) { criacoes++; espelhos.set(c, { contratoId: CID, empresaId: "e1" }); }
@@ -71,7 +76,7 @@ function montar(opcoes: { falhaArmazenamento?: boolean; servico?: ServicoDados }
     app.inject({ method: "PUT", url: `/adm/contratos/${codigo}/pdf`, headers: { ...cab, "content-type": tipo, "x-nome-arquivo": encodeURIComponent("Contrato açaí.pdf") }, payload: corpo });
   const link = (codigo: string, corpo: object = {}) => app.inject({ method: "POST", url: `/adm/contratos/${codigo}/link`, headers: h, payload: corpo });
   const estado = (codigo: string, cab = h) => app.inject({ method: "GET", url: `/adm/contratos/${codigo}/envio`, headers: cab });
-  return { app, h, pdf, link, estado, espelhos, pdfs, assinados, links, arquivos, criacoes: () => criacoes, avancar: (ms: number) => (agora += ms) };
+  return { app, h, PERFIL, pdf, link, estado, espelhos, pdfs, assinados, links, arquivos, criacoes: () => criacoes, avancar: (ms: number) => (agora += ms) };
 }
 
 test("sem login 401 e funcionário 403 em todas as rotas de envio", async () => {
@@ -220,4 +225,29 @@ test("a IA real alimenta a prévia e o resumo; falha da IA vira 502 sem derrubar
   const e = await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/resumo", headers: h });
   assert.equal(e.statusCode, 502);
   assert.doesNotMatch(e.body, /anthropic|HTTP|chave/i);
+});
+
+test("perfil da Novale por contrato: só ADM, só aprovado, e vira a CONTRATADA no resumo e no PDF", async () => {
+  const { app, h, PERFIL, espelhos } = montar();
+  const url = "/adm/contratos/CTR-002/perfil-novale";
+  const por = (perfilId: unknown, codigo = "CTR-002") => app.inject({ method: "PUT", url: `/adm/contratos/${codigo}/perfil-novale`, headers: h, payload: { perfilId } });
+  const resumo = async () => (await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/resumo", headers: h })).json();
+
+  assert.equal((await app.inject({ method: "GET", url })).statusCode, 401);
+  assert.equal((await app.inject({ method: "PUT", url, headers: { authorization: "Bearer tok-func" }, payload: { perfilId: PERFIL.id } })).statusCode, 403);
+  assert.deepEqual((await app.inject({ method: "GET", url, headers: h })).json(), { perfilId: null });
+  assert.equal(espelhos.size, 0, "consultar não cria nada");
+  assert.equal((await por(PERFIL.id, "CTR-001")).statusCode, 409);
+  assert.equal((await por("nao-e-id")).statusCode, 422);
+  assert.equal((await por("33333333-3333-4333-8333-333333333333")).statusCode, 422);
+
+  assert.equal((await por(PERFIL.id)).statusCode, 200);
+  assert.deepEqual((await app.inject({ method: "GET", url, headers: h })).json(), { perfilId: PERFIL.id });
+  assert.deepEqual((await resumo()).contratada, { razaoSocial: PERFIL.nome, cnpj: PERFIL.cnpj, endereco: PERFIL.endereco, representante: PERFIL.representante });
+  const pdf = await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/pdf-gerado", headers: h });
+  const paginas = [...pdf.rawPayload.toString("latin1").matchAll(/stream\n([\s\S]*?)\nendstream/g)].map((m) => inflateSync(Buffer.from(m[1]!, "latin1")).toString("latin1")).join("");
+  assert.ok(paginas.includes(PERFIL.cnpj), "o CNPJ do perfil sai no PDF");
+
+  assert.equal((await por(null)).statusCode, 200);
+  assert.notEqual((await resumo()).contratada.razaoSocial, PERFIL.nome);
 });

@@ -13,6 +13,9 @@ export interface DadosEnvio {
   assinado: { nome: string; versao: number; em: string; hash: string | null } | null;
 }
 
+/** Perfil da Novale (um dos CNPJs do grupo) escolhido para assinar o contrato. */
+export interface PerfilNovale { id: string; nome: string; cnpj: string | null; endereco: string | null; representante: string | null }
+
 /** Acesso ao Postgres para o espelho do contrato e seus documentos (chave de serviço, só no backend). */
 export interface RepositorioEnvio {
   /** Procura o contrato espelhado pelo código da elaboração; não cria. */
@@ -22,6 +25,9 @@ export interface RepositorioEnvio {
   /** Marca o contrato espelhado como importado e grava os dados básicos digitados (sem valores). */
   marcarImportado(contratoId: string, d: { codigoReferencia: string | null; assinadoEm: string; vigenciaInicio: string; vigenciaFim: string }): Promise<void>;
   dados(contratoId: string): Promise<DadosEnvio>;
+  perfilNovale(contratoId: string): Promise<PerfilNovale | null>;
+  /** Grava o perfil do contrato (null tira). Só aceita empresa do tipo "novale". */
+  definirPerfilNovale(contratoId: string, perfilId: string | null): Promise<"ok" | "perfil_invalido">;
   proximoCaminhoPdf(contratoId: string): Promise<{ versao: number; caminho: string }>;
   registrarVersaoPdf(contratoId: string, versao: number, caminho: string, hashSha256: string, nome: string): Promise<void>;
   caminhoAssinado(contratoId: string): Promise<{ caminho: string; nome: string } | null>;

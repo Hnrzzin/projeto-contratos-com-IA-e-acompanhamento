@@ -51,6 +51,16 @@ export function criarRepositorioEnvio(cfg: Config, f: typeof fetch = fetch): Rep
       });
       if (!r.ok) throw new Error(`Falha ao marcar o contrato importado (HTTP ${r.status}).`);
     },
+    async perfilNovale(contratoId) {
+      const l = await ler(`/contratos?id=eq.${q(contratoId)}&select=perfil:empresas!empresa_novale_id(id,nome,cnpj,endereco,representante)&limit=1`, "consultar o perfil da Novale");
+      return l[0]?.perfil ?? null;
+    },
+    async definirPerfilNovale(contratoId, perfilId) {
+      if (perfilId && !(await ler(`/empresas?id=eq.${q(perfilId)}&tipo=eq.novale&select=id&limit=1`, "consultar o perfil da Novale"))[0]) return "perfil_invalido";
+      const r = await rest(`/contratos?id=eq.${q(contratoId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ empresa_novale_id: perfilId }) });
+      if (!r.ok) throw new Error(`Falha ao gravar o perfil da Novale (HTTP ${r.status}).`);
+      return "ok";
+    },
     async dados(contratoId): Promise<DadosEnvio> {
       const [pdfs, links, assin] = await Promise.all([
         ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=nome,documento_versoes(versao,criado_em)&limit=1`, "consultar o PDF"),

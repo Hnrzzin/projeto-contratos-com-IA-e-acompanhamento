@@ -45,6 +45,8 @@ const Botao2 = ({ onClick, desabilitado, children, primario }: { onClick: () => 
 export function EnvioAssinatura({ codigo }: { codigo: string }) {
   const [versao, setVersao] = useState(0);
   const { dados, erro } = useDados<Envio>(`/adm/contratos/${encodeURIComponent(codigo)}/envio`, versao);
+  const perfis = useDados<{ id: string; nome: string; cnpj: string | null }[]>("/adm/empresas?tipo=novale");
+  const perfil = useDados<{ perfilId: string | null }>(`/adm/contratos/${encodeURIComponent(codigo)}/perfil-novale`, versao);
   const entrada = useRef<HTMLInputElement>(null);
   const [falha, setFalha] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -105,6 +107,19 @@ export function EnvioAssinatura({ codigo }: { codigo: string }) {
 
       <Passo n={1} titulo="PDF DO CONTRATO">
         <p className="text-[12px] text-nv-muted">Baixe o contrato, assine pela Novale e anexe aqui o PDF já assinado por ela.</p>
+        <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
+          Empresa da Novale que assina
+          <select
+            className="w-fit max-w-full rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-normal text-nv-ink disabled:opacity-50"
+            value={perfil.dados?.perfilId ?? ""}
+            disabled={ocupado || !perfil.dados || !perfis.dados}
+            onChange={(e) => void agir(async () => { await chamar(`${base}/perfil-novale`, { metodo: "PUT", corpo: { perfilId: e.target.value || null } }); })}
+          >
+            <option value="">Não escolhida (dados em branco no PDF)</option>
+            {perfis.dados?.map((p) => <option key={p.id} value={p.id}>{p.cnpj ? `${p.nome} · ${p.cnpj}` : p.nome}</option>)}
+          </select>
+        </label>
+        {(perfis.erro || perfil.erro) && <p role="alert" className="text-[12px] text-nv-rej-fg">Não foi possível carregar os perfis da Novale.</p>}
         <Botao2 onClick={() => void agir(() => baixarArquivo(`${base}/pdf-gerado`, `${codigo}.pdf`))} desabilitado={ocupado}><Download size={14} />Baixar PDF do contrato</Botao2>
         <p className="text-[13px] font-semibold text-nv-ink">{dados.pdf ? `${dados.pdf.nome} · versão ${dados.pdf.versao} · ${data(dados.pdf.em)}` : "Nenhum PDF anexado"}</p>
         <input ref={entrada} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { anexar(e.target.files?.[0]); e.target.value = ""; }} />
