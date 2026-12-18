@@ -39,6 +39,8 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     await exigir(req, "adm");
     const c = await contrato(req.params.codigo);
     const s = await situacao(c.codigo);
+    // Confirmação feita antes de o contrato passar a registrar "Assinada": ajusta ao consultar.
+    if (s.confirmadaEm && c.assinatura !== "Assinada") await banco.registrarAssinaturas(c.codigo);
     if (!s.espelho || !s.confirmadaEm) return { assinadoRecebido: s.recebido, confirmadaEm: s.confirmadaEm, gerado: false, funcionarios: [], etapas: [] };
     const etapas = await repo.listar(s.espelho.contratoId);
     // Contrato importado nasce sem etapas: o quadro aparece (vazio) e as etapas recorrentes são montadas ali, sem IA.
@@ -51,6 +53,7 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     const s = await situacao(c.codigo);
     if (!s.espelho || !s.recebido) throw new ErroDominio("Só é possível confirmar depois de receber o arquivo assinado pela empresa.", 409);
     if (!s.confirmadaEm) await repo.confirmarAssinaturas(s.espelho.contratoId, new Date(agora()));
+    await banco.registrarAssinaturas(c.codigo);
     return resposta.status(204).send();
   });
 

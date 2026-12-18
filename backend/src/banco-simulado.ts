@@ -1,5 +1,5 @@
 import type { BancoContratos } from "./banco.js";
-import { arquivarRegra, reescreverRascunhoRegra, alterarClausulaRegra, aprovarClausulaRegra, rejeitarClausulaRegra, avancarEtapaRegra, avancarSituacaoRegra } from "./regras.js";
+import { arquivarRegra, registrarAssinaturasRegra, reescreverRascunhoRegra, alterarClausulaRegra, aprovarClausulaRegra, rejeitarClausulaRegra, avancarEtapaRegra, avancarSituacaoRegra } from "./regras.js";
 import { ErroDominio, type Clausula, type Contrato, type Mensagem } from "./tipos.js";
 
 // Banco simulado: só memória (lista). Nada vai para arquivo; ao reiniciar, volta ao estado inicial.
@@ -137,6 +137,12 @@ export function criarBancoSimulado(): BancoContratos {
     async arquivar(codigo) {
       const c = obter(codigo);
       arquivarRegra(c);
+      c.atualizadoEm = hoje();
+      return copia(c);
+    },
+    async registrarAssinaturas(codigo) {
+      const c = obter(codigo);
+      registrarAssinaturasRegra(c);
       c.atualizadoEm = hoje();
       return copia(c);
     },

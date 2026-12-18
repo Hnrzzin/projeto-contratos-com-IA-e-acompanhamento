@@ -77,10 +77,11 @@ function montar() {
     async funcionarioPorEmail() { return { id: F1, ativo: true, perfilId: "u-f" }; },
   } as unknown as CadastroAcesso;
   const vazio = {} as unknown as RepositorioLinks;
-  const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, { repositorio: vazio, armazenamento: {} as Armazenamento }, undefined, { repositorio: envio }, { repositorio: repo, agora: () => HOJE });
+  const banco = criarBancoSimulado();
+  const app = criarApp(banco, false, { gateway, cadastro }, { repositorio: vazio, armazenamento: {} as Armazenamento }, undefined, { repositorio: envio }, { repositorio: repo, agora: () => HOJE });
   const adm = { authorization: "Bearer tok-adm" };
   const func = { authorization: "Bearer tok-func" };
-  return { app, adm, func, etapas, cobrancas, receber: () => { assinado = true; } };
+  return { app, adm, func, etapas, cobrancas, receber: () => { assinado = true; }, banco, confirmarSoNoBanco: () => { confirmada = "2026-12-16T12:00:00Z"; } };
 }
 
 test("sem login 401 e funcionário 403 nas rotas do ADM; ADM 403 nos avisos do funcionário", async () => {
@@ -224,4 +225,18 @@ test("aviso de etapa externa diz se já foi cobrada e há quantos dias", async (
   assert.match(a.find((x) => x.etapaId === "a")!.mensagem, /Ainda não cobrada\.$/);
   assert.match(a.find((x) => x.etapaId === "b")!.mensagem, /Última cobrança há 2 dias\.$/);
   assert.match(a.find((x) => x.etapaId === "c")!.mensagem, /Cobrada hoje\.$/);
+});
+
+test("confirmadas as duas assinaturas, o contrato passa a Assinada; um já confirmado antes se ajusta ao consultar", async () => {
+  const { app, adm, receber, banco, confirmarSoNoBanco } = montar();
+  const post = (url: string) => app.inject({ method: "POST", url, headers: adm });
+  const ler = async () => (await app.inject({ method: "GET", url: "/contratos/CTR-002" })).json().assinatura;
+  receber();
+  const antes = await ler();
+  assert.notEqual(antes, "Assinada");
+  confirmarSoNoBanco();
+  await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/acompanhamento", headers: adm });
+  assert.equal(await ler(), "Assinada", "confirmação antiga é refletida");
+  assert.equal((await post("/adm/contratos/CTR-002/assinaturas-completas")).statusCode, 204);
+  assert.equal((await banco.buscarContrato("CTR-002"))!.assinatura, "Assinada");
 });

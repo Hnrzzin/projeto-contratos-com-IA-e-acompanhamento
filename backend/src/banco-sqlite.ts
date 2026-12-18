@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import type { BancoContratos } from "./banco.js";
 import { dadosIniciais, hoje } from "./banco-simulado.js";
-import { arquivarRegra, reescreverRascunhoRegra, alterarClausulaRegra, aprovarClausulaRegra, avancarEtapaRegra, avancarSituacaoRegra, rejeitarClausulaRegra } from "./regras.js";
+import { arquivarRegra, registrarAssinaturasRegra, reescreverRascunhoRegra, alterarClausulaRegra, aprovarClausulaRegra, avancarEtapaRegra, avancarSituacaoRegra, rejeitarClausulaRegra } from "./regras.js";
 import { ErroDominio, type Clausula, type Contrato, type Mensagem } from "./tipos.js";
 
 // Implementação SQLite da interface BancoContratos. SQL portável (sem recursos exclusivos de SQLite).
@@ -184,6 +184,9 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
     },
     async arquivar(codigo) {
       return mutar(codigo, arquivarRegra);
+    },
+    async registrarAssinaturas(codigo) {
+      return mutar(codigo, registrarAssinaturasRegra);
     },
     async reescreverRascunho(codigo, numero, texto) {
       return mutar(codigo, (c) => reescreverRascunhoRegra(c, numero, texto));

@@ -1,13 +1,12 @@
-import { Archive, ArrowLeft, CalendarClock, CheckCircle2, FileText, FileUp, PenLine, Send, TriangleAlert, User, Users } from "lucide-react";
+import { Archive, ArrowLeft, CalendarClock, CheckCircle2, FileText, FileUp, Send, TriangleAlert, User, Users } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { useContrato } from "../api/contratos";
-import { Carregando, ChipAssinatura, ChipElaboracao, signatarios } from "../componentes/estados";
-import { Botao, Etiqueta, NotaContexto, Pagina, Status } from "../componentes/ui";
+import { Carregando, ChipElaboracao, signatarios } from "../componentes/estados";
+import { Botao, Pagina, Status } from "../componentes/ui";
 import { Delegacao } from "./Delegacao";
 import { EnvioAssinatura } from "./EnvioAssinatura";
-import { ASSINADOS, EM_ASSINATURA, GERADOS } from "../fixtures/visao";
 import { atrasada, formatarData } from "../fixtures/perfis";
 import { estadoGeral } from "./Contratos";
 
@@ -155,8 +154,8 @@ function Cronograma({ etapas, aoConcluir, ocupado }: { etapas: EtapaAdm[]; aoCon
 /** Tudo de um contrato em um lugar: elaboração, formalização e gestão operacional (pedido do usuário, 16/12/2026). */
 export function DetalheContrato() {
   const { codigo } = useParams();
-  const { contrato: c, erro } = useContrato(codigo);
   const [versao, setVersao] = useState(0);
+  const { contrato: c, erro } = useContrato(codigo, versao);
   // Vindo de um aviso (?etapa=...), a janela das etapas já abre para mostrar a etapa.
   const [janelaEtapas, setJanelaEtapas] = useState(() => new URLSearchParams(window.location.search).has("etapa"));
   const [ocupado, setOcupado] = useState(false);
@@ -198,9 +197,6 @@ export function DetalheContrato() {
   const proxima = [...emAberto].sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"))[0];
   const estado = estadoGeral(c);
 
-  const emAssinatura = EM_ASSINATURA.find((d) => d.codigo === c.codigo);
-  const assinado = ASSINADOS.find((d) => d.codigo === c.codigo);
-  const gerado = GERADOS.find((d) => d.codigo === c.codigo);
   const aprovadas = c.clausulas.filter((x) => x.estado === "Aprovada").length;
 
   return (
@@ -302,28 +298,6 @@ export function DetalheContrato() {
         <Linha rotulo="Criado em">{c.criadoEm}</Linha>
         <Linha rotulo="Última atualização">{c.atualizadoEm}</Linha>
       </Bloco>
-
-      <Bloco icone={PenLine} titulo="Formalização e assinaturas">
-        <Linha rotulo="Situação">{c.assinatura ? <ChipAssinatura c={c} /> : <Etiqueta>Ainda não enviado</Etiqueta>}</Linha>
-        {c.assinatura && <Linha rotulo="Assinaturas">{signatarios(c)}</Linha>}
-        {gerado && <Linha rotulo="PDF gerado">{`${gerado.paginas} páginas · ${gerado.geradoEm}`}</Linha>}
-        {emAssinatura && (
-          <>
-            <Linha rotulo="Enviado em">{emAssinatura.enviadoEm}</Linha>
-            {emAssinatura.signatarios.map((s) => (
-              <Linha key={s.nome} rotulo={s.papel}>
-                {s.nome} · {s.assinouEm ? `assinou em ${s.assinouEm}` : "assinatura pendente"}
-              </Linha>
-            ))}
-          </>
-        )}
-        {assinado && <Linha rotulo="Concluído em">{`${assinado.concluidoEm} · ${assinado.assinaturas} assinaturas`}</Linha>}
-        {!c.assinatura && !gerado && !emAssinatura && !assinado && (
-          <p className="px-[18px] py-[13px] text-[12px] text-nv-muted">A formalização começa depois que o contrato for aprovado internamente.</p>
-        )}
-      </Bloco>
-
-      <NotaContexto icone={FileText} titulo="Dados de demonstração" texto="A situação da formalização ainda usa dados fictícios. O envio e assinatura já usa o banco." />
         </>
       )}
     </Pagina>

@@ -100,6 +100,10 @@ export function arquivarRegra(c: Contrato): void {
   c.elaboracao = "Arquivada";
 }
 
+export function registrarAssinaturasRegra(c: Contrato): void {
+  if (c.assinatura !== "Formalizada") c.assinatura = "Assinada";
+}
+
 export function indiceEtapa(c: Contrato): number {
   return ETAPAS.indexOf(c.etapa);
 }

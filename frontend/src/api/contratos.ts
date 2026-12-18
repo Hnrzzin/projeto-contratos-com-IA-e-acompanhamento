@@ -91,7 +91,8 @@ export function useContratos() {
   return { contratos, erro };
 }
 
-export function useContrato(codigo: string | undefined) {
+/** `versao` muda para reler o contrato depois de uma ação na tela. */
+export function useContrato(codigo: string | undefined, versao = 0) {
   const [contrato, setContrato] = useState<Contrato | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   useEffect(() => {
@@ -104,7 +105,7 @@ export function useContrato(codigo: string | undefined) {
     return () => {
       vivo = false;
     };
-  }, [codigo]);
+  }, [codigo, versao]);
   const executar = useCallback(async (acao: () => Promise<Contrato>) => {
     setErro(null);
     try {
