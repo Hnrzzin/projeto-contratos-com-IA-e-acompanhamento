@@ -11,10 +11,10 @@ type EtapaAdm = { contrato: string; etapa: string; prazo: string | null; conclui
 
 /** Estado único para o ADM, a partir da elaboração e da assinatura já existentes (sem regra nova). */
 export function estadoGeral(c: Contrato): { rotulo: string; tom: TomStatus } {
+  if (c.elaboracao === "Arquivada") return { rotulo: "Arquivada", tom: "arquivado" }; // vence a origem e a assinatura
   if (c.origem === "importado") return { rotulo: "Importado (já assinado)", tom: "aprovada" };
   if (c.assinatura === "Assinada" || c.assinatura === "Formalizada") return { rotulo: "Assinada", tom: "aprovada" };
   if (c.assinatura === "Enviada" || c.assinatura === "Parcialmente assinada") return { rotulo: "Enviada para assinatura", tom: "andamento" };
-  if (c.elaboracao === "Arquivada") return { rotulo: "Arquivada", tom: "arquivado" };
   if (c.elaboracao === "Aprovada internamente") return { rotulo: "Aprovada, falta enviar", tom: "pendente" };
   if (c.elaboracao === "Aguardando informações") return { rotulo: "Aguardando informações", tom: "pendente" };
   return { rotulo: c.elaboracao === "Em revisão" ? "Em revisão" : "Em elaboração", tom: "andamento" };
