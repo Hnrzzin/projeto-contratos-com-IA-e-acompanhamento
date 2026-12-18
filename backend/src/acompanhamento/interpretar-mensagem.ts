@@ -1,6 +1,6 @@
 // Lê, no computador e sem IA, uma mensagem/e-mail que descreve o fluxo mensal ("Até o 3º dia do mês: ...", "Até o dia 8: ...", "Dia 15: ...")
 // e propõe etapas recorrentes. Só propõe: a administradora revisa e confirma antes de criar. Nada é gravado aqui.
-export interface PropostaSerie { nome: string; dia: number; tipo: "interna" | "externa"; trecho: string; observacao?: string }
+export interface PropostaSerie { nome: string; dia: number; tipo: "interna" | "externa" | null; trecho: string; observacao?: string }
 export interface LeituraMensagem { propostas: PropostaSerie[]; avisos: string[] }
 
 const PADROES: RegExp[] = [
@@ -14,7 +14,23 @@ const limparNome = (t: string) => {
   return n ? n[0]!.toUpperCase() + n.slice(1) : n;
 };
 
-export function interpretarMensagem(texto: string): LeituraMensagem {
+/** Nomes que valem como um lado ou outro: a razão social da contratante e a do perfil Novale do contrato. */
+export interface PartesContrato { contratante?: string | null; perfil?: string | null }
+
+const normalizar = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}-]+|(?<![\p{L}\p{N}])-|-(?![\p{L}\p{N}])/gu, " ").replace(/ +/g, " ").trim();
+/** Razão social sem o sufixo societário ("Ltda", "S.A.", "ME", "EPP", "Eireli"). */
+const semSufixo = (nome: string) => normalizar(nome.replace(/\bs[./]\s?a\b\.?/gi, "sa")).replace(/( (ltda|sa|s a|me|epp|eireli))+$/, "");
+
+/** Só o que vem logo depois de "pela"/"pelo", em palavras inteiras. Os dois lados ou nenhum: null (quem revisa escolhe). */
+function tipoPelasPartes(trecho: string, partes: PartesContrato): "interna" | "externa" | null {
+  const depois = `${normalizar(trecho)} `.split(/(?:^| )pel[ao] /).slice(1);
+  const casa = (nomes: (string | null | undefined)[]) => nomes.map((n) => semSufixo(n ?? "")).some((n) => !!n && depois.some((d) => `${d} `.startsWith(`${n} `)));
+  const interna = casa([partes.perfil, "Novale", "contratada"]);
+  const externa = casa([partes.contratante, "contratante"]);
+  return interna === externa ? null : interna ? "interna" : "externa";
+}
+
+export function interpretarMensagem(texto: string, partes: PartesContrato = {}): LeituraMensagem {
   const avisos: string[] = [];
   const propostas: PropostaSerie[] = [];
   const segmentos = texto.replace(/\r/g, "").split(/\n+|(?<=[.;])\s+(?=(?:até|dia)\b)/i).map((s) => s.trim()).filter(Boolean);
@@ -34,7 +50,7 @@ export function interpretarMensagem(texto: string): LeituraMensagem {
     if (virgula > 15) { observacao = limparNome(resto.slice(virgula + 1)); resto = resto.slice(0, virgula); }
     const nome = limparNome(resto).slice(0, 160);
     if (!nome) { ignoradas++; continue; }
-    const tipo: "interna" | "externa" = /novale/i.test(seg) ? "interna" : /\bpel[ao]s?\s+(?!novale)\S+/i.test(seg) ? "externa" : "interna";
+    const tipo = tipoPelasPartes(seg, partes);
     if (util) avisos.push(`"${nome}": a mensagem fala em dia útil; o sistema conta dias corridos (decisão em aberto).`);
     propostas.push({ nome, dia, tipo, trecho: seg.slice(0, 300), ...(observacao ? { observacao: observacao.slice(0, 300) } : {}) });
   }

@@ -98,7 +98,16 @@ export function criarBancoSimulado(): BancoContratos {
       return copia(c);
     },
     async listarContratos() {
-      return copia(contratos);
+      return copia(contratos.filter((c) => !c.importacaoPendente));
+    },
+    async buscarImportacao(chave) {
+      const c = contratos.findLast((x) => x.importacaoChave === chave && x.elaboracao !== "Arquivada");
+      return c ? copia(c) : undefined;
+    },
+    async encerrarImportacao(codigo, resultado) {
+      const c = obter(codigo);
+      if (resultado === "concluida") delete c.importacaoPendente;
+      else delete c.importacaoChave;
     },
     async buscarContrato(codigo) {
       const c = contratos.find((x) => x.codigo === codigo);
@@ -137,6 +146,12 @@ export function criarBancoSimulado(): BancoContratos {
     async arquivar(codigo) {
       const c = obter(codigo);
       arquivarRegra(c);
+      c.atualizadoEm = hoje();
+      return copia(c);
+    },
+    async registrarFimDaVigencia(codigo, data) {
+      const c = obter(codigo);
+      c.vigenciaAte = data;
       c.atualizadoEm = hoje();
       return copia(c);
     },

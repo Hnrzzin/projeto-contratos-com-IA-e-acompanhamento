@@ -1,7 +1,7 @@
 import { FileUp, Sparkles } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { chamar, ErroApi } from "../api/backend";
+import { chamar, ErroApi, useDados } from "../api/backend";
 import { useContratos } from "../api/contratos";
 import { CabecalhoPagina, Pagina } from "../componentes/ui";
 
@@ -9,7 +9,7 @@ import { CabecalhoPagina, Pagina } from "../componentes/ui";
 
 const campo = "w-full rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[13px] text-nv-ink";
 
-type Sugestao = { titulo?: string; empresa?: string; codigoReferencia?: string; assinadoEm?: string; vigenciaInicio?: string; vigenciaFim?: string; etapas?: { nome: string; dia: number; tipo: "interna" | "externa" }[]; etapasPontuais?: { nome: string; data: string; tipo: "interna" | "externa"; modulo?: string }[] };
+type Sugestao = { titulo?: string; empresa?: string; codigoReferencia?: string; assinadoEm?: string; vigenciaInicio?: string; vigenciaFim?: string; etapas?: { nome: string; dia: number; tipo: "interna" | "externa" }[]; etapasPontuais?: { nome: string; data: string; tipo: "interna" | "externa"; modulo?: string }[]; avisos?: string[] };
 type Tipo = "interna" | "externa";
 type Mensal = { nome: string; dia: number; tipo: Tipo };
 type Pontual = { nome: string; data: string; tipo: Tipo; modulo: string; concluida: boolean };
@@ -32,6 +32,15 @@ export function ImportarContrato() {
   const { contratos } = useContratos();
   const empresas = useMemo(() => [...new Set((contratos ?? []).map((c) => c.empresa))].sort(), [contratos]);
   const entrada = useRef<HTMLInputElement>(null);
+  const perfis = useDados<{ id: string; nome: string; cnpj: string | null }[]>("/adm/empresas?tipo=novale");
+  const [perfilId, setPerfilId] = useState("");
+  const hojeLocal = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }); // AAAA-MM-DD
+  const vencida = (x: { data: string; concluida: boolean }) => !!x.data && x.data < hojeLocal && !x.concluida;
+  const [versaoUso, setVersaoUso] = useState(0);
+  const usoIa = useDados<{ uso: { usados: number; limite: number } | null }>("/adm/importacoes/uso-ia", versaoUso).dados?.uso;
+  const [iniciarEm, setIniciarEm] = useState(""); // vazio = padrão do servidor (mês seguinte ao cadastro)
+  const hoje = new Date();
+  const proximoMes = new Date(Date.UTC(hoje.getFullYear(), hoje.getMonth() + 1, 1)).toISOString().slice(0, 7);
 
   const [titulo, setTitulo] = useState("");
   const [empresa, setEmpresa] = useState("");
@@ -47,11 +56,13 @@ export function ImportarContrato() {
   const [sugerindo, setSugerindo] = useState(false);
   const [sugeridos, setSugeridos] = useState<Set<string>>(new Set());
   const [avisoIa, setAvisoIa] = useState("");
+  const [alertasIa, setAlertasIa] = useState<string[]>([]);
   const [mensais, setMensais] = useState<Mensal[]>([]);
   const [pontuais, setPontuais] = useState<Pontual[]>([]);
 
   const escolher = (f: File | undefined) => {
     setFalha("");
+    setAlertasIa([]);
     if (!f) return setArquivo(null);
     if (!f.name.toLowerCase().endsWith(".pdf")) return setFalha("Anexe o contrato assinado em PDF.");
     if (f.size > 20 * 1024 * 1024) return setFalha("O arquivo passa de 20 MB.");
@@ -62,9 +73,10 @@ export function ImportarContrato() {
     if (!arquivo) return;
     setFalha("");
     setAvisoIa("");
+    setAlertasIa([]);
     setSugerindo(true);
     try {
-      const r = await chamar<Sugestao>("/adm/importacoes/sugestao", { metodo: "POST", bruto: arquivo });
+      const r = await chamar<Sugestao>("/adm/importacoes/sugestao", { metodo: "POST", bruto: arquivo, cabecalhos: { "x-confirmo-envio-ia": "1" } });
       const novos = new Set<string>();
       if (r.titulo) { setTitulo(r.titulo); novos.add("titulo"); }
       if (r.empresa) { setEmpresa(r.empresa); novos.add("empresa"); }
@@ -73,6 +85,7 @@ export function ImportarContrato() {
       if (r.vigenciaInicio) { setVigenciaInicio(r.vigenciaInicio); novos.add("vigenciaInicio"); }
       if (r.vigenciaFim) { setVigenciaFim(r.vigenciaFim); novos.add("vigenciaFim"); }
       setSugeridos(novos);
+      setAlertasIa(r.avisos ?? []);
       if (r.etapas?.length) setMensais(r.etapas.map((e) => ({ nome: e.nome, dia: e.dia, tipo: e.tipo })));
       if (r.etapasPontuais?.length) setPontuais(r.etapasPontuais.map((e) => ({ nome: e.nome, data: e.data, tipo: e.tipo, modulo: e.modulo ?? "", concluida: false })));
       const achouEtapas = !!(r.etapas?.length || r.etapasPontuais?.length);
@@ -81,6 +94,7 @@ export function ImportarContrato() {
       setFalha((e as ErroApi).message);
     } finally {
       setSugerindo(false);
+      setVersaoUso((v) => v + 1);
     }
   };
 
@@ -106,12 +120,16 @@ export function ImportarContrato() {
     setFalha("");
     setEnviando(true);
     try {
+      // Etapa mensal repete no máximo 60 vezes: avisa antes de cadastrar, para nada sumir em silêncio.
+      const [ai = 0, mi = 0] = (iniciarEm || vigenciaInicio).split("-").map(Number);
+      const [af = 0, mf = 0] = vigenciaFim.split("-").map(Number);
+      if (!criado && mensais.length > 0 && (af - ai) * 12 + (mf - mi) + 1 > 60 && !window.confirm("A vigência passa de 60 meses: as etapas mensais serão criadas só para os primeiros 60. Continuar?")) return;
       let codigo = criado;
       if (!codigo) {
         const r = await chamar<{ codigo: string }>("/adm/importacoes", {
           metodo: "POST",
           corpo: {
-            titulo, empresa, codigoReferencia: codigoReferencia || undefined, assinadoEm, vigenciaInicio, vigenciaFim,
+            titulo, empresa, perfilId: perfilId || undefined, iniciarEm: iniciarEm || undefined, codigoReferencia: codigoReferencia || undefined, assinadoEm, vigenciaInicio, vigenciaFim,
             etapas: mensais.map((e) => ({ nome: e.nome.trim(), dia: e.dia, tipo: e.tipo })),
             pontuais: pontuais.map((e) => ({ nome: e.nome.trim(), data: e.data, tipo: e.tipo, modulo: e.modulo.trim() || undefined, concluida: e.concluida })),
           },
@@ -146,6 +164,7 @@ export function ImportarContrato() {
 
       <form
         onSubmit={(e) => { e.preventDefault(); void salvar(); }}
+        onChangeCapture={() => setFalha("")} // na captura: o erro do próprio campo (PDF recusado) é gravado depois e fica
         className="flex flex-col gap-5"
       >
         <fieldset disabled={!!criado} className="flex flex-col gap-4 rounded-[10px] border border-nv-line bg-white p-[18px]">
@@ -157,6 +176,12 @@ export function ImportarContrato() {
             <Rotulo texto="Empresa contratante *" dica="Escolha uma já usada ou escreva o nome de uma nova." sugerido={sugeridos.has("empresa")}>
               <input className={campo} list="empresas-lista" value={empresa} onChange={(e) => { setEmpresa(e.target.value); limpa("empresa"); }} maxLength={200} />
               <datalist id="empresas-lista">{empresas.map((e) => <option key={e} value={e} />)}</datalist>
+            </Rotulo>
+            <Rotulo texto="Empresa contratada (perfil Novale)" dica={perfis.erro ? "Não foi possível carregar os perfis." : "Opcional. Ajuda a reconhecer quem faz cada etapa nas mensagens."}>
+              <select className={campo} value={perfilId} onChange={(e) => setPerfilId(e.target.value)}>
+                <option value="">Não escolhida</option>
+                {perfis.dados?.map((p) => <option key={p.id} value={p.id}>{p.cnpj ? `${p.nome} · ${p.cnpj}` : p.nome}</option>)}
+              </select>
             </Rotulo>
           </div>
           <div className="flex flex-wrap gap-4">
@@ -196,10 +221,12 @@ export function ImportarContrato() {
             <div>
               <button type="button" disabled={!arquivo || !anonimo || sugerindo || !!criado} onClick={() => void sugerir()} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:cursor-not-allowed disabled:opacity-50">
                 <Sparkles size={14} aria-hidden="true" />
-                {sugerindo ? "Lendo o PDF… (até 3 min, não clique de novo)" : "Preencher com IA"}
+                {sugerindo ? "Lendo o PDF… (pode levar vários minutos, não clique de novo)" : "Preencher com IA"}
               </button>
             </div>
+            {usoIa && <p className="text-[11px] text-nv-muted">{`Tentativas enviadas hoje neste computador: ${usoIa.usados} de ${usoIa.limite}. Não conta pedidos feitos fora daqui; o dia vira às 21h de Brasília.`}</p>}
             {avisoIa && <p role="status" className="text-[12px] text-nv-ink">{avisoIa}</p>}
+            {alertasIa.map((a) => <p key={a} role="status" className="rounded-[7px] bg-nv-pend-bg px-3 py-2 text-[12px] text-nv-pend-fg">{a}</p>)}
           </div>
         </section>
 
@@ -209,6 +236,11 @@ export function ImportarContrato() {
 
           <div className="flex flex-col gap-2">
             <p className="text-[12px] font-semibold text-nv-ink">Etapas mensais (todo mês, no mesmo dia)</p>
+            <label className="flex w-fit flex-col gap-1 text-[12px] font-semibold text-nv-muted">
+              Primeira mensalidade (mês)
+              <input type="month" className={`${campo} w-[180px]`} value={iniciarEm || proximoMes} onChange={(e) => setIniciarEm(e.target.value)} />
+              <span className="text-[11px] font-normal">Vale para todas as etapas mensais. Mês que já passou entra como atrasado.</span>
+            </label>
             {mensais.length === 0 && <p className="text-[12px] text-nv-muted">Nenhuma. Você pode adicionar ou montar depois, no detalhe do contrato.</p>}
             {mensais.map((e, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2">
@@ -244,9 +276,17 @@ export function ImportarContrato() {
             ))}
             <div className="flex flex-wrap gap-4">
               <button type="button" onClick={() => setPontuais((l) => [...l, { nome: "", data: "", tipo: "interna", modulo: "", concluida: false }])} className="text-[12px] font-semibold text-nv-link">+ Adicionar etapa com data</button>
-              {pontuais.some((e) => e.data && e.data < new Date().toISOString().slice(0, 10)) && (
-                <button type="button" onClick={() => setPontuais((l) => l.map((x) => (x.data && x.data < new Date().toISOString().slice(0, 10) ? { ...x, concluida: true } : x)))} className="text-[12px] font-semibold text-nv-link">Marcar todas as vencidas como concluídas</button>
-              )}
+            </div>
+            <div>
+              <button
+                type="button"
+                disabled={!pontuais.some(vencida)}
+                onClick={() => setPontuais((l) => l.map((x) => (vencida(x) ? { ...x, concluida: true } : x)))}
+                className="rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Confirmar como feito todas as etapas antes do dia atual
+              </button>
+              <p className="mt-1 text-[11px] text-nv-muted">Vale só para as etapas com data; as mensais não mudam.</p>
             </div>
           </div>
         </fieldset>

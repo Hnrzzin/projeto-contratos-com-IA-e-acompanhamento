@@ -1,4 +1,5 @@
 // T-031: acesso ao Postgres (PostgREST, chave de serviço só no backend). Sem pacote novo.
+import { lerTudo } from "../ler-tudo.js";
 import type { ContratoResumo, EtapaDoFuncionario, LinhaAcompanhamento, ModuloAceite, RepositorioGestao } from "./tipos-gestao.js";
 
 interface Config {
@@ -19,13 +20,13 @@ type LinhaEtapa = {
 // Só contratos ativos: os arquivados saem das listas.
 const MODULO_ATIVO = "modulos!inner(numero,nome,contratos!inner(codigo,origem_codigo))";
 const SELECT_ETAPA = `etapas!inner(id,nome,prazo,criterio_aceite,concluida,${MODULO_ATIVO})`;
-const SO_ATIVOS = "etapas.modulos.contratos.ativo=eq.true";
+const SO_ATIVOS = "etapas.modulos.contratos.ativo=eq.true&etapas.arquivada_em=is.null";
 
 function paraEtapa(e: LinhaEtapa): EtapaDoFuncionario {
   return {
     id: e.id,
     contrato: e.modulos.contratos.origem_codigo ?? e.modulos.contratos.codigo,
-    modulo: `Módulo ${e.modulos.numero} · ${e.modulos.nome}`,
+    modulo: e.modulos.nome,
     etapa: e.nome,
     criterio: e.criterio_aceite,
     prazo: e.prazo,
@@ -46,11 +47,11 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
 
   return {
     async etapasDoFuncionario(funcionarioId) {
-      const l = await ler<Array<{ etapas: LinhaEtapa }>>(`/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&select=${SELECT_ETAPA}&${SO_ATIVOS}`);
+      const l = await lerTudo<{ etapas: LinhaEtapa }>(ler, `/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&select=${SELECT_ETAPA}&${SO_ATIVOS}&order=etapa_id`);
       return l.map((a) => paraEtapa(a.etapas));
     },
     async concluirEtapa(funcionarioId, etapaId, tokenDoFuncionario) {
-      const a = await ler<unknown[]>(`/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&etapa_id=eq.${q(etapaId)}&select=etapa_id`);
+      const a = await ler<unknown[]>(`/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&etapa_id=eq.${q(etapaId)}&select=etapa_id,etapas!inner(id)&etapas.arquivada_em=is.null`);
       if (a.length === 0) return "nao_encontrada";
       // Com a chave de serviço o gatilho de `etapas` falha (sem acesso ao schema privado), e seria o código, não o banco,
       // a decidir. Com a sessão do funcionário valem a RLS e o gatilho restringe_update_etapa.
@@ -64,11 +65,11 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
       return ((await r.json()) as unknown[]).length === 1 ? "ok" : "ja_concluida";
     },
     async acompanhamento() {
-      const l = await ler<Array<{ etapas: LinhaEtapa; funcionarios: { nome: string } }>>(`/atribuicoes?select=${SELECT_ETAPA},funcionarios(nome)&${SO_ATIVOS}`);
+      const l = await lerTudo<{ etapas: LinhaEtapa; funcionarios: { nome: string } }>(ler, `/atribuicoes?select=${SELECT_ETAPA},funcionarios(nome)&${SO_ATIVOS}&order=etapa_id`);
       const delegadas = l.map((a): LinhaAcompanhamento => ({ ...paraEtapa(a.etapas), funcionario: a.funcionarios.nome }));
       // Contrato importado: o responsável é só um nome (sem cadastro de funcionário).
-      const soNome = await ler<Array<LinhaEtapa & { responsavel_nome: string; atribuicoes: unknown[] }>>(
-        `/etapas?responsavel_nome=not.is.null&select=id,nome,prazo,criterio_aceite,concluida,responsavel_nome,atribuicoes(etapa_id),${MODULO_ATIVO}&modulos.contratos.ativo=eq.true`,
+      const soNome = await lerTudo<LinhaEtapa & { responsavel_nome: string; atribuicoes: unknown[] }>(
+        ler, `/etapas?responsavel_nome=not.is.null&select=id,nome,prazo,criterio_aceite,concluida,responsavel_nome,atribuicoes(etapa_id),${MODULO_ATIVO}&modulos.contratos.ativo=eq.true&arquivada_em=is.null&order=id`,
       );
       const importadas = soNome.filter((e) => e.atribuicoes.length === 0).map((e): LinhaAcompanhamento => ({ ...paraEtapa(e), funcionario: e.responsavel_nome }));
       return [...delegadas, ...importadas];
@@ -77,16 +78,18 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
       const l = await ler<Array<{ id: string; numero: number; nome: string; aceite_em: string | null; contratos: { codigo: string; origem_codigo: string | null } }>>(
         `/modulos?select=id,numero,nome,aceite_em,contratos!inner(codigo,origem_codigo,origem)&contratos.origem=eq.elaboracao&contratos.ativo=eq.true&order=numero`,
       );
-      return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.origem_codigo ?? m.contratos.codigo, modulo: `Módulo ${m.numero} · ${m.nome}`, aceito: m.aceite_em !== null }));
+      return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.origem_codigo ?? m.contratos.codigo, modulo: m.nome, aceito: m.aceite_em !== null }));
     },
     async registrarAceite(moduloId, quando) {
-      const r = await rest(`/modulos?id=eq.${q(moduloId)}`, {
+      // Só o primeiro aceite grava: repetir não troca a data.
+      const r = await rest(`/modulos?id=eq.${q(moduloId)}&aceite_em=is.null`, {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
         body: JSON.stringify({ aceite_em: quando.toISOString() }),
       });
       if (!r.ok) throw new Error(`Falha ao registrar o aceite (HTTP ${r.status}).`);
-      return ((await r.json()) as unknown[]).length === 1;
+      if (((await r.json()) as unknown[]).length === 1) return true;
+      return (await ler<unknown[]>(`/modulos?id=eq.${q(moduloId)}&select=id`)).length === 1;
     },
     async contratos() {
       const l = await ler<Array<{ id: string; codigo: string; titulo: string; empresas: { nome: string } }>>(

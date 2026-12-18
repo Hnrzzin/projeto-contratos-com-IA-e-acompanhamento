@@ -37,3 +37,8 @@ backend/dados/
 # Dependencias e builds
 node_modules/
 dist/
+
+# Cache do TypeScript e pacote solto na raiz (instalação avulsa)
+*.tsbuildinfo
+/package.json
+/package-lock.json

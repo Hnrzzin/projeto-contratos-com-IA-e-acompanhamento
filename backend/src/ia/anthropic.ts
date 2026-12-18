@@ -75,12 +75,13 @@ export function criarProvedorAnthropic(cfg: ConfigAnthropic, f: typeof fetch = f
           }),
           signal: AbortSignal.timeout(cfg.timeoutMs ?? 90_000),
         });
-      } catch {
-        cfg.registrar?.({ funcao: "extrair_dados", provedor: "anthropic", modelo: cfg.modelo, ms: Date.now() - t0, ok: false });
+      } catch (e) {
+        const motivo = (e as { name?: string }).name === "TimeoutError" ? ("timeout" as const) : ("outro" as const);
+        cfg.registrar?.({ funcao: "extrair_dados", provedor: "anthropic", modelo: cfg.modelo, ms: Date.now() - t0, ok: false, motivo });
         throw new ErroIA("A IA não respondeu a tempo ou está inacessível.");
       }
       if (!r.ok) {
-        cfg.registrar?.({ funcao: "extrair_dados", provedor: "anthropic", modelo: cfg.modelo, ms: Date.now() - t0, ok: false });
+        cfg.registrar?.({ funcao: "extrair_dados", provedor: "anthropic", modelo: cfg.modelo, ms: Date.now() - t0, ok: false, motivo: "erro_http", detalhe: `http_${r.status}` });
         throw new ErroIA(`A IA recusou o pedido (HTTP ${r.status}).`); // o corpo da resposta não é repassado nem registrado
       }
       const j = (await r.json().catch(() => null)) as { content?: { type: string; input?: unknown }[]; usage?: { input_tokens?: number; output_tokens?: number } } | null;
@@ -92,7 +93,7 @@ export function criarProvedorAnthropic(cfg: ConfigAnthropic, f: typeof fetch = f
         cfg.registrar?.({ funcao: "extrair_dados", provedor: "anthropic", modelo: cfg.modelo, ms: Date.now() - t0, ok: true, ...uso });
         return dados;
       } catch (err) {
-        cfg.registrar?.({ funcao: "extrair_dados", provedor: "anthropic", modelo: cfg.modelo, ms: Date.now() - t0, ok: false, ...uso });
+        cfg.registrar?.({ funcao: "extrair_dados", provedor: "anthropic", modelo: cfg.modelo, ms: Date.now() - t0, ok: false, motivo: j?.content?.some((b) => b.type === "tool_use") ? "validacao_falhou" : "resposta_vazia", ...uso });
         throw err;
       }
     },

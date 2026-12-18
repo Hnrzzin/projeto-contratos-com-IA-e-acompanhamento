@@ -115,15 +115,16 @@ test("OpenRouter: eventos de uso não carregam conteúdo, chave nem corpo de err
   await ia.extrairDados(ENTRADA);
   const texto = JSON.stringify(eventos);
   for (const proibido of [CHAVE_FALSA, "confidencial", "secreto", "SECRETO", "Empresa X"]) assert.ok(!texto.includes(proibido), proibido);
-  assert.deepEqual(Object.keys(eventos[1]!).sort(), ["funcao", "modelo", "ms", "ok", "provedor", "tokensEntrada", "tokensSaida"]);
+  assert.deepEqual(Object.keys(eventos[1]!).sort(), ["funcao", "modelo", "ms", "ok", "provedor", "tokensEntrada", "tokensSaida", "totalDia"]);
 });
 
-test("serviço: limite esgotado vira 429 com mensagem clara; outra falha vira 502 genérico; falha não fica em cache", async () => {
+test("serviço: limite esgotado ou falha da IA caem nos dados locais, sem inventar nada; o cache reaproveita o sucesso", async () => {
   const c = { codigo: "CTR-1", titulo: "T", empresa: "E", clausulas: [], mensagens: [{ papel: "usuario", texto: "pedido" }] } as unknown as Contrato;
   const s1 = criarServicoDados(montar([http(429), http(429)]).ia);
-  await assert.rejects(() => s1.dadosDoContrato(c), (e: unknown) => e instanceof ErroDominio && e.status === 429 && /limite diário/.test(e.message));
+  assert.equal((await s1.dadosDoContrato(c)).fonte, "local");
   const s2 = criarServicoDados(montar([http(500), http(500)]).ia);
-  await assert.rejects(() => s2.dadosDoContrato(c), (e: unknown) => e instanceof ErroDominio && e.status === 502 && !e.message.includes("SECRETO"));
+  const local = await s2.dadosDoContrato(c);
+  assert.deepEqual([local.fonte, local.dados.modulos.length, local.dados.pagamentos.length, JSON.stringify(local).includes("SECRETO")], ["local", 0, 0, false]);
   const m = montar([comTool(BOM)]);
   const s3 = criarServicoDados(m.ia);
   await s3.dadosDoContrato(c);
@@ -131,9 +132,9 @@ test("serviço: limite esgotado vira 429 com mensagem clara; outra falha vira 50
   assert.equal(m.chamadas.length, 1, "mesmo pedido reaproveita o cache");
 });
 
-test("ambiente: padrão simulada; IA_PROVEDOR escolhe; sem chave volta à simulada; compatível com IA_ANTHROPIC", () => {
+test("ambiente: padrão simulada; IA_PROVEDOR escolhe; sem chave é erro; compatível com IA_ANTHROPIC", () => {
   assert.equal(provedorDoAmbiente({}).nome, "simulada");
-  assert.equal(provedorDoAmbiente({ IA_PROVEDOR: "openrouter" }).nome, "simulada", "sem chave");
+  assert.throws(() => provedorDoAmbiente({ IA_PROVEDOR: "openrouter" }), /CHAVE_OPENROUTER/);
   assert.equal(provedorDoAmbiente({ IA_PROVEDOR: "openrouter", CHAVE_OPENROUTER: CHAVE_FALSA }).nome, "openrouter");
   assert.equal(provedorDoAmbiente({ IA_PROVEDOR: "OpenRouter", CHAVE_OPENROUTER: CHAVE_FALSA, IA_ANTHROPIC: "1", CHAVE_ANTHROPIC: "x" }).nome, "openrouter", "IA_PROVEDOR tem prioridade");
   assert.equal(provedorDoAmbiente({ IA_ANTHROPIC: "1", CHAVE_ANTHROPIC: "x" }).nome, "anthropic");
@@ -157,7 +158,7 @@ test("ambiente: lista de modelos e limite vêm das variáveis, na ordem informad
 });
 
 // ---- Função (a): dados básicos a partir do PDF (item E aprovado) ----
-const BASICOS = { titulo: "Contrato Y", empresa: "Empresa Y Ltda.", codigoReferencia: "Y-1", assinadoEm: "2026-11-30", vigenciaInicio: "2026-12-01", vigenciaFim: "2027-05-31", etapas: [{ nome: "Relatório", dia: 3, tipo: "interna" }, { nome: "Pagamento", dia: 15, tipo: "externa" }] };
+const BASICOS = { titulo: "Contrato Y", empresa: "Empresa Y Ltda.", codigoReferencia: "Y-1", assinadoEm: "2026-11-30", vigenciaInicio: "2026-12-01", vigenciaFim: "2027-05-31", etapas: [{ nome: "Relatório", dia: 3, tipo: "interna" }, { nome: "Pagamento", dia: 15, tipo: "externa" }], etapasPontuais: [{ nome: "Entrega", data: "2026-12-10", tipo: "interna" }] };
 
 test("importação por IA: só o TEXTO vai ao provedor (sem arquivo nem plugin), ferramenta de dados básicos e resultado validado", async () => {
   const { ia, chamadas, eventos } = montar([comTool(BASICOS)]);
@@ -174,9 +175,11 @@ test("importação por IA: só o TEXTO vai ao provedor (sem arquivo nem plugin),
 });
 
 test("importação por IA: campos inválidos são descartados (ficam em branco), nada é inventado; sem nada reconhecido falha e tenta o próximo modelo", async () => {
-  const ruim = { titulo: "", empresa: 5, assinadoEm: "30/11/2026", vigenciaInicio: "2027-06-01", vigenciaFim: "2027-01-01", etapas: [{ nome: "A", dia: 29, tipo: "interna" }, { nome: "B", dia: 10, tipo: "outra" }, { nome: "C", dia: 10, tipo: "externa" }] };
+  const ruim = { titulo: "", empresa: 5, assinadoEm: "30.11.2026", vigenciaInicio: "2027-06-01", vigenciaFim: "2027-01-01", etapas: [{ nome: "A", dia: 29, tipo: "interna" }, { nome: "B", dia: 10, tipo: "outra" }, { nome: "C", dia: 10, tipo: "externa" }], etapasPontuais: [] };
   const { ia } = montar([comTool(ruim)]);
-  assert.deepEqual(await ia.extrairImportacao!("x"), { etapas: [{ nome: "C", dia: 10, tipo: "externa" }] });
+  const { avisos, ...dados } = await ia.extrairImportacao!("x");
+  assert.deepEqual(dados, { etapas: [{ nome: "A", dia: 28, tipo: "interna" }, { nome: "C", dia: 10, tipo: "externa" }] }); // dia 29 a 31 vira 28
+  assert.equal(avisos?.length, 3); // sem etapas com data, 1 descartada, 1 convertida
   const vazio = montar([comTool({ nada: 1 }), comTool(BASICOS)]);
   assert.equal((await vazio.ia.extrairImportacao!("x")).titulo, "Contrato Y");
   assert.equal(vazio.chamadas.length, 2);
@@ -184,12 +187,122 @@ test("importação por IA: campos inválidos são descartados (ficam em branco),
 
 test("importação por IA: limite diário compartilhado e erros claros pelo serviço (429, 502, 409 sem leitura de PDF)", async () => {
   const pdf = gerarPdf([{ t: "paragrafo", texto: "Contrato fictício de teste com vigência de doze meses e partes identificadas." }], { titulo: "T", cabecalhoEsquerda: "N", cabecalhoDireita: "D", subcabecalho: "C" });
-  await assert.rejects(() => criarServicoDados(montar([http(429), http(429)]).ia).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 429 && /limite diário/.test(e.message));
-  await assert.rejects(() => criarServicoDados(montar([http(500), http(500)]).ia).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 502 && !e.message.includes("SECRETO"));
-  await assert.rejects(() => criarServicoDados(criarProvedorSimulado()).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 409);
+  await assert.rejects(() => criarServicoDados(montar([http(429), http(429)]).ia, { enviarDocumentos: true }).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 429 && /limite diário/.test(e.message));
+  await assert.rejects(() => criarServicoDados(montar([http(500), http(500)]).ia, { enviarDocumentos: true }).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 502 && !e.message.includes("SECRETO"));
+  await assert.rejects(() => criarServicoDados(criarProvedorSimulado(), { enviarDocumentos: true }).sugerirImportacao!(pdf), (e: unknown) => e instanceof ErroDominio && e.status === 409);
   const m = montar([comTool(BASICOS)]);
-  const s = criarServicoDados(m.ia);
+  const s = criarServicoDados(m.ia, { enviarDocumentos: true });
   await s.sugerirImportacao!(pdf);
   await s.sugerirImportacao!(pdf);
   assert.equal(m.chamadas.length, 1, "o mesmo PDF reaproveita o resultado");
+});
+
+// ---- Lista de etapas com data omitida (18/12) ----
+const SEM = "A IA não encontrou etapas com data neste contrato. Confira o cronograma do documento ou adicione à mão.";
+const ENTREGA = { nome: "Segredo entrega", data: "2026-09-25", tipo: "interna" };
+const uso = (eventos: EventoUso[]) => eventos.map((e) => ({ modelo: e.modelo, ok: e.ok, incompleta: e.incompleta, etapas: e.etapas, pontuais: e.etapasPontuais }));
+const AUSENTE = { recebidas: "ausente", aceitas: 0 } as const;
+
+test("importação: lista ausente tenta o 2º modelo; resposta completa não tem aviso; cada tentativa aparece no uso", async () => {
+  const { ia, eventos, chamadas } = montar([comTool({ titulo: "Segredo" }), comTool({ titulo: "Contrato Y", etapasPontuais: [ENTREGA] })]);
+  assert.deepEqual(await ia.extrairImportacao!("x"), { titulo: "Contrato Y", etapasPontuais: [ENTREGA] });
+  assert.equal(chamadas.length, 2);
+  assert.deepEqual(uso(eventos), [
+    { modelo: M1, ok: true, incompleta: true, etapas: AUSENTE, pontuais: AUSENTE },
+    { modelo: M2, ok: true, incompleta: undefined, etapas: AUSENTE, pontuais: { recebidas: 1, aceitas: 1 } },
+  ]);
+  assert.ok(!JSON.stringify(eventos).includes("Segredo"));
+});
+
+test("importação: lista vazia é aceita sem nova tentativa e avisa que não há etapas com data", async () => {
+  const { ia, eventos, chamadas } = montar([comTool({ titulo: "Contrato Y", etapasPontuais: [] })]);
+  assert.deepEqual(await ia.extrairImportacao!("x"), { titulo: "Contrato Y", avisos: [SEM] });
+  assert.equal(chamadas.length, 1);
+  assert.equal(eventos[0]!.incompleta, undefined);
+});
+
+test("importação: lista em formato errado tenta o 2º modelo", async () => {
+  const { ia, eventos, chamadas } = montar([comTool({ titulo: "A", etapasPontuais: "texto" }), comTool({ titulo: "B", etapasPontuais: [ENTREGA] })]);
+  assert.equal((await ia.extrairImportacao!("x")).titulo, "B");
+  assert.equal(chamadas.length, 2);
+  assert.deepEqual(eventos[0]!.etapasPontuais, { recebidas: "nao_e_lista", aceitas: 0 });
+});
+
+test("importação: todos omitem -> melhor resposta (mais dados) com aviso, uma tentativa por modelo", async () => {
+  const rica = { titulo: "Rica", empresa: "Empresa Y", etapas: [{ nome: "R", dia: 3, tipo: "interna" }] };
+  for (const ordem of [[rica, { titulo: "Pobre" }], [{ titulo: "Pobre" }, rica]]) {
+    const { ia, chamadas } = montar(ordem.map(comTool));
+    assert.deepEqual(await ia.extrairImportacao!("x"), { ...rica, avisos: [SEM] });
+    assert.equal(chamadas.length, 2);
+  }
+});
+
+test("importação: falha, limite do dia ou recusa depois de uma resposta incompleta devolve a incompleta", async () => {
+  for (const segunda of [http(500), http(429), http(403), new Error("rede")]) {
+    const { ia } = montar([comTool({ titulo: "Só título" }), segunda]);
+    assert.deepEqual(await ia.extrairImportacao!("x"), { titulo: "Só título", avisos: [SEM] });
+  }
+  const { ia, chamadas } = montar([comTool({ titulo: "Só título" })], { limiteDiario: 1 });
+  assert.equal((await ia.extrairImportacao!("x")).titulo, "Só título");
+  assert.equal(chamadas.length, 1);
+});
+
+test("importação: itens descartados pelo validador geram aviso só com a contagem", async () => {
+  const br = { ...ENTREGA, data: "25-09-26" };
+  const um = montar([comTool({ titulo: "T", etapasPontuais: [ENTREGA, br] })]);
+  assert.deepEqual((await um.ia.extrairImportacao!("x")).avisos, ["1 item da IA foi descartado por formato inválido."]);
+  const todos = montar([comTool({ titulo: "T", etapas: [{ nome: "A", dia: 32, tipo: "interna" }], etapasPontuais: [br] })]);
+  assert.deepEqual((await todos.ia.extrairImportacao!("x")).avisos, [SEM, "2 itens da IA foram descartados por formato inválido."]);
+  assert.equal(todos.chamadas.length, 1, "lista presente com itens ruins não é omissão");
+});
+
+test("teto de resposta: 16.000 só na importação; o resto continua em 8.000", async () => {
+  const { ia, chamadas } = montar([comTool({ titulo: "T", etapasPontuais: [] }), comTool(BOM)]);
+  await ia.extrairImportacao!("x");
+  await ia.extrairDados(ENTRADA);
+  assert.deepEqual(chamadas.map((c) => JSON.parse(String(c.init.body)).max_tokens), [16_000, 8000]);
+});
+
+test("importação: data DD/MM/AAAA e tipo em qualquer caixa são convertidos, com aviso; data inexistente continua fora", async () => {
+  const { ia } = montar([comTool({ titulo: "T", assinadoEm: "26/10/2026", etapas: [{ nome: "M", dia: 3, tipo: "Externa" }], etapasPontuais: [
+    { nome: "A", data: "25/09/2026", tipo: "INTERNA" }, { nome: "B", data: "2026-10-09", tipo: "interna" }, { nome: "C", data: "31/02/2026", tipo: "interna" }, { nome: "D", data: "31/13/2026", tipo: "interna" }, { nome: "E", data: "2026-13-01", tipo: "interna" }] })]);
+  const d = await ia.extrairImportacao!("x");
+  assert.equal(d.assinadoEm, "2026-10-26");
+  assert.deepEqual(d.etapas, [{ nome: "M", dia: 3, tipo: "externa" }]);
+  assert.deepEqual(d.etapasPontuais, [{ nome: "A", data: "2026-09-25", tipo: "interna" }, { nome: "B", data: "2026-10-09", tipo: "interna" }]);
+  assert.deepEqual(d.avisos, ["3 itens da IA foram descartados por formato inválido.", "3 itens tiveram data ou tipo convertidos. Confira antes de cadastrar."]);
+});
+
+test("serviço e rota: o uso do dia vem do provedor; o simulado não tem", async () => {
+  const { ia } = montar([comTool({ titulo: "T", etapasPontuais: [] })]);
+  const s = criarServicoDados(ia);
+  await ia.extrairImportacao!("x");
+  assert.deepEqual(s.usoDoDia!(), { usados: 1, limite: 50 });
+  assert.equal(criarServicoDados(criarProvedorSimulado()).usoDoDia, undefined);
+});
+
+test("uso_ia: cada falha leva o motivo, sem conteúdo; resposta cortada é marcada", async () => {
+  const corpo = (message: unknown, finish_reason = "stop") => new Response(JSON.stringify({ choices: [{ message, finish_reason }], usage: { prompt_tokens: 1, completion_tokens: 2 } }), { status: 200 });
+  const casos: Array<[Response | Error, string]> = [
+    [new DOMException("x", "TimeoutError") as unknown as Error, "timeout"],
+    [new Error("CORPO-DE-ERRO-SECRETO"), "outro"],
+    [http(503), "erro_http"],
+    [new Response(JSON.stringify({ error: { message: "CORPO-DE-ERRO-SECRETO" } }), { status: 200 }), "erro_http"],
+    [new Response("SEGREDO-nao-e-json", { status: 200 }), "validacao_falhou"],
+    [corpo({}), "resposta_vazia"],
+    [corpo({ content: "SEGREDO sem json" }), "validacao_falhou"],
+    [comTool({ ...BOM, modulos: [] }), "validacao_falhou"],
+    [comTool({ ...BOM, pagamentos: [{ descricao: "SEGREDO", valor: 10 }] }), "validacao_falhou"],
+  ];
+  for (const [resposta, motivo] of casos) {
+    const { ia, eventos } = montar([resposta, comTool(BOM)]);
+    await ia.extrairDados(ENTRADA);
+    assert.deepEqual([eventos[0]!.ok, eventos[0]!.motivo], [false, motivo]);
+    assert.equal(eventos[1]!.motivo, undefined);
+    assert.deepEqual(eventos.map((e) => e.totalDia), [1, 2]);
+    assert.ok(!JSON.stringify(eventos).includes("SEGREDO"));
+  }
+  const { ia, eventos } = montar([corpo({ content: '{"titulo": "cort' }, "length"), comTool(BOM)]);
+  await ia.extrairDados(ENTRADA);
+  assert.deepEqual([eventos[0]!.motivo, eventos[0]!.cortada, eventos[1]!.cortada], ["cortada_por_limite", true, undefined]);
 });

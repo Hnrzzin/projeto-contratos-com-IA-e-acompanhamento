@@ -51,21 +51,27 @@ function Situacao({ c, compacta }: { c: ContratoT; compacta?: boolean }) {
   );
 }
 
-function Acoes({ c, executar }: { c: ContratoT; executar: (f: () => Promise<ContratoT>) => Promise<void> }) {
+/** Aviso sem bloquear: lista as cláusulas com "[a definir]" e deixa continuar. */
+function confirmarADefinir(c: ContratoT): boolean {
+  const pendentes = c.clausulas.filter((x) => /\[\s*a definir\s*\]/i.test(`${x.titulo} ${x.texto}`));
+  return pendentes.length === 0 || window.confirm(`Ainda há "[a definir]" em:\n${pendentes.map((x) => `Cláusula ${x.numero} · ${x.titulo}`).join("\n")}\n\nContinuar mesmo assim?`);
+}
+
+function Acoes({ c, executar }: { c: ContratoT; executar: (f: () => Promise<ContratoT>) => Promise<unknown> }) {
   if (c.elaboracao === "Arquivada") return <p className="text-[11px] leading-4 text-nv-muted">Contrato arquivado: o registro fica preservado e não avança.</p>;
   const pendentes = c.clausulas.filter((x) => x.estado !== "Aprovada").length;
   switch (c.etapa) {
     case "contexto":
       return (
         <div className="flex items-center gap-3">
-          <Botao onClick={() => void executar(() => api.avancarEtapa(c.codigo))}>Avançar para revisão humana</Botao>
+          <Botao onClick={() => confirmarADefinir(c) && void executar(() => api.avancarEtapa(c.codigo, c.etapa))}>Avançar para revisão humana</Botao>
           <p className="text-[10px] leading-[14px] text-nv-muted">Continue a conversa ou avance quando a minuta estiver clara.</p>
         </div>
       );
     case "revisao":
       return (
         <div className="flex items-center gap-3">
-          <Botao desabilitado={pendentes > 0} onClick={() => void executar(() => api.avancarEtapa(c.codigo))}>
+          <Botao desabilitado={pendentes > 0} onClick={() => confirmarADefinir(c) && void executar(() => api.avancarEtapa(c.codigo, c.etapa))}>
             Enviar para formalização
           </Botao>
           <p className="text-[10px] leading-[14px] text-nv-muted">
@@ -78,7 +84,7 @@ function Acoes({ c, executar }: { c: ContratoT; executar: (f: () => Promise<Cont
       return (
         <div className="flex items-center gap-3">
           {assinado ? (
-            <Botao onClick={() => void executar(() => api.avancarEtapa(c.codigo))}>Avançar para gestão operacional</Botao>
+            <Botao onClick={() => confirmarADefinir(c) && void executar(() => api.avancarEtapa(c.codigo, c.etapa))}>Avançar para gestão operacional</Botao>
           ) : (
             <Botao para={`/contratos/${c.codigo}`}>Abrir envio e assinatura</Botao>
           )}
@@ -96,7 +102,7 @@ function Acoes({ c, executar }: { c: ContratoT; executar: (f: () => Promise<Cont
               <Check size={14} /> Contrato percorreu todas as etapas.
             </p>
           ) : (
-            <Botao onClick={() => void executar(() => api.avancarSituacao(c.codigo))}>
+            <Botao onClick={() => void executar(() => api.avancarSituacao(c.codigo, c.etapa === "gestao" ? c.operacao : c.assinatura))}>
               {c.operacao === "Pendente" ? "Iniciar operação" : "Concluir operação"}
             </Botao>
           )}
@@ -108,7 +114,7 @@ function Acoes({ c, executar }: { c: ContratoT; executar: (f: () => Promise<Cont
 const TOM_CLAUSULA: Record<Clausula["estado"], TomStatus> = { Pendente: "pendente", Aprovada: "aprovada", Rejeitada: "rejeitada", Alterada: "andamento" };
 const BTN = "cursor-pointer rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] leading-[17px] font-semibold text-nv-btn-ink hover:bg-nv-step-off";
 
-function CartaoClausula({ x, revisavel, executar, codigo }: { x: Clausula; revisavel: boolean; executar: (f: () => Promise<ContratoT>) => Promise<void>; codigo: string }) {
+function CartaoClausula({ x, revisavel, executar, codigo, podeContinuar }: { x: Clausula; revisavel: boolean; executar: (f: () => Promise<ContratoT>) => Promise<unknown>; codigo: string; podeContinuar: () => boolean }) {
   const [modo, setModo] = useState<"ver" | "alterar" | "rejeitar">("ver");
   const [texto, setTexto] = useState(x.texto);
   const [motivo, setMotivo] = useState("");
@@ -171,7 +177,7 @@ function CartaoClausula({ x, revisavel, executar, codigo }: { x: Clausula; revis
       )}
       {revisavel && modo === "ver" && x.estado !== "Aprovada" && (
         <div className="mt-[5px] flex flex-wrap gap-2">
-          <button type="button" className={BTN} onClick={() => void executar(() => api.aprovarClausula(codigo, x.numero))}>Manter cláusula</button>
+          <button type="button" className={BTN} onClick={() => podeContinuar() && void executar(() => api.aprovarClausula(codigo, x.numero))}>Manter cláusula</button>
           <button type="button" className={BTN} onClick={abrirAlterar}>Alterar</button>
           {x.estado !== "Rejeitada" && (
             <button
@@ -193,7 +199,7 @@ function CartaoClausula({ x, revisavel, executar, codigo }: { x: Clausula; revis
 
 export function Contrato() {
   const { codigo } = useParams();
-  const { contrato: c, erro, executar } = useContrato(codigo);
+  const { contrato: c, erro, executar, ocupado } = useContrato(codigo);
   if (!c) return <Carregando erro={erro} />;
 
   const emContexto = c.etapa === "contexto" && c.elaboracao !== "Arquivada";
@@ -243,7 +249,9 @@ export function Contrato() {
             <>
               <div className="h-px shrink-0 bg-nv-line" />
               <div className="flex shrink-0 flex-col gap-[6px] bg-white px-[14px] py-[10px]">
-                <Acoes c={c} executar={executar} />
+                <fieldset disabled={ocupado} className="contents">
+                  <Acoes c={c} executar={executar} />
+                </fieldset>
               </div>
             </>
           }
@@ -271,7 +279,7 @@ export function Contrato() {
             </>
           )}
           {!aposRevisao && c.clausulas.map((x) => (
-            <CartaoClausula key={`${c.codigo}-${x.numero}-${x.estado}-${x.texto}`} x={x} revisavel={podeAprovar} executar={executar} codigo={c.codigo} />
+            <CartaoClausula key={`${c.codigo}-${x.numero}-${x.estado}-${x.texto}`} x={x} revisavel={podeAprovar} executar={executar} codigo={c.codigo} podeContinuar={() => confirmarADefinir(c)} />
           ))}
         </PainelDocumento>
       </Estacao>

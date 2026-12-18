@@ -45,6 +45,9 @@ const Botao2 = ({ onClick, desabilitado, children, primario }: { onClick: () => 
 export function EnvioAssinatura({ codigo }: { codigo: string }) {
   const [versao, setVersao] = useState(0);
   const { dados, erro } = useDados<Envio>(`/adm/contratos/${encodeURIComponent(codigo)}/envio`, versao);
+  const [gerando, setGerando] = useState(false);
+  const contratantes = useDados<{ id: string; nome: string; cnpj: string | null }[]>("/adm/empresas?tipo=contratante");
+  const contratante = useDados<{ empresaId: string | null }>(`/adm/contratos/${encodeURIComponent(codigo)}/contratante`, versao);
   const perfis = useDados<{ id: string; nome: string; cnpj: string | null }[]>("/adm/empresas?tipo=novale");
   const perfil = useDados<{ perfilId: string | null }>(`/adm/contratos/${encodeURIComponent(codigo)}/perfil-novale`, versao);
   const entrada = useRef<HTMLInputElement>(null);
@@ -119,8 +122,22 @@ export function EnvioAssinatura({ codigo }: { codigo: string }) {
             {perfis.dados?.map((p) => <option key={p.id} value={p.id}>{p.cnpj ? `${p.nome} · ${p.cnpj}` : p.nome}</option>)}
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
+          Empresa contratante
+          <select
+            className="w-fit max-w-full rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-normal text-nv-ink disabled:opacity-50"
+            value={contratante.dados?.empresaId ?? ""}
+            disabled={ocupado || !contratante.dados || !contratantes.dados}
+            onChange={(e) => void agir(async () => { await chamar(`${base}/contratante`, { metodo: "PUT", corpo: { empresaId: e.target.value || null } }); })}
+          >
+            <option value="">Como está na minuta</option>
+            {contratantes.dados?.filter((p) => p.nome !== "Empresa a definir").map((p) => <option key={p.id} value={p.id}>{p.cnpj ? `${p.nome} · ${p.cnpj}` : p.nome}</option>)}
+          </select>
+        </label>
+        {(contratantes.erro || contratante.erro) && <p role="alert" className="text-[12px] text-nv-rej-fg">Não foi possível carregar as empresas contratantes.</p>}
         {(perfis.erro || perfil.erro) && <p role="alert" className="text-[12px] text-nv-rej-fg">Não foi possível carregar os perfis da Novale.</p>}
-        <Botao2 onClick={() => void agir(() => baixarArquivo(`${base}/pdf-gerado`, `${codigo}.pdf`))} desabilitado={ocupado}><Download size={14} />Baixar PDF do contrato</Botao2>
+        <Botao2 onClick={() => void (async () => { setGerando(true); await agir(() => baixarArquivo(`${base}/pdf-gerado`, `${codigo}.pdf`)); setGerando(false); })()} desabilitado={ocupado || gerando}><Download size={14} />Baixar PDF do contrato</Botao2>
+        {gerando && <span role="status" className="text-[11px] text-nv-muted">Gerando o PDF: pode levar alguns minutos, não clique de novo.</span>}
         <p className="text-[13px] font-semibold text-nv-ink">{dados.pdf ? `${dados.pdf.nome} · versão ${dados.pdf.versao} · ${data(dados.pdf.em)}` : "Nenhum PDF anexado"}</p>
         <input ref={entrada} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { anexar(e.target.files?.[0]); e.target.value = ""; }} />
         <Botao2 onClick={() => entrada.current?.click()} desabilitado={ocupado}><FileUp size={14} />{dados.pdf ? "Trocar PDF" : "Anexar PDF assinado pela Novale"}</Botao2>

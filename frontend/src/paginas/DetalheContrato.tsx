@@ -6,9 +6,50 @@ import { useContrato } from "../api/contratos";
 import { Carregando, ChipElaboracao, signatarios } from "../componentes/estados";
 import { Botao, Pagina, Status } from "../componentes/ui";
 import { Delegacao } from "./Delegacao";
+import { PainelEtapa, type EtapaPainelDados } from "./EtapaPainel";
 import { EnvioAssinatura } from "./EnvioAssinatura";
 import { atrasada, formatarData } from "../fixtures/perfis";
 import { estadoGeral } from "./Contratos";
+
+/** Contrato importado não passa pelo bloco de envio: o perfil da Novale é escolhido aqui. */
+function PerfilNovaleImportado({ codigo }: { codigo: string }) {
+  const [versao, setVersao] = useState(0);
+  const [ocupado, setOcupado] = useState(false);
+  const [falha, setFalha] = useState("");
+  const rota = `/adm/contratos/${encodeURIComponent(codigo)}/perfil-novale`;
+  const perfis = useDados<{ id: string; nome: string; cnpj: string | null }[]>("/adm/empresas?tipo=novale");
+  const atual = useDados<{ perfilId: string | null }>(rota, versao);
+  const trocar = async (perfilId: string) => {
+    setFalha("");
+    setOcupado(true);
+    try {
+      await chamar(rota, { metodo: "PUT", corpo: { perfilId: perfilId || null } });
+    } catch (e) {
+      setFalha((e as ErroApi).message);
+    } finally {
+      setVersao((v) => v + 1); // relê o que ficou gravado, com ou sem erro
+      setOcupado(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1 px-[18px] py-[12px]">
+      <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
+        Empresa contratada (perfil Novale)
+        <select
+          className="w-fit max-w-full rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-normal text-nv-ink disabled:opacity-50"
+          value={atual.dados?.perfilId ?? ""}
+          disabled={ocupado || !atual.dados || !perfis.dados}
+          onChange={(e) => void trocar(e.target.value)}
+        >
+          <option value="">Não escolhida</option>
+          {perfis.dados?.map((p) => <option key={p.id} value={p.id}>{p.cnpj ? `${p.nome} · ${p.cnpj}` : p.nome}</option>)}
+        </select>
+      </label>
+      <span className="text-[11px] text-nv-muted">Trocar o perfil muda a leitura das próximas mensagens, não as etapas já criadas.</span>
+      {(falha || perfis.erro || atual.erro) && <p role="alert" className="text-[12px] text-nv-rej-fg">{falha || "Não foi possível carregar os perfis da Novale."}</p>}
+    </div>
+  );
+}
 
 function Bloco({ icone: Icone, titulo, acao, children }: { icone: typeof FileText; titulo: string; acao?: ReactNode; children: ReactNode }) {
   return (
@@ -36,7 +77,7 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 
 
 type EtapaAdm = { id: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string; concluidaEm?: string | null; concluidaPor?: "adm" | "funcionario" | null; emNomeDe?: string | null };
-type EtapaApi = { id: string; nome: string; prazo: string | null; concluida: boolean; responsavel: { nome: string } | null; concluidaEm?: string | null; concluidaPor?: "adm" | "funcionario" | null; emNomeDe?: string | null };
+type EtapaApi = EtapaPainelDados & { concluidaEm?: string | null; concluidaPor?: "adm" | "funcionario" | null; emNomeDe?: string | null };
 
 function Cartao({ icone: Icone, rotulo, valor, detalhe, classe = "bg-nv-tint text-nv-primary" }: { icone: typeof FileText; rotulo: string; valor: ReactNode; detalhe?: string; classe?: string }) {
   return (
@@ -57,7 +98,8 @@ function Cartao({ icone: Icone, rotulo, valor, detalhe, classe = "bg-nv-tint tex
 /** Janela flutuante: fecha com Esc, clique fora ou no X; o fundo da página não rola enquanto ela está aberta. */
 function Janela({ titulo, aoFechar, children }: { titulo: string; aoFechar: () => void; children: ReactNode }) {
   useEffect(() => {
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && aoFechar();
+    // Com o painel de uma etapa (<dialog>) aberto por cima, o Esc é dele.
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("dialog[open]") && aoFechar();
     document.addEventListener("keydown", tecla);
     const antes = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -77,7 +119,7 @@ function Janela({ titulo, aoFechar, children }: { titulo: string; aoFechar: () =
   );
 }
 
-function Cronograma({ etapas, aoConcluir, ocupado }: { etapas: EtapaAdm[]; aoConcluir: (id: string) => void; ocupado: boolean }) {
+function Cronograma({ etapas, aoConcluir, abrir, ocupado }: { etapas: EtapaAdm[]; aoConcluir: (id: string) => void; abrir: (id: string) => void; ocupado: boolean }) {
   const [confirmar, setConfirmar] = useState<string | null>(null);
   const abertas = etapas.filter((e) => !e.concluida).sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"));
   const feitas = etapas.filter((e) => e.concluida).sort((a, b) => (b.prazo ?? "").localeCompare(a.prazo ?? ""));
@@ -107,6 +149,7 @@ function Cronograma({ etapas, aoConcluir, ocupado }: { etapas: EtapaAdm[]; aoCon
                         Atrasada
                       </span>
                     )}
+                    <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className="text-[11px] font-semibold text-nv-link hover:underline">Abrir</button>
                     {confirmar === e.id ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <button type="button" disabled={ocupado} onClick={() => { setConfirmar(null); aoConcluir(e.id); }} className="rounded-[6px] bg-nv-primary px-2 py-[3px] text-[11px] font-semibold text-white disabled:opacity-50">{`Confirmar: concluir em nome de ${n}`}</button>
@@ -134,7 +177,8 @@ function Cronograma({ etapas, aoConcluir, ocupado }: { etapas: EtapaAdm[]; aoCon
           <ul className="m-0 flex list-none flex-col gap-1 p-0 pt-2">
             {feitas.slice(0, 5).map((e) => (
               <li key={e.id} className="text-[12px] text-nv-ink">
-                {`${e.etapa} · prazo ${formatarData(e.prazo)} · ${e.funcionario}`}
+                {`${e.etapa} · prazo ${formatarData(e.prazo)} · ${e.funcionario} `}
+                <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className="text-[11px] font-semibold text-nv-link hover:underline">Abrir</button>
                 <span className="block text-[11px] text-nv-muted">
                   {e.concluidaEm
                     ? e.concluidaPor === "adm"
@@ -163,8 +207,12 @@ export function DetalheContrato() {
   const entrada = useRef<HTMLInputElement>(null);
   const ir = useNavigate();
   const [confirmarArquivo, setConfirmarArquivo] = useState(false);
-  const { dados: acomp } = useDados<{ etapas: EtapaApi[] }>(codigo ? `/adm/contratos/${encodeURIComponent(codigo)}/acompanhamento` : null, versao);
+  const [etapaAberta, setEtapaAberta] = useState<string | null>(null);
+  const { dados: acomp } = useDados<{ etapas: EtapaApi[]; arquivadas?: EtapaApi[]; funcionarios: { id: string; nome: string }[] }>(codigo ? `/adm/contratos/${encodeURIComponent(codigo)}/acompanhamento` : null, versao);
+  const recebidos = useDados<{ codigos: string[] }>("/adm/assinaturas-recebidas", versao).dados?.codigos;
   if (!c) return <Carregando erro={erro} />;
+  const arquivada = acomp?.arquivadas?.find((e) => e.id === etapaAberta);
+  const aberta = acomp?.etapas.find((e) => e.id === etapaAberta) ?? arquivada;
   const importado = c.origem === "importado";
   const etapas: EtapaAdm[] = (acomp?.etapas ?? []).map((e) => ({ id: e.id, etapa: e.nome, prazo: e.prazo, concluida: e.concluida, funcionario: e.responsavel?.nome ?? "Sem responsável", concluidaEm: e.concluidaEm, concluidaPor: e.concluidaPor, emNomeDe: e.emNomeDe }));
   const agir = async (acao: () => Promise<void>, ok: string) => {
@@ -195,7 +243,7 @@ export function DetalheContrato() {
   const emAberto = etapas.filter((e) => !e.concluida);
   const atrasadas = emAberto.filter((e) => atrasada(e.prazo, e.concluida));
   const proxima = [...emAberto].sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"))[0];
-  const estado = estadoGeral(c);
+  const estado = estadoGeral(c, recebidos);
 
   const aprovadas = c.clausulas.filter((x) => x.estado === "Aprovada").length;
 
@@ -254,7 +302,8 @@ export function DetalheContrato() {
           <Linha rotulo="Origem">Arquivo assinado subido pela administradora; sem elaboração nem envio na plataforma</Linha>
           {c.codigoReferencia && <Linha rotulo="Código do contrato">{c.codigoReferencia}</Linha>}
           <Linha rotulo="Assinado em">{formatarData(c.assinadoEm ?? null)}</Linha>
-          <Linha rotulo="Vigência">{`${formatarData(c.vigenciaInicio ?? null)} a ${formatarData(c.vigenciaAte ?? null)}`}</Linha>
+          <Linha rotulo="Vigência">{!c.vigenciaInicio && c.vigenciaAte ? `até ${formatarData(c.vigenciaAte)}` : `${formatarData(c.vigenciaInicio ?? null)} a ${formatarData(c.vigenciaAte ?? null)}`}</Linha>
+          <PerfilNovaleImportado codigo={c.codigo} />
           <div className="flex flex-wrap items-center gap-2 px-[18px] py-[12px]">
             <input ref={entrada} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => { trocarPdf(e.target.files?.[0]); e.target.value = ""; }} />
             <Botao onClick={abrirPdf} desabilitado={ocupado}>Abrir PDF assinado</Botao>
@@ -274,11 +323,15 @@ export function DetalheContrato() {
       </Bloco>
       {janelaEtapas && (
         <Janela titulo={`Etapas e delegação · ${c.codigo}`} aoFechar={() => setJanelaEtapas(false)}>
-          <Delegacao codigo={c.codigo} vigenciaAte={c.vigenciaAte} aoMudar={() => setVersao((v) => v + 1)} />
+          <Delegacao codigo={c.codigo} vigenciaAte={c.vigenciaAte} aoMudar={() => setVersao((v) => v + 1)} abrir={setEtapaAberta} revisao={versao} />
           <div className="border-t border-nv-line">
             <p className="px-[18px] pt-[14px] text-[11px] font-bold tracking-[1.2px] text-nv-muted">POR RESPONSÁVEL</p>
-            <Cronograma etapas={etapas} aoConcluir={concluir} ocupado={ocupado} />
+            <Cronograma etapas={etapas} aoConcluir={concluir} abrir={setEtapaAberta} ocupado={ocupado} />
           </div>
+          {aberta && (
+            <PainelEtapa key={aberta.id} etapa={aberta} arquivada={!!arquivada} funcionarios={acomp!.funcionarios} versao={versao}
+              aoMudar={() => setVersao((v) => v + 1)} aoFechar={() => setEtapaAberta(null)} />
+          )}
         </Janela>
       )}
 

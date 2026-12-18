@@ -42,8 +42,8 @@ function campos(p: Parte, ehContratante: boolean): [string, string][] {
 
 export function montarBlocos(d: DadosContrato): Bloco[] {
   const b: Bloco[] = [];
-  b.push({ t: "titulo", linhas: d.titulo.toUpperCase().match(/.{1,48}(\s|$)/g)?.map((s) => s.trim()) ?? [d.titulo.toUpperCase()] });
-  b.push({ t: "subtitulo", texto: d.programa });
+  b.push({ t: "titulo", linhas: quebrarTitulo(d.titulo.toUpperCase()) });
+  if (d.programa) b.push({ t: "subtitulo", texto: d.programa });
   b.push({ t: "campos", titulo: "CONTRATADA", pares: campos(d.contratada, false) });
   b.push({ t: "campos", titulo: "CONTRATANTE", pares: campos(d.contratante, true) });
   b.push({ t: "paragrafo", texto: "As partes acima qualificadas, doravante denominadas CONTRATADA e CONTRATANTE, celebram o presente Contrato, que se regerá pelas cláusulas e condições seguintes." });
@@ -57,13 +57,13 @@ export function montarBlocos(d: DadosContrato): Bloco[] {
   b.push({ t: "quebra" });
   b.push({ t: "secao", texto: "ANEXO I — ORGANIZAÇÃO DA ENTREGA" });
   b.push({ t: "paragrafo", texto: "Este Anexo organiza a entrega em módulos e vincula a cada módulo a sua abrangência. O conteúdo de cada requisito é o descrito no documento de escopo." });
-  b.push({ t: "tabela", colunas: ["Módulo", "Frente", "Abrangência"], larguras: [0.1, 0.25, 0.65], linhas: d.modulos.map((m) => [String(m.n), m.frente, m.abrangencia]) });
+  b.push({ t: "tabela", colunas: ["Módulo", "Frente", "Abrangência"], larguras: [0.1, 0.25, 0.65], linhas: linhasOuADefinir(d.modulos.map((m) => [String(m.n), m.frente, m.abrangencia]), 3) });
 
   b.push({ t: "secao", texto: "ANEXO II — CRONOGRAMA DE ETAPAS" });
   b.push({ t: "paragrafo", texto: "Este Anexo define as datas de entrega dos módulos e o calendário de pagamento." });
-  b.push({ t: "tabela", colunas: ["Módulo", "Entrega", "Data", "Validação"], larguras: [0.12, 0.43, 0.2, 0.25], linhas: d.cronograma.map((m) => [String(m.n), m.entrega, m.data, m.validacao]) });
+  b.push({ t: "tabela", colunas: ["Módulo", "Entrega", "Data", "Validação"], larguras: [0.12, 0.43, 0.2, 0.25], linhas: linhasOuADefinir(d.cronograma.map((m) => [String(m.n), m.entrega, m.data, m.validacao]), 4) });
   b.push({ t: "paragrafo", texto: "Calendário de pagamento da implantação", negrito: true });
-  b.push({ t: "tabela", colunas: ["Parcela", "Vencimento", "Valor"], larguras: [0.5, 0.25, 0.25], linhas: d.pagamentos.map((p) => [p.descricao, p.data, p.valor]) });
+  b.push({ t: "tabela", colunas: ["Parcela", "Vencimento", "Valor"], larguras: [0.5, 0.25, 0.25], linhas: linhasOuADefinir(d.pagamentos.map((p) => [p.descricao, p.data, p.valor]), 3) });
 
   b.push({ t: "secao", texto: "ANEXO III — CONCORRENTES DIRETOS" });
   b.push({ t: "paragrafo", texto: "Relação das empresas consideradas concorrentes diretas pela CONTRATANTE, limitada a 10 (dez) empresas. A ser preenchida pela CONTRATANTE." });
@@ -72,7 +72,7 @@ export function montarBlocos(d: DadosContrato): Bloco[] {
   b.push({ t: "quebra" });
   b.push({ t: "secao", texto: "ASSINATURAS" });
   b.push({ t: "paragrafo", texto: `E por estarem justas e contratadas, as partes assinam o presente instrumento, composto por ${d.clausulas.length} cláusulas e pelos Anexos ${ROMANO.join(", ").replace(/, ([^,]*)$/, " e $1")}, em duas vias de igual teor e forma, na presença das testemunhas abaixo.` });
-  b.push({ t: "paragrafo", texto: `${d.local}, ____ de ______________ de ________.` });
+  b.push({ t: "paragrafo", texto: "Local e data: ____________, ____ de __________ de ______" });
   b.push({ t: "assinatura", rotulo: `CONTRATADA · ${d.contratada.razaoSocial}`, detalhe: `${d.contratada.representante || "Representante"}   ·   Cargo: ________________` });
   b.push({ t: "assinatura", rotulo: `CONTRATANTE · ${d.contratante.razaoSocial}`, detalhe: `${d.contratante.representante || "Representante"}   ·   Cargo: ________________` });
   b.push({ t: "paragrafo", texto: "Testemunhas", negrito: true });
@@ -80,25 +80,44 @@ export function montarBlocos(d: DadosContrato): Bloco[] {
   return b;
 }
 
-export function pdfDoContrato(d: DadosContrato, codigo?: string): Buffer {
-  return gerarPdf(montarBlocos(d), {
+const AVISO_SIMULACAO = "SIMULAÇÃO — SEM VALIDADE";
+
+export function pdfDoContrato(d: DadosContrato, codigo?: string, simulado = false): Buffer {
+  const aviso: Bloco[] = simulado ? [{ t: "paragrafo", texto: `${AVISO_SIMULACAO}. Documento de demonstração: não assinar nem enviar como contrato.`, negrito: true }] : [];
+  return gerarPdf([...aviso, ...montarBlocos(d)], {
     titulo: d.titulo,
     cabecalhoEsquerda: `${d.contratada.razaoSocial}${d.contratada.cnpj ? `  |  CNPJ: ${d.contratada.cnpj}` : ""}`,
-    cabecalhoDireita: "Documento Confidencial",
-    subcabecalho: `Contrato  ·  ${d.programa}${codigo ? `  ·  ${codigo}` : ""}`,
+    cabecalhoDireita: simulado ? AVISO_SIMULACAO : "Documento Confidencial",
+    subcabecalho: ["Contrato", d.programa, codigo, simulado ? AVISO_SIMULACAO : ""].filter(Boolean).join("  ·  "),
   });
 }
 
-/** Parte o texto de uma cláusula do sistema em itens (um por linha ou por frase). */
-function itensDoTexto(texto: string): string[] {
-  const linhas = texto.split(/\n+/).map((s) => s.trim()).filter(Boolean);
-  if (linhas.length > 1) return linhas;
-  return texto.split(/(?<=[.;])\s+(?=[A-ZÀ-Ú])/).map((s) => s.trim()).filter(Boolean);
+/** Célula ou tabela sem dado aparece como "A definir", nunca em branco. */
+function linhasOuADefinir(linhas: string[][], colunas: number): string[][] {
+  return (linhas.length ? linhas : [Array<string>(colunas).fill("")]).map((l) => l.map((c) => c || "A definir"));
 }
+
+/** Parte o texto de uma cláusula em itens, só em fim de frase; linha que termina em ";", ":" ou "," continua na seguinte. */
+function itensDoTexto(texto: string): string[] {
+  const paragrafos: string[] = [];
+  for (const linha of texto.split(/\n+/).map((s) => s.trim()).filter(Boolean)) {
+    const antes = paragrafos.at(-1);
+    if (antes && /[;:,]$/.test(antes)) paragrafos[paragrafos.length - 1] = `${antes} ${linha}`;
+    else paragrafos.push(linha);
+  }
+  return paragrafos.flatMap((p) => p.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ú])/));
+}
+
+/** "1. OBJETO" → "OBJETO": o modelo já numera a cláusula. */
+/** Linhas de até 48 caracteres; palavra maior é partida, nunca descartada. */
+export function quebrarTitulo(titulo: string): string[] {
+  return titulo.match(/\S.{0,47}(?=\s|$)|\S{48}/g)?.map((s) => s.trim()) ?? [titulo];
+}
+const semNumeracao = (titulo: string) => titulo.replace(/^\s*\d+(\.\d+)*\s*[.)\-–—:]\s*/, "") || titulo;
 
 /** Substitui as cláusulas do modelo pelas do contrato aprovado no sistema (rejeitadas ficam de fora). */
 export function dadosComClausulasDoContrato(base: DadosContrato, c: Contrato): DadosContrato {
-  const doSistema = c.clausulas.filter((x) => x.estado !== "Rejeitada").map((x) => ({ titulo: x.titulo, itens: itensDoTexto(x.texto) }));
+  const doSistema = c.clausulas.filter((x) => x.estado !== "Rejeitada").map((x) => ({ titulo: semNumeracao(x.titulo), itens: itensDoTexto(x.texto) }));
   return {
     ...base,
     titulo: c.titulo,

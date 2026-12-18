@@ -43,8 +43,6 @@ const PADRAO = {
   ] as [string, string][],
 };
 
-const EMPRESAS = ["Empresa Exemplo Ltda.", "Horizonte Operações Ltda.", "Vértice Soluções S.A."];
-
 function semAcento(s: string): string {
   return s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
@@ -52,10 +50,9 @@ function semAcento(s: string): string {
 export function montarMinuta(mensagem: string): Minuta {
   const t = semAcento(mensagem);
   const modelo = MODELOS.find((m) => m.palavras.some((p) => t.includes(p))) ?? PADRAO;
-  const empresa = EMPRESAS.find((e) => t.includes(semAcento(e.split(" ")[0]))) ?? EMPRESAS[0];
   return {
     titulo: modelo.titulo,
-    empresa,
+    empresa: "Empresa a definir",
     clausulas: modelo.clausulas.map(([titulo, texto], i) => ({ numero: String(i + 1).padStart(2, "0"), titulo, texto, estado: "Pendente" as const })),
   };
 }

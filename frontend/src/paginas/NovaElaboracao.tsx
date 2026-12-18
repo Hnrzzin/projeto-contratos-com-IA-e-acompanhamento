@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type AnexoLido } from "../api/contratos";
 import { Estacao, PaginaEstacao, PainelConversa, PainelDocumento, TituloElaboracao } from "../componentes/Estacao";
-import { Botao, Etiqueta } from "../componentes/ui";
+import { Etiqueta } from "../componentes/ui";
 
 export function NovaElaboracao() {
   const navegar = useNavigate();
@@ -15,6 +15,7 @@ export function NovaElaboracao() {
       navegar(`/elaboracao/contrato/${c.codigo}`);
     } catch (e) {
       setErro((e as Error).message);
+      return false;
     }
   };
   return (
@@ -23,15 +24,7 @@ export function NovaElaboracao() {
       <Estacao>
         <PainelConversa placeholder="Descreva o contrato que você precisa…" onEnviar={criar}>
           <div className="flex flex-1 flex-col justify-center gap-[14px] px-[18px] py-[22px]">
-            <div className="flex flex-col items-start gap-[10px] rounded-[10px] border border-nv-line bg-nv-panel px-[18px] py-[17px]">
-              <p className="text-[10px] leading-[14px] font-bold tracking-[1.3px] text-nv-primary">COMECE PELA CONVERSA</p>
-              <p className="text-[25px] leading-9 font-semibold text-nv-ink">Vamos elaborar um contrato?</p>
-              <p className="text-[13px] leading-[19px] text-nv-muted">
-                Descreva o que você precisa ou anexe um documento (PDF, Word ou Markdown) para começar. Vou ajudar a organizar as informações e preparar uma minuta para você revisar.
-              </p>
-              <Botao para="/elaboracao/contrato/CTR-001">Ver elaboração de exemplo →</Botao>
-              {erro && <p role="alert" className="text-[12px] leading-[17px] text-nv-pend-fg">{erro}</p>}
-            </div>
+            {erro && <p role="alert" className="text-[12px] leading-[17px] text-nv-pend-fg">{erro}</p>}
             <div className="flex flex-col gap-[5px] px-1 py-px text-[12px] leading-[17px]">
               <p className="font-semibold text-nv-ink">O que vale informar</p>
               <p className="text-nv-muted">Partes envolvidas, objeto, vigência e valores.</p>

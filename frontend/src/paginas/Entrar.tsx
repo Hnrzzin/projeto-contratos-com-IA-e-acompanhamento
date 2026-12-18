@@ -53,7 +53,7 @@ const Aviso = ({ children }: { children: ReactNode }) => (
 );
 
 /** Entrada do ADM: e-mail e senha (D-53). */
-export function EntrarAdm() {
+export function EntrarAdm({ aoEntrar }: { aoEntrar?: () => void } = {}) {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState("");
@@ -64,7 +64,8 @@ export function EntrarAdm() {
     try {
       const r = await chamar<Entrada>("/auth/adm/entrar", { metodo: "POST", corpo: { email, senha }, autenticado: false });
       sessao.guardar(r.accessToken);
-      ir("/elaboracao/nova");
+      if (aoEntrar) aoEntrar();
+      else ir("/elaboracao/nova");
     } catch (x) {
       setErro(msg(x));
     }
@@ -87,7 +88,7 @@ export function EntrarAdm() {
 }
 
 /** Entrada do funcionário: e-mail → código de 6 dígitos (D-53). */
-export function EntrarFuncionario() {
+export function EntrarFuncionario({ aoEntrar }: { aoEntrar?: () => void } = {}) {
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
   const [enviado, setEnviado] = useState(false);
@@ -110,7 +111,8 @@ export function EntrarFuncionario() {
     try {
       const r = await chamar<Entrada>("/auth/funcionario/verificar", { metodo: "POST", corpo: { email, codigo }, autenticado: false });
       sessao.guardar(r.accessToken);
-      ir("/funcionario");
+      if (aoEntrar) aoEntrar();
+      else ir("/funcionario");
     } catch (x) {
       setErro(msg(x));
     }

@@ -48,33 +48,28 @@ export function registrarRotasAuth(app: FastifyInstance, dep: DependenciasAuth) 
     const senha = req.body?.senha;
     if (typeof senha !== "string" || senha.length === 0 || senha.length > 256) throw new ErroDominio(MSG_CREDENCIAIS, 401);
     const chave = `adm:${e}`;
-    if (limites.bloqueadoPorErros(chave)) throw new ErroDominio("Muitas tentativas. Aguarde alguns minutos.", 429);
+    if (!limites.tentar(chave, req.ip)) throw new ErroDominio("Muitas tentativas. Aguarde alguns minutos.", 429);
     const sessao = await gateway.loginSenha(e, senha);
     if (!sessao) {
-      limites.registrarErro(chave);
       throw new ErroDominio(MSG_CREDENCIAIS, 401);
     }
     const perfil = await cadastro.perfilPorId(sessao.usuarioId);
     if (!perfil || perfil.papel !== "adm" || !perfil.ativo) {
       await gateway.sair(sessao.accessToken);
-      limites.registrarErro(chave);
       throw new ErroDominio(MSG_CREDENCIAIS, 401);
     }
-    limites.zerarErros(chave);
+    limites.zerarErros(chave, req.ip);
     return { accessToken: sessao.accessToken, expiraEmSegundos: sessao.expiraEmSegundos, papel: "adm" as const };
   });
 
   app.post<{ Body: { email?: unknown } }>("/auth/funcionario/codigo", async (req, resposta) => {
     const e = email(req.body?.email);
     if (!limites.permitirPedido(`pedido:${e}`)) throw new ErroDominio("Aguarde antes de pedir outro código.", 429);
-    const f = await cadastro.funcionarioPorEmail(e);
-    if (f && f.ativo) {
-      try {
-        await gateway.enviarCodigo(e);
-      } catch {
-        throw new ErroDominio("Não foi possível enviar o código agora. Tente mais tarde.", 502);
-      }
-    }
+    // Consulta e envio em segundo plano: o tempo de resposta não revela se o e-mail existe.
+    void (async () => {
+      const f = await cadastro.funcionarioPorEmail(e);
+      if (f && f.ativo) await gateway.enviarCodigo(e);
+    })().catch((erro) => req.log.error({ err: erro }, "código de acesso não enviado"));
     // Mesma resposta para e-mail cadastrado, não cadastrado ou desativado.
     return resposta.status(202).send({ mensagem: MSG_PEDIDO });
   });
@@ -84,15 +79,12 @@ export function registrarRotasAuth(app: FastifyInstance, dep: DependenciasAuth) 
     const codigo = typeof req.body?.codigo === "string" ? req.body.codigo.trim() : "";
     if (!CODIGO.test(codigo)) throw new ErroDominio("O código tem 6 dígitos.", 422);
     const chave = `func:${e}`;
-    if (limites.bloqueadoPorErros(chave)) throw new ErroDominio("Muitas tentativas. Aguarde alguns minutos.", 429);
-    const f = await cadastro.funcionarioPorEmail(e);
-    if (!f || !f.ativo) {
-      limites.registrarErro(chave);
-      throw new ErroDominio(MSG_CREDENCIAIS, 401);
-    }
+    if (!limites.tentar(chave, req.ip)) throw new ErroDominio("Muitas tentativas. Aguarde alguns minutos.", 429);
+    // O provedor é chamado sempre, exista ou não o cadastro.
     const sessao = await gateway.verificarCodigo(e, codigo);
-    if (!sessao) {
-      limites.registrarErro(chave);
+    const f = await cadastro.funcionarioPorEmail(e);
+    if (!sessao || !f || !f.ativo) {
+      if (sessao) await gateway.sair(sessao.accessToken);
       throw new ErroDominio(MSG_CREDENCIAIS, 401);
     }
     if (f.perfilId && f.perfilId !== sessao.usuarioId) {
@@ -105,7 +97,7 @@ export function registrarRotasAuth(app: FastifyInstance, dep: DependenciasAuth) 
       await gateway.sair(sessao.accessToken);
       throw new ErroDominio(MSG_CREDENCIAIS, 401);
     }
-    limites.zerarErros(chave);
+    limites.zerarErros(chave, req.ip);
     return { accessToken: sessao.accessToken, expiraEmSegundos: sessao.expiraEmSegundos, papel: "funcionario" as const };
   });
 

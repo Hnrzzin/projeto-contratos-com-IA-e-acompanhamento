@@ -2,6 +2,8 @@
 
 export type EstadoLink = "ativo" | "vencido" | "revogado" | "usado";
 
+export type ContratoDoEspelho = { codigo: string; titulo: string; espelhoId?: string };
+
 export interface Espelho {
   contratoId: string;
   empresaId: string;
@@ -18,19 +20,26 @@ export interface PerfilNovale { id: string; nome: string; cnpj: string | null; e
 
 /** Acesso ao Postgres para o espelho do contrato e seus documentos (chave de serviço, só no backend). */
 export interface RepositorioEnvio {
-  /** Procura o contrato espelhado pelo código da elaboração; não cria. */
-  espelhoDoCodigo(codigo: string): Promise<Espelho | null>;
-  /** Cria (uma única vez) o contrato e a empresa no Supabase; idempotente. */
-  garantirEspelho(codigo: string, titulo: string, empresaNome: string): Promise<Espelho>;
+  /** Procura o contrato espelhado (pelo identificador; nos antigos, pelo código e título); não cria. */
+  espelhoDoContrato(c: ContratoDoEspelho): Promise<Espelho | null>;
+  /** Cria (uma única vez) o contrato e a empresa no Supabase; idempotente. 409 se o código for de outro contrato. */
+  garantirEspelho(c: ContratoDoEspelho & { empresa: string }): Promise<Espelho>;
   /** Marca o contrato espelhado como importado e grava os dados básicos digitados (sem valores). */
   marcarImportado(contratoId: string, d: { codigoReferencia: string | null; assinadoEm: string; vigenciaInicio: string; vigenciaFim: string }): Promise<void>;
   dados(contratoId: string): Promise<DadosEnvio>;
+  /** Contratos ativos que já têm arquivo assinado recebido: id do espelho e código da elaboração. */
+  recebidos(): Promise<{ id: string; codigo: string }[]>;
+  /** A empresa contratante ligada ao contrato, com os dados do cadastro. */
+  contratante(contratoId: string): Promise<PerfilNovale | null>;
+  /** Liga o contrato a uma empresa contratante cadastrada; null volta à empresa com o nome `nomePadrao`. */
+  definirContratante(contratoId: string, empresaId: string | null, nomePadrao: string): Promise<"ok" | "empresa_invalida">;
   /** Contrato arquivado: o espelho fica inativo, e suas etapas saem das listas e avisos (nada é apagado). */
-  arquivarEspelho(contratoId: string): Promise<void>;
+  arquivarEspelho(contratoId: string, autor?: string): Promise<void>;
   perfilNovale(contratoId: string): Promise<PerfilNovale | null>;
   /** Grava o perfil do contrato (null tira). Só aceita empresa do tipo "novale". */
   definirPerfilNovale(contratoId: string, perfilId: string | null): Promise<"ok" | "perfil_invalido">;
-  proximoCaminhoPdf(contratoId: string): Promise<{ versao: number; caminho: string }>;
-  registrarVersaoPdf(contratoId: string, versao: number, caminho: string, hashSha256: string, nome: string): Promise<void>;
+  /** Existe e é do tipo "novale"? Para conferir antes de criar qualquer coisa. */
+  ehPerfilNovale(perfilId: string): Promise<boolean>;
+  registrarVersaoPdf(contratoId: string, caminho: string, hashSha256: string, nome: string): Promise<number>;
   caminhoAssinado(contratoId: string): Promise<{ caminho: string; nome: string } | null>;
 }

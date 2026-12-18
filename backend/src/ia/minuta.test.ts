@@ -120,7 +120,7 @@ import { validarImportacao } from "./validar.js";
 test("validarImportacao: etapas pontuais válidas entram; data inválida ou tipo inválido são descartados", () => {
   const v = validarImportacao({ titulo: "T", etapasPontuais: [
     { nome: "Entrega 1", data: "2026-12-20", tipo: "interna", modulo: "Módulo 1" },
-    { nome: "Ruim", data: "20/12/2026", tipo: "interna" },
+    { nome: "Ruim", data: "20 de dezembro", tipo: "interna" }, // DD/MM/AAAA passou a ser aceito
     { nome: "Ruim 2", data: "2026-12-21", tipo: "talvez" },
   ] });
   assert.deepEqual(v.etapasPontuais, [{ nome: "Entrega 1", data: "2026-12-20", tipo: "interna", modulo: "Módulo 1" }]);

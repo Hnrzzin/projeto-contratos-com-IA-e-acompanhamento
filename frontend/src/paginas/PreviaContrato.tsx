@@ -1,10 +1,10 @@
 import { AlertTriangle, ExternalLink } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { ErroApi, sessao, useDados } from "../api/backend";
+import { pedir, ErroApi, sessao, useDados } from "../api/backend";
 
 type Parte = { razaoSocial: string; cnpj?: string; representante?: string };
 type Resumo = {
-  codigo: string; fonte: "simulada" | "anthropic" | "openrouter"; titulo: string; programa: string; contratada: Parte; contratante: Parte; valorTotal: string | null;
+  codigo: string; simulado?: boolean; fonte: "simulada" | "anthropic" | "openrouter" | "local"; titulo: string; programa: string; contratada: Parte; contratante: Parte; valorTotal: string | null;
   pagamentos: { descricao: string; data: string; valor: string }[];
   modulos: { n: number; frente: string; abrangencia: string }[];
   cronograma: { n: number; entrega: string; data: string; validacao: string }[];
@@ -34,7 +34,7 @@ function Previa({ codigo }: { codigo: string }) {
     setUrl(null);
     setErro("");
     const t = sessao.token();
-    fetch(`/api/adm/contratos/${encodeURIComponent(codigo)}/pdf-gerado`, { headers: t ? { authorization: `Bearer ${t}` } : {} })
+    pedir(`/adm/contratos/${encodeURIComponent(codigo)}/pdf-gerado`, { headers: t ? { authorization: `Bearer ${t}` } : {} })
       .then(async (r) => {
         if (!r.ok) throw new ErroApi(r.status, ((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? `Erro ${r.status}`);
         return r.blob();
@@ -58,10 +58,10 @@ function Previa({ codigo }: { codigo: string }) {
 
 function ResumoContrato({ codigo }: { codigo: string }) {
   const { dados: r, erro } = useDados<Resumo>(`/adm/contratos/${encodeURIComponent(codigo)}/resumo`);
-  if (!r) return <p role={erro ? "alert" : "status"} className="text-[12px] text-nv-muted">{erro ? erro.message : "Carregando o resumo…"}</p>;
+  if (!r) return <p role={erro ? "alert" : "status"} className="text-[12px] text-nv-muted">{erro ? erro.message : "Carregando o resumo… pode levar alguns minutos, não clique de novo."}</p>;
   return (
     <>
-      <p className="shrink-0 text-[11px] leading-4 text-nv-muted">{r.fonte === "anthropic" ? "Dados preparados pela IA (Claude) a partir do pedido e das cláusulas. Confira antes de enviar." : r.fonte === "openrouter" ? "Dados preparados por IA gratuita (OpenRouter), de qualidade menor: confira tudo antes de enviar." : "Dados de simulação (IA simulada): a IA real ainda não está ligada neste ambiente."}</p>
+      <p className="shrink-0 text-[11px] leading-4 text-nv-muted">{r.fonte === "local" ? "Fonte: local, sem IA. A IA não respondeu; saiu só o que o sistema já tem (partes e cláusulas). O que falta aparece como \"A definir\"." : r.fonte === "anthropic" ? "Dados preparados pela IA (Claude) a partir do pedido e das cláusulas. Confira antes de enviar." : r.fonte === "openrouter" ? "Dados preparados por IA gratuita (OpenRouter), de qualidade menor: confira tudo antes de enviar." : "IA simulada: só entram os dados escritos no pedido; o restante fica \"A definir\" e o PDF sai marcado como simulação."}{r.simulado && r.fonte !== "simulada" ? " A minuta veio do modelo simulado: o PDF sai marcado como simulação." : ""}</p>
       <Cartao titulo="PARTES">
         <Par r="Contratada" v={r.contratada.razaoSocial} />
         <Par r="Contratante" v={r.contratante.razaoSocial} />

@@ -31,6 +31,14 @@ export type Contrato = {
   assinadoEm?: string;
   vigenciaInicio?: string;
   proximoMarco?: { titulo: string; detalhe: string };
+  /** Id do contrato correspondente no Supabase. Ausente nos contratos antigos. */
+  espelhoId?: string;
+  /** A minuta veio do modelo simulado: os documentos gerados saem marcados. */
+  minutaSimulada?: boolean;
+  /** Importação: identifica o pedido, para repetir sem duplicar. */
+  importacaoChave?: string;
+  /** Importação que não terminou: fora das listas até ser retomada. */
+  importacaoPendente?: boolean;
   criadoEm: string;
   atualizadoEm: string;
   clausulas: Clausula[];

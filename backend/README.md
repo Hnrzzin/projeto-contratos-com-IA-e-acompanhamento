@@ -1,19 +1,26 @@
 # backend
 
-Backend Node + TypeScript + Fastify. Nesta task (T-003) só expõe `GET /health`, que também consulta o `/health` do servico-ia.
-
-- Porta padrão: 3000 (variável `PORTA`).
-- O endereço do servico-ia vem de `URL_SERVICO_IA` (padrão `http://127.0.0.1:8000`); o backend consulta `<URL_SERVICO_IA>/health`.
+Backend Node + TypeScript + Fastify: contratos e elaboração (SQLite), login, cadastros, link da empresa, envio para assinatura, importação e acompanhamento (Supabase), IA e PDF. Só escuta em `127.0.0.1`.
 
 ## Variáveis de ambiente (sem valores; ver `.env.example`)
 
+O backend lê o ambiente do processo; não carrega `.env`.
+
 | Variável | Uso |
 |---|---|
-| `PORTA` | porta HTTP; lida em `src/index.ts` |
-| `CAMINHO_BANCO` | caminho do arquivo SQLite; se ausente, usa `backend/dados/contratos.db` |
-| `URL_SERVICO_IA` | endereço base do servico-ia; padrão `http://127.0.0.1:8000`; lida em `src/index.ts` |
+| `PORTA` | porta HTTP (padrão 3000) |
+| `CAMINHO_BANCO` | arquivo SQLite; padrão `backend/dados/contratos.db` |
+| `URL_SERVICO_IA` | servico-ia; padrão `http://127.0.0.1:8000` |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | login e dados no Supabase. Sem as três o backend **não inicia** |
+| `PERMITIR_SEM_LOGIN` | `1` permite iniciar sem Supabase (rotas abertas; só local, sem dados reais) |
+| `ORIGENS_PERMITIDAS` | origens extras aceitas em pedidos que alteram dados (vírgula); localhost já é aceito |
+| `PROXY_CONFIAVEL` | proxy cujo `X-Forwarded-For` é aceito (padrão: o próprio computador) |
+| `IA_PROVEDOR` | `simulada` (padrão), `openrouter` ou `anthropic`; valor desconhecido ou sem chave impede o início |
+| `IA_DOCUMENTOS` | `1` permite enviar PDF e texto de anexo ao provedor de IA, sempre com confirmação na tela. Desligado por padrão |
+| `CHAVE_OPENROUTER`, `MODELOS_OPENROUTER`, `LIMITE_DIARIO_OPENROUTER` | OpenRouter |
+| `IA_ANTHROPIC`, `CHAVE_ANTHROPIC`, `MODELO_ANTHROPIC` | Anthropic |
 
-O backend lê o ambiente do processo; não carrega `.env`.
+A mensagem digitada na elaboração e o texto das cláusulas vão ao provedor de IA real quando ele está ligado, mesmo sem `IA_DOCUMENTOS`.
 
 ## Banco SQLite local
 
@@ -29,13 +36,8 @@ npm run build    # compila para dist/
 npm start        # node dist/index.js
 ```
 
-Resposta de `GET /health`: `{"status":"ok","servico":"backend","servicoIa":{"status":"ok|indisponivel"}}`.
+Resposta de `GET /health`: `{"status":"ok","servico":"backend","servicoIa":{...},"ia":"simulada|openrouter|anthropic","iaDocumentos":false}`.
 
+## Testes
 
-## Função de contrato (banco simulado em memória)
-
-Rotas (o frontend as chama por `/api`, via proxy do Vite): `GET /contratos`, `GET /contratos/:codigo`, `POST /elaboracoes` (cria contrato a partir da mensagem), `POST /contratos/:codigo/mensagens`, `POST /contratos/:codigo/avancar-etapa`, `POST /contratos/:codigo/avancar-situacao`, `POST /contratos/:codigo/clausulas/:numero/aprovar`.
-
-- Dados só em memória (`src/banco-simulado.ts`), com a interface `BancoContratos` (`src/banco.ts`). Ao reiniciar, voltam ao estado inicial. Sem arquivo e sem Supabase.
-- Respostas do assistente: mocks por palavra-chave (`src/respostas-ia.ts`). O modo real é opcional e fica desligado: só liga com `IA_REAL=1`, `CHAVE_OPENROUTER` e `MODELO_OPENROUTER` no ambiente, e só com dados fictícios.
-- Testes: `npm test` (compila e roda `node --test`).
+`npm test` compila e roda `node --test`. Usa serviços falsos: não comprova o comportamento num Postgres real (RLS, índices e funções).

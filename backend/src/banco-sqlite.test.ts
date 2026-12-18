@@ -15,7 +15,8 @@ function pastaTemp() {
 
 test("SQLite vazio recebe os mesmos dados fictícios do banco simulado", async () => {
   const b = criarBancoSqlite(":memory:");
-  assert.deepEqual(await b.listarContratos(), await criarBancoSimulado().listarContratos());
+  const semEspelho = (await b.listarContratos()).map(({ espelhoId, ...c }) => c);
+  assert.deepEqual(semEspelho, await criarBancoSimulado().listarContratos());
   b.fechar();
 });
 
@@ -67,7 +68,7 @@ test("reiniciar o processo mantém os dados (reabrir o arquivo)", async () => {
     b.fechar();
 
     const bd = new DatabaseSync(t.caminho);
-    assert.equal((bd.prepare("SELECT COUNT(*) AS n FROM migracoes_aplicadas").get() as { n: number }).n, 2, "cada migração aplicada uma vez (001 e 002)");
+    assert.equal((bd.prepare("SELECT COUNT(*) AS n FROM migracoes_aplicadas").get() as { n: number }).n, 3, "cada migração aplicada uma vez (001 a 003)");
     bd.close();
   } finally {
     t.limpar();

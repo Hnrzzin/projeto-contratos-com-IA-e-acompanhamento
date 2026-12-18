@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Fragment, type ReactNode } from "react";
+import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { Shell } from "./layout/Shell";
 import { Configuracoes, Empresas, Funcionarios } from "./paginas/Base";
 import { DetalheContrato } from "./paginas/DetalheContrato";
@@ -18,6 +19,11 @@ import { Placeholder } from "./paginas/Placeholder";
 
 // Telas principais (D-50): Nova elaboração, Formalização e assinaturas, Gestão operacional.
 // As demais rotas são placeholders até haver referência visual.
+// Trocar de contrato remonta a tela: nada do anterior (confirmação aberta, link) fica valendo.
+function PorCodigo({ children }: { children: ReactNode }) {
+  return <Fragment key={useParams().codigo}>{children}</Fragment>;
+}
+
 export function App() {
   return (
     <Routes>
@@ -27,7 +33,7 @@ export function App() {
       <Route element={<Protegido papel="funcionario" />}>
         <Route path="/funcionario" element={<MoldeFuncionario />}>
           <Route index element={<Pendencias />} />
-          <Route path="contrato/:codigo" element={<EtapasDoContrato />} />
+          <Route path="contrato/:codigo" element={<PorCodigo><EtapasDoContrato /></PorCodigo>} />
           <Route path="etapa/:id" element={<DetalheEtapa />} />
         </Route>
       </Route>
@@ -38,11 +44,11 @@ export function App() {
         <Route path="/contratos" element={<Contratos />} />
         <Route path="/contratos/importar" element={<ImportarContrato />} />
         <Route path="/elaboracao/nova" element={<NovaElaboracao />} />
-        <Route path="/contratos/:codigo" element={<DetalheContrato />} />
+        <Route path="/contratos/:codigo" element={<PorCodigo><DetalheContrato /></PorCodigo>} />
         <Route path="/formalizacao" element={<Navigate to="/elaboracao/historico" replace />} />
         <Route path="/operacao" element={<Operacao />} />
         <Route path="/acompanhamento" element={<Acompanhamento />} />
-        <Route path="/elaboracao/contrato/:codigo" element={<Contrato />} />
+        <Route path="/elaboracao/contrato/:codigo" element={<PorCodigo><Contrato /></PorCodigo>} />
         <Route path="/elaboracao/revisao" element={<Navigate to="/elaboracao/contrato/CTR-001" replace />} />
         <Route path="/elaboracao/minuta-prazo-aprovado" element={<Placeholder titulo="Minuta · Prazo aprovado" />} />
         <Route path="/elaboracao/em-andamento" element={<EmAndamento />} />

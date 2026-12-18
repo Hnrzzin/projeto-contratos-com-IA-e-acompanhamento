@@ -1,11 +1,13 @@
 // Item C: importar contrato existente (já assinado). ADM cadastra dados básicos, anexa o PDF assinado (armazenamento
 // privado); as etapas recorrentes são montadas depois, no detalhe do contrato (ou vêm no pedido, no modelo antigo). Sem valores e sem dados bancários.
+import { diaDeNegocio } from "../data-negocio.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Papel } from "../auth/tipos-auth.js";
 import type { BancoContratos } from "../banco.js";
 import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../empresa/tipos-empresa.js";
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
+import { guardarPdf } from "../empresa/guardar-pdf.js";
 import { criarProvedorSimulado, criarServicoDados, type ServicoDados } from "../ia/servico.js";
 import { ErroDominio } from "../tipos.js";
 import type { EtapaNova, ModuloNovo, RepositorioAcomp, TipoEtapa } from "../acompanhamento/tipos-acomp.js";
@@ -27,12 +29,16 @@ export interface PedidoImportacao {
   vigenciaInicio: string;
   vigenciaFim: string;
   iniciarEm: string; // AAAA-MM
+  /** Perfil da Novale que é a CONTRATADA (opcional). */
+  perfilId: string | null;
   etapas: EtapaModelo[];
   pontuais: EtapaPontual[];
 }
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const PERFIL_INVALIDO = "Perfil da Novale inválido. Escolha um da lista ou deixe em branco.";
 const dataValida = (s: string) => DATA.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 const MAX_PONTUAIS = 60;
 const MODULO_PADRAO = "Etapas do contrato";
@@ -61,7 +67,7 @@ export function validarPedido(b: unknown, agora: number): PedidoImportacao {
   const { assinadoEm, vigenciaInicio, vigenciaFim } = datas as Record<string, string>;
   if (vigenciaFim! < vigenciaInicio!) throw new ErroDominio("O fim da vigência não pode ser antes do início.", 422);
 
-  const d = new Date(agora);
+  const d = new Date(diaDeNegocio(agora));
   const padrao = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 7);
   const iniciarEm = x.iniciarEm === undefined || x.iniciarEm === "" ? padrao : x.iniciarEm;
   if (typeof iniciarEm !== "string" || !MES.test(iniciarEm)) throw new ErroDominio("Informe o mês de início (AAAA-MM).", 422);
@@ -90,7 +96,9 @@ export function validarPedido(b: unknown, agora: number): PedidoImportacao {
     const modulo = texto(o.modulo, `o módulo da etapa com data ${n}`, 80, false) ?? MODULO_PADRAO;
     return { nome, data: o.data, tipo: o.tipo, modulo, concluida: o.concluida === true };
   });
-  return { titulo, empresa, codigoReferencia, assinadoEm, vigenciaInicio, vigenciaFim, iniciarEm, etapas, pontuais };
+  const perfilId = x.perfilId === undefined || x.perfilId === null || x.perfilId === "" ? null : x.perfilId;
+  if (perfilId !== null && (typeof perfilId !== "string" || !UUID.test(perfilId))) throw new ErroDominio(PERFIL_INVALIDO, 422);
+  return { titulo, empresa, codigoReferencia, assinadoEm, vigenciaInicio, vigenciaFim, iniciarEm, perfilId, etapas, pontuais };
 }
 
 /** Módulos das etapas com data: um por nome de módulo (ordem de aparição), numerados a partir de `primeiro`. */
@@ -115,7 +123,7 @@ export function etapasDoModelo(p: PedidoImportacao): EtapaNova[] {
   return p.etapas.map((e) => {
     const dd = String(e.dia).padStart(2, "0");
     const ultimo = new Date(Date.UTC(ai, mi - 1 + meses - 1, e.dia)).toISOString().slice(0, 10);
-    return { nome: e.nome, tipo: e.tipo, prazo: `${p.iniciarEm}-${dd}`, recorrencia: "mensal", ate: ultimo, ...(e.responsavel ? { responsavelNome: e.responsavel } : {}) };
+    return { nome: e.nome, tipo: e.tipo, prazo: `${p.iniciarEm}-${dd}`, recorrencia: "mensal", ate: ultimo < p.vigenciaFim ? ultimo : p.vigenciaFim, ...(e.responsavel ? { responsavelNome: e.responsavel } : {}) };
   });
 }
 
@@ -141,6 +149,8 @@ export function registrarRotasImportacao(
     if (q.papel !== "adm") throw new ErroDominio("Acesso restrito ao administrador.", 403);
   }
 
+  const emAndamento = new Set<string>();
+
   // 1) Cria o contrato como "Assinada" + origem "importado", confirma as assinaturas e monta o acompanhamento do modelo.
   app.post("/adm/importacoes", async (req, resposta) => {
     await exigirAdm(req);
@@ -150,34 +160,57 @@ export function registrarRotasImportacao(
       ...(etapasMensais.length > 0 ? [{ numero: 1, nome: "Rotina mensal", descricao: "Fluxo mensal do contrato importado.", etapas: etapasMensais }] : []),
       ...modulosDasPontuais(p, etapasMensais.length > 0 ? 2 : 1),
     ];
-    const c = await banco.criarContrato({
-      titulo: p.titulo,
-      empresa: p.empresa,
-      responsavel: "Administrador",
-      etapa: "gestao",
-      elaboracao: "Aprovada internamente",
-      assinatura: "Assinada",
-      vigencia: "Vigente internamente",
-      vigenciaAte: p.vigenciaFim,
-      origem: "importado",
-      ...(p.codigoReferencia ? { codigoReferencia: p.codigoReferencia } : {}),
-      assinadoEm: p.assinadoEm,
-      vigenciaInicio: p.vigenciaInicio,
-      clausulas: [],
-      mensagens: [],
-    });
+    if (p.perfilId && !(await envio.ehPerfilNovale(p.perfilId))) throw new ErroDominio(PERFIL_INVALIDO, 422); // antes de criar qualquer coisa
+    // Mesmo pedido repetido (clique duplo ou nova tentativa) retoma o mesmo contrato em vez de criar outro.
+    const chave = createHash("sha256").update(JSON.stringify(p)).digest("hex");
+    if (emAndamento.has(chave)) throw new ErroDominio("Este cadastro já está em andamento.", 409);
+    emAndamento.add(chave);
     try {
-      // Proteção: nunca reaproveitar um contrato espelhado que já existe com este código.
-      if (await envio.espelhoDoCodigo(c.codigo)) throw new ErroDominio("Já existe um contrato com este código no banco. Nada foi alterado.", 409);
-      const { contratoId } = await envio.garantirEspelho(c.codigo, p.titulo, p.empresa);
-      await envio.marcarImportado(contratoId, { codigoReferencia: p.codigoReferencia, assinadoEm: p.assinadoEm, vigenciaInicio: p.vigenciaInicio, vigenciaFim: p.vigenciaFim });
-      if (modulos.length > 0) await acomp.criarEstrutura(contratoId, modulos);
-      await acomp.confirmarAssinaturas(contratoId, new Date(agora()));
-    } catch (e) {
-      if (e instanceof ErroDominio) throw e;
-      throw new ErroDominio("Não foi possível cadastrar o contrato agora. Tente novamente.", 502);
+      let c = await banco.buscarImportacao(chave);
+      if (c && !c.importacaoPendente) return resposta.status(201).send({ codigo: c.codigo });
+      c ??= await banco.criarContrato({
+        titulo: p.titulo,
+        empresa: p.empresa,
+        responsavel: "Administrador",
+        etapa: "gestao",
+        elaboracao: "Aprovada internamente",
+        assinatura: "Assinada",
+        vigencia: "Vigente internamente",
+        vigenciaAte: p.vigenciaFim,
+        origem: "importado",
+        ...(p.codigoReferencia ? { codigoReferencia: p.codigoReferencia } : {}),
+        assinadoEm: p.assinadoEm,
+        vigenciaInicio: p.vigenciaInicio,
+        clausulas: [],
+        mensagens: [],
+        importacaoChave: chave,
+        importacaoPendente: true,
+      });
+      try {
+        // Cada passo pode ser repetido sem efeito em dobro.
+        const { contratoId } = await envio.garantirEspelho(c);
+        if (p.perfilId && (await envio.definirPerfilNovale(contratoId, p.perfilId)) !== "ok") throw new ErroDominio(PERFIL_INVALIDO, 422);
+        await envio.marcarImportado(contratoId, { codigoReferencia: p.codigoReferencia, assinadoEm: p.assinadoEm, vigenciaInicio: p.vigenciaInicio, vigenciaFim: p.vigenciaFim });
+        if (modulos.length > 0 && !(await acomp.temModulos(contratoId))) await acomp.criarEstrutura(contratoId, modulos);
+        await acomp.confirmarAssinaturas(contratoId, new Date(agora()));
+      } catch (e) {
+        if (e instanceof ErroDominio) {
+          await banco.encerrarImportacao(c.codigo, "desistida");
+          throw e;
+        }
+        throw new ErroDominio("Não foi possível cadastrar o contrato agora. Tente novamente: o cadastro continua de onde parou.", 502);
+      }
+      await banco.encerrarImportacao(c.codigo, "concluida");
+      return resposta.status(201).send({ codigo: c.codigo });
+    } finally {
+      emAndamento.delete(chave);
     }
-    return resposta.status(201).send({ codigo: c.codigo });
+  });
+
+  // Pedidos à IA usados hoje neste computador (null quando não há limite diário, como na IA simulada).
+  app.get("/adm/importacoes/uso-ia", async (req) => {
+    await exigirAdm(req);
+    return { uso: servicoDados.usoDoDia?.() ?? null };
   });
 
   // Opcional: a IA sugere os dados básicos a partir do PDF. NÃO grava nada; a administradora revisa e confirma no formulário.
@@ -189,6 +222,7 @@ export function registrarRotasImportacao(
     if (corpo.length === 0 || corpo.length > LIMITES_EMPRESA.tamanhoMaximoBytes || corpo.subarray(0, 5).toString("latin1") !== "%PDF-")
       throw new ErroDominio("O arquivo não é um PDF válido (até 20 MB).", 422);
     if (!servicoDados.sugerirImportacao) throw new ErroDominio("A leitura do PDF por IA não está ligada neste ambiente. Preencha os dados à mão.", 409);
+    if (servicoDados.modo !== "simulada" && req.headers["x-confirmo-envio-ia"] !== "1") throw new ErroDominio("Confirme o envio do documento à IA externa.", 409);
     return servicoDados.sugerirImportacao(corpo);
   });
 
@@ -201,17 +235,12 @@ export function registrarRotasImportacao(
     if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o PDF do contrato.", 415);
     if (corpo.length === 0 || corpo.length > LIMITES_EMPRESA.tamanhoMaximoBytes || corpo.subarray(0, 5).toString("latin1") !== "%PDF-")
       throw new ErroDominio("O arquivo não é um PDF válido (até 20 MB).", 422);
-    const espelho = await envio.espelhoDoCodigo(c.codigo);
+    const espelho = await envio.espelhoDoContrato(c);
     if (!espelho) throw new ErroDominio("Contrato importado não encontrado.", 404);
-    let caminho: string | null = null;
     try {
-      const prox = await links.proximoCaminhoAssinado(espelho.contratoId);
-      caminho = prox.caminho;
-      await armazenamento.enviar(prox.caminho, corpo);
       const nome = decodeURIComponentSeguro(req.headers["x-nome-arquivo"]);
-      await links.registrarVersaoAssinada(espelho.contratoId, prox.versao, prox.caminho, createHash("sha256").update(corpo).digest("hex"), nome);
+      await guardarPdf(armazenamento, `${espelho.contratoId}/assinado`, corpo, (caminho, hash) => links.registrarVersaoAssinada(espelho.contratoId, caminho, hash, nome));
     } catch {
-      if (caminho) await armazenamento.remover(caminho).catch(() => undefined);
       throw new ErroDominio("Não foi possível guardar o PDF agora. Tente novamente.", 502);
     }
     return resposta.status(201).send({ guardado: true });

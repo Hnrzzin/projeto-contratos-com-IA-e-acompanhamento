@@ -1,5 +1,8 @@
 // Implementação real sobre `fetch` (PostgREST), sem pacote novo. Chave de serviço só no backend (D-45).
-import type { DadosEnvio, Espelho, RepositorioEnvio } from "./tipos-envio.js";
+import { lerTudo } from "../ler-tudo.js";
+import { registrarVersao } from "../empresa/guardar-pdf.js";
+import { ErroDominio } from "../tipos.js";
+import type { ContratoDoEspelho, DadosEnvio, Espelho, RepositorioEnvio } from "./tipos-envio.js";
 
 interface Config {
   url: string;
@@ -23,25 +26,35 @@ export function criarRepositorioEnvio(cfg: Config, f: typeof fetch = fetch): Rep
     return { status: r.status, linhas: r.ok ? ((await r.json()) as any[]) : [] };
   };
 
-  const espelhoDoCodigo = async (codigo: string): Promise<Espelho | null> => {
-    const l = await ler(`/contratos?origem_codigo=eq.${q(codigo)}&select=id,empresa_id&limit=1`, "consultar o contrato");
-    return l[0] ? { contratoId: l[0].id, empresaId: l[0].empresa_id } : null;
+  const ehPerfilNovale = async (id: string) =>
+    !!(await ler(`/empresas?id=eq.${q(id)}&tipo=eq.novale&select=id&limit=1`, "consultar o perfil da Novale"))[0];
+
+  // INT-02: o código é reaproveitável (banco local recriado); só os contratos antigos, sem identificador, usam o código.
+  const espelhoDoContrato = async (c: ContratoDoEspelho): Promise<Espelho | null> => {
+    const filtro = c.espelhoId ? `id=eq.${q(c.espelhoId)}` : `origem_codigo=eq.${q(c.codigo)}`;
+    const l = (await ler(`/contratos?${filtro}&select=id,empresa_id,titulo&limit=1`, "consultar o contrato"))[0];
+    return l && (c.espelhoId || l.titulo === c.titulo) ? { contratoId: l.id, empresaId: l.empresa_id } : null;
+  };
+
+  const contratantePorNome = async (nome: string): Promise<string> => {
+    let emp = (await ler(`/empresas?tipo=eq.contratante&nome=eq.${q(nome)}&select=id&limit=1`, "consultar a empresa"))[0];
+    if (!emp) emp = (await gravar(`/empresas`, { tipo: "contratante", nome }, "criar a empresa")).linhas[0];
+    return emp.id;
   };
 
   return {
-    espelhoDoCodigo,
-    async garantirEspelho(codigo, titulo, empresaNome) {
-      const ja = await espelhoDoCodigo(codigo);
+    espelhoDoContrato,
+    async garantirEspelho(c) {
+      const ja = await espelhoDoContrato(c);
       if (ja) return ja;
-      let emp = (await ler(`/empresas?tipo=eq.contratante&nome=eq.${q(empresaNome)}&select=id&limit=1`, "consultar a empresa"))[0];
-      if (!emp) emp = (await gravar(`/empresas`, { tipo: "contratante", nome: empresaNome }, "criar a empresa")).linhas[0];
-      const c = await gravar(`/contratos`, { titulo, empresa_id: emp.id, origem_codigo: codigo }, "criar o contrato");
-      if (c.status === 409) {
-        const outra = await espelhoDoCodigo(codigo); // outra chamada criou ao mesmo tempo
+      const emp = { id: await contratantePorNome(c.empresa) };
+      const criado = await gravar(`/contratos`, { ...(c.espelhoId ? { id: c.espelhoId } : {}), titulo: c.titulo, empresa_id: emp.id, origem_codigo: c.codigo }, "criar o contrato");
+      if (criado.status === 409) {
+        const outra = await espelhoDoContrato(c); // outra chamada criou ao mesmo tempo
         if (outra) return outra;
-        throw new Error("Conflito ao criar o contrato.");
+        throw new ErroDominio(`O código ${c.codigo} já está ligado a outro contrato no Supabase. Nada foi alterado.`, 409);
       }
-      return { contratoId: c.linhas[0].id, empresaId: emp.id };
+      return { contratoId: criado.linhas[0].id, empresaId: emp.id };
     },
     async marcarImportado(contratoId, d) {
       const r = await rest(`/contratos?id=eq.${q(contratoId)}`, {
@@ -51,25 +64,26 @@ export function criarRepositorioEnvio(cfg: Config, f: typeof fetch = fetch): Rep
       });
       if (!r.ok) throw new Error(`Falha ao marcar o contrato importado (HTTP ${r.status}).`);
     },
-    async arquivarEspelho(contratoId) {
-      const r = await rest(`/contratos?id=eq.${q(contratoId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ativo: false }) });
+    async arquivarEspelho(contratoId, autor) {
+      const r = await rest(`/contratos?id=eq.${q(contratoId)}&ativo=eq.true`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ativo: false, arquivado_em: new Date().toISOString(), arquivado_por: autor ?? null }) });
       if (!r.ok) throw new Error(`Falha ao arquivar o contrato (HTTP ${r.status}).`);
     },
     async perfilNovale(contratoId) {
       const l = await ler(`/contratos?id=eq.${q(contratoId)}&select=perfil:empresas!empresa_novale_id(id,nome,cnpj,endereco,representante)&limit=1`, "consultar o perfil da Novale");
       return l[0]?.perfil ?? null;
     },
+    ehPerfilNovale,
     async definirPerfilNovale(contratoId, perfilId) {
-      if (perfilId && !(await ler(`/empresas?id=eq.${q(perfilId)}&tipo=eq.novale&select=id&limit=1`, "consultar o perfil da Novale"))[0]) return "perfil_invalido";
+      if (perfilId && !(await ehPerfilNovale(perfilId))) return "perfil_invalido";
       const r = await rest(`/contratos?id=eq.${q(contratoId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ empresa_novale_id: perfilId }) });
       if (!r.ok) throw new Error(`Falha ao gravar o perfil da Novale (HTTP ${r.status}).`);
       return "ok";
     },
     async dados(contratoId): Promise<DadosEnvio> {
       const [pdfs, links, assin] = await Promise.all([
-        ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=nome,documento_versoes(versao,criado_em)&limit=1`, "consultar o PDF"),
+        ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=nome,documento_versoes(versao,criado_em)&order=criado_em.asc,id.asc&limit=1`, "consultar o PDF"),
         ler(`/links_empresa?contrato_id=eq.${q(contratoId)}&order=criado_em.desc&limit=1&select=id,expira_em,revogado_em,desativado_em`, "consultar o link"),
-        ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.assinado&select=nome,documento_versoes(versao,criado_em,hash_sha256)&limit=1`, "consultar o assinado"),
+        ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.assinado&select=nome,documento_versoes(versao,criado_em,hash_sha256)&order=criado_em.asc,id.asc&limit=1`, "consultar o assinado"),
       ]);
       const ultima = (d: any) => (d?.documento_versoes ?? []).sort((a: any, b: any) => b.versao - a.versao)[0];
       const vp = ultima(pdfs[0]);
@@ -81,19 +95,23 @@ export function criarRepositorioEnvio(cfg: Config, f: typeof fetch = fetch): Rep
         assinado: va ? { nome: assin[0].nome, versao: va.versao, em: va.criado_em, hash: va.hash_sha256 ?? null } : null,
       };
     },
-    async proximoCaminhoPdf(contratoId) {
-      const d = (await ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=documento_versoes(versao)&limit=1`, "consultar o PDF"))[0];
-      const versao = Math.max(0, ...((d?.documento_versoes ?? []) as any[]).map((x) => x.versao)) + 1;
-      return { versao, caminho: `${contratoId}/contrato/v${versao}.pdf` };
+    async recebidos() {
+      const l = await lerTudo<any>((c) => ler(c, "consultar os assinados"), `/documentos?tipo=eq.assinado&select=contratos!inner(id,origem_codigo,ativo)&contratos.ativo=eq.true&order=id`);
+      return l.filter((d) => d.contratos.origem_codigo).map((d) => ({ id: d.contratos.id as string, codigo: d.contratos.origem_codigo as string }));
     },
-    async registrarVersaoPdf(contratoId, versao, caminho, hash, nome) {
-      let id = (await ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=id&limit=1`, "consultar o PDF"))[0]?.id as string | undefined;
-      if (!id) id = (await gravar(`/documentos`, { contrato_id: contratoId, tipo: "contrato_pdf", nome }, "criar o documento")).linhas[0].id;
-      const v = await gravar(`/documento_versoes`, { documento_id: id, versao, caminho_storage: caminho, hash_sha256: hash }, "registrar a versão do PDF");
-      if (v.status === 409) throw new Error("Versão já existe.");
+    async contratante(contratoId) {
+      const l = await ler(`/contratos?id=eq.${q(contratoId)}&select=empresa:empresas!empresa_id(id,nome,cnpj,endereco,representante)&limit=1`, "consultar a contratante");
+      return l[0]?.empresa ?? null;
     },
+    async definirContratante(contratoId, empresaId, nomePadrao) {
+      if (empresaId && !(await ler(`/empresas?id=eq.${q(empresaId)}&tipo=eq.contratante&select=id&limit=1`, "consultar a empresa"))[0]) return "empresa_invalida";
+      const r = await rest(`/contratos?id=eq.${q(contratoId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ empresa_id: empresaId ?? (await contratantePorNome(nomePadrao)) }) });
+      if (!r.ok) throw new Error(`Falha ao gravar a contratante (HTTP ${r.status}).`);
+      return "ok";
+    },
+    registrarVersaoPdf: (contratoId, caminho, hash, nome) => registrarVersao(rest, contratoId, "contrato_pdf", caminho, hash, nome),
     async caminhoAssinado(contratoId) {
-      const d = (await ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.assinado&select=nome,documento_versoes(versao,caminho_storage)&limit=1`, "consultar o assinado"))[0];
+      const d = (await ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.assinado&select=nome,documento_versoes(versao,caminho_storage)&order=criado_em.asc,id.asc&limit=1`, "consultar o assinado"))[0];
       const v = (d?.documento_versoes ?? []).sort((a: any, b: any) => b.versao - a.versao)[0];
       return v ? { caminho: v.caminho_storage, nome: d.nome } : null;
     },

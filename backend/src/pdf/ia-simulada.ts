@@ -71,6 +71,29 @@ export function simularIA(mensagem: string): DadosContrato {
   };
 }
 
+/**
+ * O que o modo simulado pode afirmar sobre um contrato real do sistema: só o que foi escrito no pedido.
+ * Sem valor padrão, datas, parcelas, módulos ou cláusulas de modelo (FUN-01).
+ */
+export function lerDoPedido(titulo: string, empresa: string, pedido: string): DadosContrato {
+  const valorTexto = pedido.match(/R\$\s*([\d.]+(?:,\d{2})?)/i)?.[1];
+  const representante = (achar(pedido, ["representante", "responsavel", "responsável"]) ?? "").split(/\.\s/)[0]!.trim();
+  const cnpj = achar(pedido, ["cnpj"]);
+  return {
+    titulo,
+    programa: "",
+    contratada: NOVALE,
+    contratante: { razaoSocial: empresa, ...(cnpj ? { cnpj } : {}), ...(representante ? { representante } : {}) },
+    clausulas: [],
+    modulos: [],
+    cronograma: [],
+    pagamentos: [],
+    concorrentes: [],
+    ...(valorTexto ? { valorTotal: moeda(Number(valorTexto.replace(/\./g, "").replace(",", "."))) } : {}),
+    local: "",
+  };
+}
+
 /** Texto que a IA simulada "lê" do contrato: o pedido feito na conversa (módulos, valor, representante) mais título e empresa. */
 export function textoDoContrato(c: { titulo: string; empresa: string; mensagens: { papel: string; texto: string }[] }): string {
   const pedido = c.mensagens.filter((m) => m.papel === "usuario").map((m) => m.texto).join("\n");

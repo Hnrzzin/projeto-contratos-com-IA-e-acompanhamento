@@ -28,9 +28,8 @@ export interface RepositorioLinks {
   liberar(linkId: string): Promise<void>;
   registrarEvento(linkId: string, evento: string, ip: string | null): Promise<void>;
   documentoVigente(contratoId: string): Promise<DocumentoVigente | null>;
-  /** Cria a próxima versão do documento `assinado` do contrato e devolve o caminho de armazenamento a usar. */
-  proximoCaminhoAssinado(contratoId: string): Promise<{ versao: number; caminho: string }>;
-  registrarVersaoAssinada(contratoId: string, versao: number, caminho: string, hashSha256: string, nome: string): Promise<void>;
+  /** Cria a próxima versão do documento assinado apontando para o arquivo já guardado. */
+  registrarVersaoAssinada(contratoId: string, caminho: string, hashSha256: string, nome: string): Promise<number>;
 }
 
 /** Bucket privado. */

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 
 // T-031: cliente das rotas protegidas e públicas do backend (via proxy /api). Sem chaves no frontend.
 // O token de sessão fica em sessionStorage (some ao fechar a aba); cookie x corpo JSON segue em validação.
@@ -21,8 +21,23 @@ export const sessao = {
   limpar: () => sessionStorage.removeItem(CHAVE),
 };
 
-export async function chamar<T>(caminho: string, opcoes: { metodo?: string; corpo?: unknown; bruto?: Blob; autenticado?: boolean } = {}): Promise<T> {
-  const cab: Record<string, string> = {};
+/** A sessão acabou enquanto a tela estava aberta; `Protegido` pede o login por cima, sem desmontar nada. */
+export const SESSAO_EXPIRADA = "nv:sessao-expirada";
+
+/** Único ponto de saída para a API: traduz falta de rede e avisa quando a sessão expirou (401 com token enviado). */
+export async function pedir(caminho: string, init: RequestInit = {}): Promise<Response> {
+  let r: Response;
+  try {
+    r = await fetch(`/api${caminho}`, init);
+  } catch {
+    throw new ErroApi(0, "Não foi possível falar com o servidor. Ele está em execução?");
+  }
+  if (r.status === 401 && new Headers(init.headers).has("authorization")) window.dispatchEvent(new Event(SESSAO_EXPIRADA));
+  return r;
+}
+
+export async function chamar<T>(caminho: string, opcoes: { metodo?: string; corpo?: unknown; bruto?: Blob; autenticado?: boolean; cabecalhos?: Record<string, string> } = {}): Promise<T> {
+  const cab: Record<string, string> = { ...opcoes.cabecalhos };
   const t = opcoes.autenticado === false ? null : sessao.token();
   if (t) cab.authorization = `Bearer ${t}`;
   let corpo: BodyInit | undefined;
@@ -34,12 +49,7 @@ export async function chamar<T>(caminho: string, opcoes: { metodo?: string; corp
     cab["content-type"] = "application/json";
     corpo = JSON.stringify(opcoes.corpo);
   }
-  let r: Response;
-  try {
-    r = await fetch(`/api${caminho}`, { method: opcoes.metodo ?? "GET", headers: cab, body: corpo });
-  } catch {
-    throw new ErroApi(0, "Não foi possível falar com o servidor. Ele está em execução?");
-  }
+  const r = await pedir(caminho, { method: opcoes.metodo ?? "GET", headers: cab, body: corpo });
   if (r.status === 204) return undefined as T;
   const dados = await r.json().catch(() => ({}));
   if (!r.ok) throw new ErroApi(r.status, (dados as { erro?: string }).erro ?? `Erro ${r.status}`);
@@ -47,16 +57,29 @@ export async function chamar<T>(caminho: string, opcoes: { metodo?: string; corp
 }
 
 /** Carrega dados de uma rota; sem dados de demonstração como alternativa (T-031). */
+/** Recarga que falhou com dados antigos na tela: o Shell avisa. */
+export const FALHA_RECARGA = "nv-falha-recarga";
+
 export function useDados<T>(caminho: string | null, versao = 0) {
   const [dados, setDados] = useState<T | null>(null);
   const [erro, setErro] = useState<ErroApi | null>(null);
+  const carregou = useRef(false);
   useEffect(() => {
     let vivo = true;
     if (!caminho) return;
     setErro(null);
     chamar<T>(caminho)
-      .then((d) => vivo && setDados(d))
-      .catch((e: ErroApi) => vivo && setErro(e));
+      .then((d) => {
+        if (!vivo) return;
+        carregou.current = true;
+        setDados(d);
+        window.dispatchEvent(new CustomEvent(FALHA_RECARGA, { detail: false }));
+      })
+      .catch((e: ErroApi) => {
+        if (!vivo) return;
+        setErro(e);
+        if (carregou.current) window.dispatchEvent(new CustomEvent(FALHA_RECARGA, { detail: true }));
+      });
     return () => {
       vivo = false;
     };
@@ -67,12 +90,7 @@ export function useDados<T>(caminho: string | null, versao = 0) {
 /** Baixa um arquivo de rota protegida (com o token) e entrega ao navegador como download. */
 export async function baixarArquivo(caminho: string, nomeSugerido: string): Promise<void> {
   const t = sessao.token();
-  let r: Response;
-  try {
-    r = await fetch(`/api${caminho}`, { headers: t ? { authorization: `Bearer ${t}` } : {} });
-  } catch {
-    throw new ErroApi(0, "Não foi possível falar com o servidor. Ele está em execução?");
-  }
+  const r = await pedir(caminho, { headers: t ? { authorization: `Bearer ${t}` } : {} });
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
     throw new ErroApi(r.status, (j as { erro?: string }).erro ?? `Erro ${r.status}`);

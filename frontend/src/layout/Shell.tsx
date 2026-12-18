@@ -1,7 +1,8 @@
-import { CalendarCheck, Files, FileUp, Lock, Menu, Users, X } from "lucide-react";
+import { CalendarCheck, Files, FileUp, Lock, LogOut, Menu, Users, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { chamar, sessao, useDados, FALHA_RECARGA } from "../api/backend";
 import { Logo } from "../componentes/Logo";
 import { Sino } from "../componentes/Sino";
 import { MENU_BASE, MENU_ELABORACAO, type ItemMenu } from "../navegacao";
@@ -42,6 +43,12 @@ function Item({ rotulo, para, icone: Icone, ativo }: { rotulo: string; para: str
 }
 
 function Conteudo({ pathname }: { pathname: string }) {
+  const ir = useNavigate();
+  const sair = () => {
+    void chamar("/auth/sair", { metodo: "POST" }).catch(() => undefined);
+    sessao.limpar();
+    ir("/entrar");
+  };
   const naRevisao = pathname.startsWith("/elaboracao/contrato/");
   const ativoElab = (m: ItemMenu) => pathname === m.para || (m.para === "/elaboracao/em-andamento" && naRevisao);
   return (
@@ -80,6 +87,9 @@ function Conteudo({ pathname }: { pathname: string }) {
           <span className="text-[12px] font-semibold text-white">Administrador</span>
           <span className="text-[11px] text-nv-side-muted">Ambiente interno</span>
         </div>
+        <button type="button" onClick={sair} className="ml-auto inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-semibold text-nv-side-text hover:text-white">
+          <LogOut size={14} aria-hidden="true" /> Sair
+        </button>
       </div>
     </>
   );
@@ -89,10 +99,18 @@ function Conteudo({ pathname }: { pathname: string }) {
 export function Shell() {
   const { pathname } = useLocation();
   const [aberto, setAberto] = useState(false);
+  const { dados: saude } = useDados<{ ia?: string }>("/health");
   const botao = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLElement>(null);
 
   useEffect(() => setAberto(false), [pathname]);
+  const [desatualizada, setDesatualizada] = useState(false);
+  useEffect(() => setDesatualizada(false), [pathname]);
+  useEffect(() => {
+    const ouvir = (e: Event) => setDesatualizada((e as CustomEvent<boolean>).detail);
+    window.addEventListener(FALHA_RECARGA, ouvir);
+    return () => window.removeEventListener(FALHA_RECARGA, ouvir);
+  }, []);
   useEffect(() => {
     if (!aberto) return;
     menu.current?.querySelector<HTMLElement>("a")?.focus();
@@ -136,6 +154,14 @@ export function Shell() {
           <span className="hidden lg:block" />
           <Sino adm />
         </header>
+        {saude?.ia === "simulada" && (
+          <p role="status" className="shrink-0 bg-nv-pend-bg px-4 py-1 text-[12px] font-semibold text-nv-pend-fg md:px-6">
+            IA simulada: minutas e documentos gerados são demonstração e saem marcados como simulação.
+          </p>
+        )}
+        {desatualizada && (
+          <p role="alert" className="bg-nv-pend-bg px-4 py-2 text-[12px] text-nv-pend-fg">Não foi possível atualizar os dados: a tela pode estar desatualizada. Recarregue a página.</p>
+        )}
         <main id="conteudo" tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-auto outline-none">
           <Outlet />
         </main>

@@ -9,6 +9,8 @@ export const LIMITES = {
   tentativasErradas: 5,
   /** Duração do bloqueio após exceder as tentativas e janela de contagem. */
   janelaTentativasMs: 10 * 60_000,
+  /** Teto de tentativas erradas por e-mail somando todos os endereços (o bloqueio normal é por e-mail + IP). */
+  tentativasPorEmail: 50,
 } as const;
 
 export class Limitador {
@@ -20,7 +22,8 @@ export class Limitador {
   private recentes(mapa: Map<string, number[]>, chave: string, janelaMs: number): number[] {
     const limite = this.agora() - janelaMs;
     const lista = (mapa.get(chave) ?? []).filter((t) => t > limite);
-    mapa.set(chave, lista);
+    if (lista.length > 0) mapa.set(chave, lista);
+    else mapa.delete(chave); // sem isso, e-mails aleatórios acumulam na memória
     return lista;
   }
 
@@ -31,18 +34,24 @@ export class Limitador {
     if (ultimo !== undefined && this.agora() - ultimo < LIMITES.intervaloPedidoMs) return false;
     if (hora.length >= LIMITES.pedidosPorHora) return false;
     hora.push(this.agora());
+    this.pedidos.set(chave, hora);
     return true;
   }
 
-  bloqueadoPorErros(chave: string): boolean {
-    return this.recentes(this.erros, chave, LIMITES.janelaTentativasMs).length >= LIMITES.tentativasErradas;
+  /** Conta a tentativa antes de ir ao provedor (pedidos simultâneos não escapam); quem acerta zera. */
+  tentar(email: string, ip: string): boolean {
+    const par = this.recentes(this.erros, `${email}|${ip}`, LIMITES.janelaTentativasMs);
+    const total = this.recentes(this.erros, email, LIMITES.janelaTentativasMs);
+    if (par.length >= LIMITES.tentativasErradas || total.length >= LIMITES.tentativasPorEmail) return false;
+    par.push(this.agora());
+    total.push(this.agora());
+    this.erros.set(`${email}|${ip}`, par);
+    this.erros.set(email, total);
+    return true;
   }
 
-  registrarErro(chave: string): void {
-    this.recentes(this.erros, chave, LIMITES.janelaTentativasMs).push(this.agora());
-  }
-
-  zerarErros(chave: string): void {
-    this.erros.delete(chave);
+  zerarErros(email: string, ip: string): void {
+    this.erros.delete(`${email}|${ip}`);
+    this.erros.delete(email);
   }
 }

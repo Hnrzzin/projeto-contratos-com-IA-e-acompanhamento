@@ -7,9 +7,25 @@ import type { RepositorioEnvio } from "../envio/tipos-envio.js";
 import { criarProvedorSimulado, criarServicoDados, type ServicoDados } from "../ia/servico.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import { interpretarMensagem } from "./interpretar-mensagem.js";
-import { validarAlteracaoSerie, validarNovaSerie } from "./series.js";
-import { sugerirAcompanhamento } from "./sugestao.js";
-import { calcularAvisos, type DependenciasAcomp } from "./tipos-acomp.js";
+import { validarAlteracaoSerie, validarEdicaoEtapa, validarEtapaPontual, validarMotivo, validarNovaSerie, dataValida, validarObservacao } from "./series.js";
+import { montarDosDados, sugerirFimDaVigencia } from "./sugestao.js";
+import { calcularAvisos, type Autor, type DependenciasAcomp, type ResultadoEtapa } from "./tipos-acomp.js";
+
+const RECUSAS: Record<Exclude<ResultadoEtapa, "ok">, [404 | 409 | 422, string]> = {
+  etapa_inexistente: [404, "Etapa não encontrada."],
+  contrato_inexistente: [404, "Contrato não encontrado."],
+  arquivada: [409, "Esta etapa está arquivada. Recupere-a antes de alterar."],
+  concluida: [409, "Etapa concluída não pode ser alterada."],
+  recorrente: [409, "Etapa recorrente é alterada no quadro de etapas recorrentes."],
+  duplicada: [409, "Isso já foi registrado: há um item igual."],
+  modulo_invalido: [422, "Módulo inválido."],
+  funcionario_invalido: [422, "Funcionário inválido."],
+  sem_mudanca: [409, "A etapa já estava nesse estado. Atualize a tela."],
+  sem_assinaturas: [409, "As etapas só podem ser criadas depois das duas assinaturas."],
+};
+function exigirOk(r: ResultadoEtapa) {
+  if (r !== "ok") throw new ErroDominio(RECUSAS[r][1], RECUSAS[r][0]);
+}
 
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 
@@ -23,34 +39,51 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     if (q.papel !== papel) throw new ErroDominio(papel === "adm" ? "Acesso restrito ao administrador." : "Acesso restrito ao funcionário.", 403);
     return q;
   }
+  const autorAdm = async (req: FastifyRequest): Promise<Autor> => {
+    const q = await exigir(req, "adm");
+    return { id: q.id, nome: q.email };
+  };
   async function contrato(codigo: string): Promise<Contrato> {
     const c = await banco.buscarContrato(codigo);
     if (!c) throw new ErroDominio("Contrato não encontrado.", 404);
     return c;
   }
-  const situacao = async (codigo: string) => {
-    const espelho = await envio.espelhoDoCodigo(codigo);
+  const situacao = async (c: Contrato) => {
+    const espelho = await envio.espelhoDoContrato(c);
     if (!espelho) return { espelho: null, recebido: false, confirmadaEm: null as string | null };
     const d = await envio.dados(espelho.contratoId);
     return { espelho, recebido: d.assinado !== null, confirmadaEm: await repo.confirmacao(espelho.contratoId) };
   };
 
+  // Para a lista de contratos: inclui etapa sem responsável (/adm/acompanhamento só traz as delegadas).
+  app.get("/adm/proximas-etapas", async (req) => {
+    await exigir(req, "adm");
+    const contratos = await banco.listarContratos();
+    const desta = (e: { contrato: string; contratoId?: string }) => contratos.every((c) => c.codigo !== e.contrato || !c.espelhoId || !e.contratoId || c.espelhoId === e.contratoId);
+    return (await repo.abertas()).filter(desta).map((e) => ({ contrato: e.contrato, etapa: e.nome, prazo: e.prazo, funcionario: e.responsavel?.nome ?? "Sem responsável" }));
+  });
+
   app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/acompanhamento", async (req) => {
     await exigir(req, "adm");
     const c = await contrato(req.params.codigo);
-    const s = await situacao(c.codigo);
-    // Confirmação feita antes de o contrato passar a registrar "Assinada": ajusta ao consultar.
-    if (s.confirmadaEm && c.assinatura !== "Assinada") await banco.registrarAssinaturas(c.codigo);
-    if (!s.espelho || !s.confirmadaEm) return { assinadoRecebido: s.recebido, confirmadaEm: s.confirmadaEm, gerado: false, funcionarios: [], etapas: [] };
+    const s = await situacao(c);
+    if (!s.espelho || !s.confirmadaEm) return { assinadoRecebido: s.recebido, confirmadaEm: s.confirmadaEm, gerado: false, funcionarios: [], etapas: [], modulos: [], arquivadas: [] };
     const etapas = await repo.listar(s.espelho.contratoId);
     // Contrato importado nasce sem etapas: o quadro aparece (vazio) e as etapas recorrentes são montadas ali, sem IA.
-    return { assinadoRecebido: true, confirmadaEm: s.confirmadaEm, gerado: etapas.length > 0 || c.origem === "importado", importado: c.origem === "importado", funcionarios: await repo.funcionarios(), etapas };
+    const id = s.espelho.contratoId;
+    const [modulos, arquivadas, funcionarios, fimVigencia] = await Promise.all([repo.modulos(id), repo.arquivadas(id), repo.funcionarios(), repo.fimDaVigencia(id)]);
+    const gerado = modulos.length > 0 || etapas.length > 0 || c.origem === "importado";
+    // Sugestão só antes de montar, e só com o que já foi lido (nenhuma chamada de IA para abrir o quadro).
+    const lidos = !gerado && servicoDados.dadosJaExtraidos ? await servicoDados.dadosJaExtraidos(c) : null;
+    const sugestaoFim = lidos ? sugerirFimDaVigencia(lidos.dados) : null;
+    // Com módulos já montados o quadro continua aparecendo, mesmo que todas as etapas estejam arquivadas.
+    return { assinadoRecebido: true, confirmadaEm: s.confirmadaEm, gerado, importado: c.origem === "importado", funcionarios, etapas, modulos, arquivadas, fimVigencia, sugestaoFim };
   });
 
   app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/assinaturas-completas", async (req, resposta) => {
     await exigir(req, "adm");
     const c = await contrato(req.params.codigo);
-    const s = await situacao(c.codigo);
+    const s = await situacao(c);
     if (!s.espelho || !s.recebido) throw new ErroDominio("Só é possível confirmar depois de receber o arquivo assinado pela empresa.", 409);
     if (!s.confirmadaEm) await repo.confirmarAssinaturas(s.espelho.contratoId, new Date(agora()));
     await banco.registrarAssinaturas(c.codigo);
@@ -60,54 +93,105 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
   app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/acompanhamento/gerar", async (req, resposta) => {
     await exigir(req, "adm");
     const c = await contrato(req.params.codigo);
-    const s = await situacao(c.codigo);
+    const s = await situacao(c);
     if (!s.espelho || !s.confirmadaEm) throw new ErroDominio("O acompanhamento só é montado depois das duas assinaturas.", 409);
     if (c.origem === "importado") throw new ErroDominio("Contrato importado não usa a montagem por IA: crie as etapas recorrentes no próprio quadro.", 409);
     if (await repo.temModulos(s.espelho.contratoId)) throw new ErroDominio("O acompanhamento deste contrato já foi montado.", 409);
-    const { dados } = await servicoDados.dadosDoContrato(c);
-    await repo.criarEstrutura(s.espelho.contratoId, sugerirAcompanhamento(dados, agora()));
-    return resposta.status(201).send({ gerado: true });
+    const fim = (req.body as { fimVigencia?: unknown } | null)?.fimVigencia ?? null;
+    if (fim !== null && !dataValida(fim)) throw new ErroDominio("Fim da vigência inválido.", 422);
+    const lidos = servicoDados.dadosJaExtraidos ? await servicoDados.dadosJaExtraidos(c) : await servicoDados.dadosDoContrato(c);
+    if (!lidos) throw new ErroDominio("Abra antes a prévia do contrato: é ela que lê os dados usados aqui.", 409);
+    const { modulos, faltou } = montarDosDados(lidos.dados, agora(), fim);
+    // O fim vai antes: se ele falhar, nada foi montado e dá para repetir.
+    if (fim) await repo.definirFimDaVigencia(s.espelho.contratoId, fim);
+    await repo.criarEstrutura(s.espelho.contratoId, modulos);
+    if (fim) await banco.registrarFimDaVigencia(c.codigo, fim);
+    return resposta.status(201).send({ gerado: true, faltou });
   });
 
   // Etapas recorrentes mensais: criar, alterar (só as repetições abertas) e remover (as concluídas ficam no histórico).
   app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/series", async (req, resposta) => {
-    await exigir(req, "adm");
+    const autor = await autorAdm(req);
     const c = await contrato(req.params.codigo);
     const nova = validarNovaSerie(req.body);
-    const s = await situacao(c.codigo);
+    const s = await situacao(c);
     if (!s.espelho || !s.confirmadaEm) throw new ErroDominio("As etapas só podem ser criadas depois das duas assinaturas.", 409);
-    return resposta.status(201).send({ serieId: await repo.criarSerie(s.espelho.contratoId, nova) });
+    return resposta.status(201).send({ serieId: await repo.criarSerie(s.espelho.contratoId, nova, autor) });
+  });
+  /** Razões sociais que a leitura de mensagem reconhece neste contrato. */
+  async function partes(codigo: string) {
+    const c = await contrato(codigo);
+    const espelho = await envio.espelhoDoContrato(c);
+    const nome = (espelho ? (await envio.contratante(espelho.contratoId))?.nome : null) ?? c.empresa;
+    return { contratante: nome === "Empresa a definir" ? null : nome, perfil: espelho ? ((await envio.perfilNovale(espelho.contratoId))?.nome ?? null) : null };
+  }
+  app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/series/reconhecidos", async (req) => {
+    await exigir(req, "adm");
+    return partes(req.params.codigo);
   });
   // Lê uma mensagem/e-mail colado e PROPÕE etapas recorrentes (leitura local, sem IA e sem gravar nada).
   app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/series/interpretar", async (req) => {
     await exigir(req, "adm");
-    await contrato(req.params.codigo);
+    const p = await partes(req.params.codigo);
     const t = (req.body as { texto?: unknown } | null)?.texto;
     if (typeof t !== "string" || t.trim().length < 10 || t.length > 20000) throw new ErroDominio("Cole a mensagem (até 20 mil caracteres).", 422);
-    return interpretarMensagem(t);
+    return interpretarMensagem(t, p);
   });
   app.put<{ Params: { serieId: string } }>("/adm/series/:serieId", async (req, resposta) => {
-    await exigir(req, "adm");
-    const r = await repo.editarSerie(req.params.serieId, validarAlteracaoSerie(req.body));
+    const autor = await autorAdm(req);
+    const r = await repo.editarSerie(req.params.serieId, validarAlteracaoSerie(req.body), autor);
     if (r === "serie_inexistente") throw new ErroDominio("Etapa recorrente não encontrada.", 404);
     if (r === "sem_abertas") throw new ErroDominio("Todas as repetições já foram concluídas; não há o que alterar.", 409);
     return resposta.status(204).send();
   });
   app.delete<{ Params: { serieId: string } }>("/adm/series/:serieId", async (req) => {
-    await exigir(req, "adm");
-    const r = await repo.removerSerie(req.params.serieId);
+    const autor = await autorAdm(req);
+    const r = await repo.removerSerie(req.params.serieId, autor);
     if (r === "serie_inexistente") throw new ErroDominio("Etapa recorrente não encontrada.", 404);
     return r;
   });
 
   app.put<{ Params: { id: string }; Body: { funcionarioId?: unknown } }>("/adm/etapas/:id/responsavel", async (req, resposta) => {
-    await exigir(req, "adm");
+    const autor = await autorAdm(req);
     const f = req.body?.funcionarioId;
     if (f !== null && typeof f !== "string") throw new ErroDominio("Informe o funcionário (ou null para remover).", 422);
-    const r = await repo.atribuir(req.params.id, f);
-    if (r === "etapa_inexistente") throw new ErroDominio("Etapa não encontrada.", 404);
-    if (r === "funcionario_invalido") throw new ErroDominio("Funcionário inválido.", 422);
+    exigirOk(await repo.atribuir(req.params.id, f, autor));
     return resposta.status(204).send();
+  });
+
+  // ---------- etapas pontuais: adicionar, editar, arquivar, recuperar, observar (só ADM; D: 18/12) ----------
+  app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/etapas", async (req, resposta) => {
+    const autor = await autorAdm(req);
+    const c = await contrato(req.params.codigo);
+    const nova = validarEtapaPontual(req.body);
+    const motivo = validarMotivo(req.body);
+    const espelho = await envio.espelhoDoContrato(c);
+    if (!espelho) exigirOk("sem_assinaturas");
+    exigirOk(await repo.criarEtapa(espelho!.contratoId, nova, motivo, autor));
+    return resposta.status(201).send({ criada: true });
+  });
+  app.put<{ Params: { id: string } }>("/adm/etapas/:id", async (req, resposta) => {
+    const autor = await autorAdm(req);
+    const alteracao = validarEdicaoEtapa(req.body);
+    exigirOk(await repo.editarEtapa(req.params.id, alteracao, validarMotivo(req.body), autor));
+    return resposta.status(204).send();
+  });
+  for (const [acao, arquivar] of [["arquivar", true], ["recuperar", false]] as const) {
+    app.post<{ Params: { id: string } }>(`/adm/etapas/:id/${acao}`, async (req, resposta) => {
+      const autor = await autorAdm(req);
+      exigirOk(await repo.arquivarEtapa(req.params.id, arquivar, validarMotivo(req.body), autor));
+      return resposta.status(204).send();
+    });
+  }
+  app.get<{ Params: { id: string } }>("/adm/etapas/:id/registro", async (req, resposta) => {
+    await exigir(req, "adm");
+    resposta.header("Cache-Control", "no-store");
+    return repo.registro(req.params.id);
+  });
+  app.post<{ Params: { id: string } }>("/adm/etapas/:id/observacoes", async (req, resposta) => {
+    const autor = await autorAdm(req);
+    exigirOk(await repo.observar(req.params.id, validarObservacao(req.body), autor));
+    return resposta.status(201).send({ registrada: true });
   });
 
   app.post<{ Params: { id: string } }>("/adm/etapas/:id/cobranca", async (req, resposta) => {

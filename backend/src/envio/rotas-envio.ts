@@ -6,7 +6,8 @@ import type { Papel } from "../auth/tipos-auth.js";
 import { hashToken } from "../empresa/rotas-empresa.js";
 import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../empresa/tipos-empresa.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
-import type { EstadoLink, RepositorioEnvio } from "./tipos-envio.js";
+import type { EstadoLink, RepositorioEnvio, PerfilNovale } from "./tipos-envio.js";
+import { guardarPdf } from "../empresa/guardar-pdf.js";
 import { pdfDoContrato } from "../pdf/modelo-contrato.js";
 import { simularIA } from "../pdf/ia-simulada.js";
 import { criarProvedorSimulado } from "../ia/servico.js";
@@ -63,19 +64,42 @@ export function registrarRotasEnvio(
   const estadoDoLink = (l: { expiraEm: string; revogadoEm: string | null; desativadoEm: string | null }): EstadoLink =>
     l.desativadoEm ? "usado" : l.revogadoEm ? "revogado" : new Date(l.expiraEm).getTime() <= agora() ? "vencido" : "ativo";
 
-  /** Dados do contrato com o perfil da Novale escolhido no lugar da CONTRATADA. */
+  /** A contratante só substitui o que a IA leu quando foi escolhida (nome diferente) ou tem dados de cadastro. */
+  const escolhida = (t: PerfilNovale | null, c: Contrato) => (t && (t.cnpj || t.endereco || t.representante || t.nome !== c.empresa) ? t : null);
+  const parteDe = (p: PerfilNovale) => ({ razaoSocial: p.nome, cnpj: p.cnpj ?? "", endereco: p.endereco ?? "", representante: p.representante ?? "" });
+
+  /** Dados do contrato com o perfil da Novale e a contratante do cadastro nos lugares certos. */
   async function dadosComPerfil(c: Contrato) {
     const r = await servicoDados.dadosDoContrato(c);
-    const espelho = await repo.espelhoDoCodigo(c.codigo);
-    const p = espelho ? await repo.perfilNovale(espelho.contratoId) : null;
-    if (!p) return r;
-    return { ...r, dados: { ...r.dados, contratada: { razaoSocial: p.nome, cnpj: p.cnpj ?? "", endereco: p.endereco ?? "", representante: p.representante ?? "" } } };
+    const espelho = await repo.espelhoDoContrato(c);
+    if (!espelho) return r;
+    const p = await repo.perfilNovale(espelho.contratoId);
+    const t = escolhida(await repo.contratante(espelho.contratoId), c);
+    return { ...r, dados: { ...r.dados, ...(p ? { contratada: parteDe(p) } : {}), ...(t ? { contratante: parteDe(t) } : {}) } };
   }
+
+  app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/contratante", async (req) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    const espelho = await repo.espelhoDoContrato(c);
+    return { empresaId: espelho ? (escolhida(await repo.contratante(espelho.contratoId), c)?.id ?? null) : null };
+  });
+
+  app.put<{ Params: { codigo: string }; Body: { empresaId?: unknown } }>("/adm/contratos/:codigo/contratante", async (req) => {
+    await exigirAdm(req);
+    const c = await contratoDaElaboracao(req.params.codigo);
+    exigirAprovado(c);
+    const id = req.body?.empresaId;
+    if (id !== null && (typeof id !== "string" || !UUID.test(id))) throw new ErroDominio("Empresa inválida.", 422);
+    const { contratoId } = await repo.garantirEspelho(c);
+    if ((await repo.definirContratante(contratoId, id, c.empresa)) === "empresa_invalida") throw new ErroDominio("Empresa inválida.", 422);
+    return { empresaId: id };
+  });
 
   app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/perfil-novale", async (req) => {
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
-    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    const espelho = await repo.espelhoDoContrato(c);
     return { perfilId: espelho ? ((await repo.perfilNovale(espelho.contratoId))?.id ?? null) : null };
   });
 
@@ -85,7 +109,7 @@ export function registrarRotasEnvio(
     exigirAprovado(c);
     const id = req.body?.perfilId;
     if (id !== null && (typeof id !== "string" || !UUID.test(id))) throw new ErroDominio("Perfil inválido.", 422);
-    const { contratoId } = await repo.garantirEspelho(c.codigo, c.titulo, c.empresa);
+    const { contratoId } = await repo.garantirEspelho(c);
     if ((await repo.definirPerfilNovale(contratoId, id)) === "perfil_invalido") throw new ErroDominio("Perfil inválido.", 422);
     return { perfilId: id };
   });
@@ -95,11 +119,12 @@ export function registrarRotasEnvio(
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
     exigirAprovado(c);
-    const { dados } = await dadosComPerfil(c);
+    if (!c.clausulas.some((x) => x.estado !== "Rejeitada")) throw new ErroDominio("Este contrato não tem cláusulas no sistema: use o PDF assinado anexado.", 409);
+    const { dados, fonte } = await dadosComPerfil(c);
     return resposta
       .header("Content-Type", "application/pdf")
       .header("Content-Disposition", `attachment; filename="${c.codigo}.pdf"`)
-      .send(pdfDoContrato(dados, c.codigo));
+      .send(pdfDoContrato(dados, c.codigo, fonte === "simulada" || c.minutaSimulada === true));
   });
 
   // Resumo organizado do que vai no PDF (partes, valor, módulos, pagamentos, cláusulas e campos em branco).
@@ -112,6 +137,7 @@ export function registrarRotasEnvio(
     return {
       codigo: c.codigo,
       fonte,
+      simulado: fonte === "simulada" || c.minutaSimulada === true,
       titulo: d.titulo,
       programa: d.programa,
       contratada: d.contratada,
@@ -134,14 +160,23 @@ export function registrarRotasEnvio(
     await exigirAdm(req);
     const m = req.body?.mensagem;
     if (typeof m !== "string" || !m.trim() || m.length > 4000) throw new ErroDominio("Mensagem inválida (1 a 4000 caracteres).", 422);
-    return resposta.header("Content-Type", "application/pdf").header("Content-Disposition", 'attachment; filename="contrato-simulado.pdf"').send(pdfDoContrato(simularIA(m)));
+    return resposta.header("Content-Type", "application/pdf").header("Content-Disposition", 'attachment; filename="contrato-simulado.pdf"').send(pdfDoContrato(simularIA(m), undefined, true));
+  });
+
+  // Para a lista mostrar "assinatura recebida" antes da confirmação do ADM.
+  app.get("/adm/assinaturas-recebidas", async (req) => {
+    await exigirAdm(req);
+    const [recebidos, contratos] = await Promise.all([repo.recebidos(), banco.listarContratos()]);
+    // Só o que pertence ao contrato desta base: um código reaproveitado não herda o assinado de outro (INT-02).
+    const meus = recebidos.filter((r) => contratos.some((c) => c.codigo === r.codigo && (!c.espelhoId || c.espelhoId === r.id)));
+    return { codigos: [...new Set(meus.map((r) => r.codigo))] };
   });
 
   app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/envio", async (req) => {
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
     const podeEnviar = c.elaboracao === "Aprovada internamente";
-    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    const espelho = await repo.espelhoDoContrato(c);
     if (!espelho) return { podeEnviar, pdf: null, link: null, assinado: null };
     const d = await repo.dados(espelho.contratoId);
     return {
@@ -159,16 +194,15 @@ export function registrarRotasEnvio(
     const corpo = req.body;
     if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o PDF do contrato.", 415);
     if (corpo.length === 0 || corpo.subarray(0, 5).toString("latin1") !== "%PDF-") throw new ErroDominio("O arquivo não é um PDF válido.", 422);
-    const { contratoId } = await repo.garantirEspelho(c.codigo, c.titulo, c.empresa);
-    const prox = await repo.proximoCaminhoPdf(contratoId);
+    const { contratoId } = await repo.garantirEspelho(c);
+    const nome = nomeSeguro(req.headers["x-nome-arquivo"]);
+    let versao: number;
     try {
-      await armazenamento.enviar(prox.caminho, corpo);
-      await repo.registrarVersaoPdf(contratoId, prox.versao, prox.caminho, createHash("sha256").update(corpo).digest("hex"), nomeSeguro(req.headers["x-nome-arquivo"]));
+      versao = await guardarPdf(armazenamento, `${contratoId}/contrato`, corpo, (caminho, hash) => repo.registrarVersaoPdf(contratoId, caminho, hash, nome));
     } catch {
-      await armazenamento.remover(prox.caminho).catch(() => undefined);
       throw new ErroDominio("Não foi possível guardar o PDF agora. Tente novamente.", 502);
     }
-    return resposta.status(201).send({ versao: prox.versao });
+    return resposta.status(201).send({ versao });
   });
 
   app.post<{ Params: { codigo: string }; Body: { validadeDias?: unknown } }>("/adm/contratos/:codigo/link", async (req, resposta) => {
@@ -178,7 +212,7 @@ export function registrarRotasEnvio(
     const dias = req.body?.validadeDias ?? LIMITES_EMPRESA.validadePadraoDias;
     if (typeof dias !== "number" || !Number.isInteger(dias) || dias < 1 || dias > LIMITES_EMPRESA.validadeMaximaDias)
       throw new ErroDominio(`A validade deve ser de 1 a ${LIMITES_EMPRESA.validadeMaximaDias} dias.`, 422);
-    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    const espelho = await repo.espelhoDoContrato(c);
     if (!espelho || !(await repo.dados(espelho.contratoId)).pdf) throw new ErroDominio("Anexe o PDF do contrato antes de gerar o link.", 409);
     await links.revogarAtivosDoContrato(espelho.contratoId); // um link ativo por contrato
     const token = randomBytes(32).toString("base64url");
@@ -190,7 +224,7 @@ export function registrarRotasEnvio(
   app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/assinado", async (req) => {
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);
-    const espelho = await repo.espelhoDoCodigo(c.codigo);
+    const espelho = await repo.espelhoDoContrato(c);
     const a = espelho ? await repo.caminhoAssinado(espelho.contratoId) : null;
     if (!a) throw new ErroDominio("Ainda não há arquivo assinado.", 404);
     const url = await armazenamento.linkTemporario(a.caminho, LIMITES_EMPRESA.linkTemporarioSegundos);

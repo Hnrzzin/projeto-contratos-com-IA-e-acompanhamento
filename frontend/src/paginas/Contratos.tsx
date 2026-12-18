@@ -10,29 +10,32 @@ import { formatarData } from "../fixtures/perfis";
 type EtapaAdm = { contrato: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string };
 
 /** Estado único para o ADM, a partir da elaboração e da assinatura já existentes (sem regra nova). */
-export function estadoGeral(c: Contrato): { rotulo: string; tom: TomStatus } {
+export function estadoGeral(c: Contrato, recebidos: string[] = []): { rotulo: string; tom: TomStatus } {
   if (c.elaboracao === "Arquivada") return { rotulo: "Arquivada", tom: "arquivado" }; // vence a origem e a assinatura
   if (c.origem === "importado") return { rotulo: "Importado (já assinado)", tom: "aprovada" };
   if (c.assinatura === "Assinada" || c.assinatura === "Formalizada") return { rotulo: "Assinada", tom: "aprovada" };
   if (c.assinatura === "Enviada" || c.assinatura === "Parcialmente assinada") return { rotulo: "Enviada para assinatura", tom: "andamento" };
+  if (c.elaboracao === "Aprovada internamente" && recebidos.includes(c.codigo)) return { rotulo: AGUARDANDO_CONFIRMACAO, tom: "pendente" };
   if (c.elaboracao === "Aprovada internamente") return { rotulo: "Aprovada, falta enviar", tom: "pendente" };
   if (c.elaboracao === "Aguardando informações") return { rotulo: "Aguardando informações", tom: "pendente" };
   return { rotulo: c.elaboracao === "Em revisão" ? "Em revisão" : "Em elaboração", tom: "andamento" };
 }
 
-const ESTADOS = ["Importado (já assinado)", "Em elaboração", "Em revisão", "Aguardando informações", "Aprovada, falta enviar", "Enviada para assinatura", "Assinada", "Arquivada"];
+const AGUARDANDO_CONFIRMACAO = "Assinatura recebida, aguardando confirmação";
+const ESTADOS = [AGUARDANDO_CONFIRMACAO, "Importado (já assinado)", "Em elaboração", "Em revisão", "Aguardando informações", "Aprovada, falta enviar", "Enviada para assinatura", "Assinada", "Arquivada"];
 
 export function Contratos() {
   const ir = useNavigate();
   const { contratos, erro } = useContratos();
-  const { dados: acomp } = useDados<{ etapas: EtapaAdm[] }>("/adm/acompanhamento");
+  const { dados: acomp } = useDados<Pick<EtapaAdm, "contrato" | "etapa" | "prazo" | "funcionario">[]>("/adm/proximas-etapas");
+  const recebidos = useDados<{ codigos: string[] }>("/adm/assinaturas-recebidas").dados?.codigos;
   const [busca, setBusca] = useState("");
   const [estado, setEstado] = useState("");
 
   const proxima = useMemo(() => {
-    const mapa = new Map<string, EtapaAdm>();
-    for (const e of acomp?.etapas ?? []) {
-      if (e.concluida || !e.prazo) continue;
+    const mapa = new Map<string, NonNullable<typeof acomp>[number]>();
+    for (const e of acomp ?? []) {
+      if (!e.prazo) continue;
       const atual = mapa.get(e.contrato);
       if (!atual || e.prazo < (atual.prazo ?? "")) mapa.set(e.contrato, e);
     }
@@ -42,7 +45,7 @@ export function Contratos() {
   if (!contratos) return <Carregando erro={erro} />;
   const termo = busca.trim().toLowerCase();
   const lista = contratos.filter(
-    (c) => (!estado || estadoGeral(c).rotulo === estado) && (!termo || `${c.codigo} ${c.titulo} ${c.empresa}`.toLowerCase().includes(termo)),
+    (c) => (!estado || estadoGeral(c, recebidos).rotulo === estado) && (!termo || `${c.codigo} ${c.titulo} ${c.empresa}`.toLowerCase().includes(termo)),
   );
 
   return (
@@ -84,8 +87,8 @@ export function Contratos() {
         aoClicar={(c) => ir(`/contratos/${encodeURIComponent(c.codigo)}`)}
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={`${c.codigo} · ${c.empresa}`} /> },
-          { rotulo: "ESTADO", largura: 170, celula: (c) => { const e = estadoGeral(c); return <Status tom={e.tom}>{e.rotulo}</Status>; } },
-          { rotulo: "VIGÊNCIA", largura: 170, celula: (c) => <Texto>{c.vigenciaAte ? (c.vigenciaInicio ? `${formatarData(c.vigenciaInicio)} a ${formatarData(c.vigenciaAte)}` : c.vigenciaAte) : "—"}</Texto> },
+          { rotulo: "ESTADO", largura: 170, celula: (c) => { const e = estadoGeral(c, recebidos); return <Status tom={e.tom}>{e.rotulo}</Status>; } },
+          { rotulo: "VIGÊNCIA", largura: 170, celula: (c) => <Texto>{c.vigenciaAte ? (c.vigenciaInicio ? `${formatarData(c.vigenciaInicio)} a ${formatarData(c.vigenciaAte)}` : `até ${formatarData(c.vigenciaAte)}`) : "—"}</Texto> },
           {
             rotulo: "PRÓXIMA ETAPA",
             largura: 210,

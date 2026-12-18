@@ -1,11 +1,12 @@
-// Teste manual da leitura de contrato por IA (importação). Usa SÓ a cópia anonimizada (padrão: entregas/Contrato_Century_ANONIMIZADO.pdf).
+// Teste manual da leitura de contrato por IA (importação). Usa SÓ a cópia anonimizada (caminho em PDF_TESTE).
 // Lê o texto no computador e manda só o texto ao provedor. Gasta 1 pedido (ou mais, se o 1º modelo falhar). Variáveis: as mesmas de testar-ia.mjs.
 // Mostra só um resumo: modelo, tempo, tokens e quais campos vieram (sem valores do contrato).
 import { readFileSync } from "node:fs";
 import { provedorDoAmbiente } from "../dist/ia/servico.js";
 import { extrairTexto } from "../dist/documentos/extrair-texto.js";
 
-const caminho = process.env.PDF_TESTE || new URL("../../entregas/Contrato_Century_ANONIMIZADO.pdf", import.meta.url);
+const caminho = process.env.PDF_TESTE;
+if (!caminho) { console.log("Defina PDF_TESTE com o caminho de um PDF fictício ou anonimizado."); process.exit(1); }
 const ia = provedorDoAmbiente(process.env, (e) => console.log("uso:", JSON.stringify(e)));
 console.log("Provedor em uso:", ia.nome);
 if (!ia.extrairImportacao) { console.log("Este provedor não lê importação (defina IA_PROVEDOR=openrouter e a chave)."); process.exit(1); }

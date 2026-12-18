@@ -76,7 +76,7 @@ test("Anthropic: documento PDF vai como bloco de documento; erros viram ErroIA s
 test("escolha do provedor: simulada por padrão; real só com IA_ANTHROPIC=1 e a chave", () => {
   assert.equal(provedorDoAmbiente({}).nome, "simulada");
   assert.equal(provedorDoAmbiente({ CHAVE_ANTHROPIC: CHAVE_FALSA }).nome, "simulada");
-  assert.equal(provedorDoAmbiente({ IA_ANTHROPIC: "1" }).nome, "simulada");
+  assert.throws(() => provedorDoAmbiente({ IA_ANTHROPIC: "1" }), /CHAVE_ANTHROPIC/);
   assert.equal(provedorDoAmbiente({ IA_ANTHROPIC: "1", CHAVE_ANTHROPIC: CHAVE_FALSA }).nome, "anthropic");
 });
 
@@ -99,8 +99,7 @@ test("serviço: guarda o resultado (uma chamada por contrato igual), refaz se mu
   await s.dadosDoContrato(contrato("Texto alterado."));
   assert.equal(chamadas, 2, "cláusula alterada pede nova extração");
   quebrar = true;
-  const erro = await s.dadosDoContrato(contrato("Outro texto.")).then(() => null, (x) => x);
-  assert.ok(erro instanceof ErroDominio && erro.status === 502);
+  assert.equal((await s.dadosDoContrato(contrato("Outro texto."))).fonte, "local", "falha da IA cai nos dados locais");
   quebrar = false;
   await s.dadosDoContrato(contrato("Outro texto."));
   assert.equal(chamadas, 4, "a falha não ficou guardada");
@@ -108,5 +107,15 @@ test("serviço: guarda o resultado (uma chamada por contrato igual), refaz se mu
 
 test("provedor simulado devolve dados no mesmo formato validado", async () => {
   const d = await criarProvedorSimulado().extrairDados(ENTRADA);
-  assert.doesNotThrow(() => validarDados(JSON.parse(JSON.stringify(d))));
+  assert.deepEqual([d.titulo, d.contratante.razaoSocial, d.modulos, d.pagamentos], [ENTRADA.titulo, ENTRADA.empresa, [], []]);
+});
+
+test("dados já extraídos: não chama a IA; depois de uma falha entrega os dados locais", async () => {
+  let chamadas = 0;
+  const s = criarServicoDados({ nome: "openrouter", async extrairDados() { chamadas++; throw new ErroIA("falhou"); } });
+  assert.equal(await s.dadosJaExtraidos!(contrato()), null);
+  assert.equal(chamadas, 0);
+  await s.dadosDoContrato(contrato());
+  assert.equal((await s.dadosJaExtraidos!(contrato()))!.fonte, "local");
+  assert.equal(chamadas, 1);
 });

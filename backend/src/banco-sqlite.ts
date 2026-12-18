@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -56,9 +57,9 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
 
   const inserirContrato = (c: Contrato, numero: number) => {
     db.prepare(
-      `INSERT INTO contratos (codigo, numero, titulo, empresa, responsavel, etapa, elaboracao, assinatura, vigencia, operacao, vigencia_ate, proximo_marco_titulo, proximo_marco_detalhe, criado_em, atualizado_em, origem, codigo_referencia, assinado_em, vigencia_inicio)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(c.codigo, numero, c.titulo, c.empresa, c.responsavel, c.etapa, c.elaboracao, c.assinatura ?? null, c.vigencia ?? null, c.operacao ?? null, c.vigenciaAte ?? null, c.proximoMarco?.titulo ?? null, c.proximoMarco?.detalhe ?? null, c.criadoEm, c.atualizadoEm, c.origem ?? null, c.codigoReferencia ?? null, c.assinadoEm ?? null, c.vigenciaInicio ?? null);
+      `INSERT INTO contratos (codigo, numero, titulo, empresa, responsavel, etapa, elaboracao, assinatura, vigencia, operacao, vigencia_ate, proximo_marco_titulo, proximo_marco_detalhe, criado_em, atualizado_em, origem, codigo_referencia, assinado_em, vigencia_inicio, espelho_id, minuta_simulada, importacao_chave, importacao_pendente)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(c.codigo, numero, c.titulo, c.empresa, c.responsavel, c.etapa, c.elaboracao, c.assinatura ?? null, c.vigencia ?? null, c.operacao ?? null, c.vigenciaAte ?? null, c.proximoMarco?.titulo ?? null, c.proximoMarco?.detalhe ?? null, c.criadoEm, c.atualizadoEm, c.origem ?? null, c.codigoReferencia ?? null, c.assinadoEm ?? null, c.vigenciaInicio ?? null, c.espelhoId ?? randomUUID(), c.minutaSimulada ? 1 : null, c.importacaoChave ?? null, c.importacaoPendente ? 1 : null);
     c.clausulas.forEach((x, i) => inserirClausula(c.codigo, i, x));
     inserirMensagens(c.codigo, 0, c.mensagens);
   };
@@ -109,6 +110,12 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
     if (assinadoEm) c.assinadoEm = assinadoEm;
     const vi = txt(l.vigencia_inicio);
     if (vi) c.vigenciaInicio = vi;
+    const espelhoId = txt(l.espelho_id);
+    if (espelhoId) c.espelhoId = espelhoId;
+    if (l.minuta_simulada) c.minutaSimulada = true;
+    const chave = txt(l.importacao_chave);
+    if (chave) c.importacaoChave = chave;
+    if (l.importacao_pendente) c.importacaoPendente = true;
     if (l.proximo_marco_titulo !== null) c.proximoMarco = { titulo: String(l.proximo_marco_titulo), detalhe: String(l.proximo_marco_detalhe) };
     return c;
   };
@@ -156,7 +163,14 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
       });
     },
     async listarContratos() {
-      return (db.prepare("SELECT * FROM contratos ORDER BY numero").all() as Linha[]).map(ler);
+      return (db.prepare("SELECT * FROM contratos WHERE importacao_pendente IS NULL ORDER BY numero").all() as Linha[]).map(ler);
+    },
+    async buscarImportacao(chave) {
+      const l = db.prepare("SELECT * FROM contratos WHERE importacao_chave = ? AND elaboracao <> 'Arquivada' ORDER BY numero DESC LIMIT 1").get(chave) as Linha | undefined;
+      return l ? ler(l) : undefined;
+    },
+    async encerrarImportacao(codigo, resultado) {
+      db.prepare(resultado === "concluida" ? "UPDATE contratos SET importacao_pendente = NULL WHERE codigo = ?" : "UPDATE contratos SET importacao_chave = NULL WHERE codigo = ?").run(codigo);
     },
     async buscarContrato(codigo) {
       return buscar(codigo);
@@ -184,6 +198,9 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
     },
     async arquivar(codigo) {
       return mutar(codigo, arquivarRegra);
+    },
+    async registrarFimDaVigencia(codigo, data) {
+      return mutar(codigo, (c) => void (c.vigenciaAte = data));
     },
     async registrarAssinaturas(codigo) {
       return mutar(codigo, registrarAssinaturasRegra);

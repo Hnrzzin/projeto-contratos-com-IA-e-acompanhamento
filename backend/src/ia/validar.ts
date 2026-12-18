@@ -61,8 +61,17 @@ export function validarDados(bruto: unknown): DadosContrato {
 }
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
-const dataOk = (v: unknown): string | undefined =>
-  typeof v === "string" && DATA.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v ? v : undefined;
+const dataOk = (v: unknown): string | undefined => {
+  if (typeof v !== "string") return undefined;
+  const iso = v.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1"); // DD/MM/AAAA (padrão brasileiro)
+  if (!DATA.test(iso)) return undefined;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : undefined; // data que não existe fica de fora
+};
+const tipoOk = (v: unknown): "interna" | "externa" | undefined => {
+  const t = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return t === "interna" || t === "externa" ? t : undefined;
+};
 const curto = (v: unknown, max: number): string | undefined => {
   if (typeof v !== "string") return undefined;
   const t = v.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
@@ -73,6 +82,7 @@ const curto = (v: unknown, max: number): string | undefined => {
 export function validarImportacao(v: unknown): DadosImportacao {
   const o = obj(v, "dados básicos");
   const saida: DadosImportacao = {};
+  let convertidos = 0; // itens aproveitados só depois de converter data ou tipo
   const titulo = curto(o.titulo, 200);
   if (titulo) saida.titulo = titulo;
   const empresa = curto(o.empresa, 200);
@@ -82,6 +92,7 @@ export function validarImportacao(v: unknown): DadosImportacao {
   for (const k of ["assinadoEm", "vigenciaInicio", "vigenciaFim"] as const) {
     const d = dataOk(o[k]);
     if (d) saida[k] = d;
+    if (d && d !== o[k]) convertidos++;
   }
   if (saida.vigenciaInicio && saida.vigenciaFim && saida.vigenciaFim < saida.vigenciaInicio) {
     delete saida.vigenciaInicio;
@@ -91,9 +102,11 @@ export function validarImportacao(v: unknown): DadosImportacao {
     const etapas = o.etapas.slice(0, 20).flatMap((e): NonNullable<DadosImportacao["etapas"]> => {
       const x = e && typeof e === "object" ? (e as Record<string, unknown>) : {};
       const nome = curto(x.nome, 160);
-      const dia = typeof x.dia === "number" && Number.isInteger(x.dia) && x.dia >= 1 && x.dia <= 28 ? x.dia : undefined;
-      const tipo = x.tipo === "interna" || x.tipo === "externa" ? x.tipo : undefined;
-      return nome && dia && tipo ? [{ nome, dia, tipo }] : [];
+      const dia = typeof x.dia === "number" && Number.isInteger(x.dia) && x.dia >= 1 && x.dia <= 31 ? Math.min(x.dia, 28) : undefined; // 29 a 31 viram 28, com aviso (conta como convertido)
+      const tipo = tipoOk(x.tipo);
+      if (!nome || !dia || !tipo) return [];
+      if (tipo !== x.tipo || dia !== x.dia) convertidos++;
+      return [{ nome, dia, tipo }];
     });
     if (etapas.length > 0) saida.etapas = etapas;
   }
@@ -102,13 +115,16 @@ export function validarImportacao(v: unknown): DadosImportacao {
       const x = e && typeof e === "object" ? (e as Record<string, unknown>) : {};
       const nome = curto(x.nome, 160);
       const data = dataOk(x.data);
-      const tipo = x.tipo === "interna" || x.tipo === "externa" ? x.tipo : undefined;
+      const tipo = tipoOk(x.tipo);
       const modulo = curto(x.modulo, 80);
-      return nome && data && tipo ? [{ nome, data, tipo, ...(modulo ? { modulo } : {}) }] : [];
+      if (!nome || !data || !tipo) return [];
+      if (data !== x.data || tipo !== x.tipo) convertidos++;
+      return [{ nome, data, tipo, ...(modulo ? { modulo } : {}) }];
     });
     if (pontuais.length > 0) saida.etapasPontuais = pontuais;
   }
   if (Object.keys(saida).length === 0) falha("nenhum dado básico reconhecido");
+  if (convertidos > 0) saida.avisos = [`${convertidos === 1 ? "1 item teve data ou tipo convertido" : `${convertidos} itens tiveram data ou tipo convertidos`}. Confira antes de cadastrar.`];
   return saida;
 }
 

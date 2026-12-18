@@ -12,7 +12,7 @@ const EMPRESA = "22222222-2222-4222-8222-222222222222";
 const PDF = Buffer.from("%PDF-1.4\n% arquivo ficticio de teste\n%%EOF\n", "latin1");
 
 // Dados 100% fictícios; nenhuma rede.
-function montar(opcoes: { falhaArmazenamento?: boolean } = {}) {
+function montar(opcoes: { falhaArmazenamento?: boolean; falhaEvento?: string; arquivado?: { sim: boolean } } = {}) {
   let agora = 1_800_000_000_000;
   const avancar = (ms: number) => (agora += ms);
   const links: Array<LinkEmpresa & { hash: string }> = [];
@@ -28,7 +28,7 @@ function montar(opcoes: { falhaArmazenamento?: boolean } = {}) {
       return l ? { ...l } : null;
     },
     async contratoEmpresa(id) {
-      return id === CONTRATO ? { empresaId: EMPRESA } : null;
+      return id === CONTRATO && !opcoes.arquivado?.sim ? { empresaId: EMPRESA } : null;
     },
     async revogarAtivosDoContrato(id) {
       for (const l of links) if (l.contratoId === id && !l.revogadoEm && !l.desativadoEm) l.revogadoEm = new Date(agora).toISOString();
@@ -54,17 +54,16 @@ function montar(opcoes: { falhaArmazenamento?: boolean } = {}) {
       links.find((x) => x.id === id)!.desativadoEm = null;
     },
     async registrarEvento(linkId, evento, ip) {
+      if (evento === opcoes.falhaEvento) throw new Error("falha simulada");
       eventos.push({ linkId, evento, ip });
     },
     async documentoVigente() {
       return doc;
     },
-    async proximoCaminhoAssinado() {
+    async registrarVersaoAssinada(_c, caminho, hash, nome) {
       const versao = versoes.length + 1;
-      return { versao, caminho: `${CONTRATO}/assinado/v${versao}.pdf` };
-    },
-    async registrarVersaoAssinada(_c, versao, caminho, hash, nome) {
       versoes.push({ versao, caminho, hash, nome });
+      return versao;
     },
   };
   const armazenamento: Armazenamento = {
@@ -236,4 +235,24 @@ test("token mascarado em URLs de log", () => {
   assert.equal(mascararUrl(`/empresa/${t}`), "/empresa/***");
   assert.equal(mascararUrl("/auth/eu"), "/auth/eu");
   assert.equal(hashToken("x").length, 64);
+});
+
+test("falha ao anotar o evento não apaga o arquivo recebido nem libera o link", async () => {
+  const { gerar, enviarPdf, links, versoes, arquivos } = montar({ falhaEvento: "assinado_recebido" });
+  const { token } = await gerar();
+  assert.equal((await enviarPdf(token)).statusCode, 201);
+  assert.equal(versoes.length, 1);
+  assert.equal(arquivos.has(versoes[0]!.caminho), true);
+  assert.notEqual(links[0]!.desativadoEm, null);
+});
+
+test("contrato arquivado: o link ainda válido dá 410 no acesso, no download e no envio", async () => {
+  const arquivado = { sim: false };
+  const t = montar({ arquivado });
+  const { token } = await t.gerar();
+  arquivado.sim = true;
+  assert.equal((await t.app.inject({ url: `/empresa/${token}` })).statusCode, 410);
+  assert.equal((await t.app.inject({ url: `/empresa/${token}/documento` })).statusCode, 410);
+  assert.equal((await t.enviarPdf(token)).statusCode, 410);
+  assert.equal(t.arquivos.size, 0);
 });

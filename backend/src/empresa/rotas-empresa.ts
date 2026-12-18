@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Papel } from "../auth/tipos-auth.js";
+import { guardarPdf } from "./guardar-pdf.js";
 import { ErroDominio } from "../tipos.js";
 import { type DependenciasEmpresa, LIMITES_EMPRESA, type LinkEmpresa } from "./tipos-empresa.js";
 
@@ -62,6 +63,11 @@ export function registrarRotasEmpresa(app: FastifyInstance, dep: DependenciasEmp
       await repo.registrarEvento(link.id, "acesso_recusado", ip);
       throw new ErroDominio(MSG_INATIVO, 410);
     }
+    // Contrato arquivado: o link não serve, mesmo que a revogação tenha falhado.
+    if (!(await repo.contratoEmpresa(link.contratoId))) {
+      await repo.registrarEvento(link.id, "acesso_recusado", ip);
+      throw new ErroDominio(MSG_INATIVO, 410);
+    }
     return link;
   }
 
@@ -108,7 +114,9 @@ export function registrarRotasEmpresa(app: FastifyInstance, dep: DependenciasEmp
     return { url, validoPorSegundos: LIMITES_EMPRESA.linkTemporarioSegundos };
   });
 
-  app.post<{ Params: { token: string } }>("/empresa/:token/assinado", async (req, resposta) => {
+  // O link é conferido antes de ler o arquivo (até 20 MB).
+  const antesDoCorpo = async (req: FastifyRequest) => void (await linkAtivo((req.params as { token: string }).token, req.ip));
+  app.post<{ Params: { token: string } }>("/empresa/:token/assinado", { onRequest: antesDoCorpo }, async (req, resposta) => {
     const link = await linkAtivo(req.params.token, req.ip);
     const corpo = req.body;
     if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o arquivo assinado em PDF.", 415);
@@ -118,19 +126,15 @@ export function registrarRotasEmpresa(app: FastifyInstance, dep: DependenciasEmp
     }
     // Reserva atômica: só um envio ganha; depois do recebimento o link não serve mais.
     if (!(await repo.reivindicar(link.id))) throw new ErroDominio(MSG_INATIVO, 410);
-    let caminho: string | null = null;
     try {
-      const prox = await repo.proximoCaminhoAssinado(link.contratoId);
-      caminho = prox.caminho;
-      await armazenamento.enviar(prox.caminho, corpo);
-      const hash = createHash("sha256").update(corpo).digest("hex");
-      await repo.registrarVersaoAssinada(link.contratoId, prox.versao, prox.caminho, hash, nomeSeguro(req.headers["x-nome-arquivo"]));
-      await repo.registrarEvento(link.id, "assinado_recebido", req.ip);
+      const nome = nomeSeguro(req.headers["x-nome-arquivo"]);
+      await guardarPdf(armazenamento, `${link.contratoId}/assinado`, corpo, (caminho, hash) => repo.registrarVersaoAssinada(link.contratoId, caminho, hash, nome));
     } catch {
-      if (caminho) await armazenamento.remover(caminho).catch(() => undefined);
       await repo.liberar(link.id).catch(() => undefined);
       throw new ErroDominio("Não foi possível receber o arquivo agora. Tente novamente.", 502);
     }
+    // O arquivo já está guardado: falhar ao anotar o evento não desfaz o recebimento.
+    await repo.registrarEvento(link.id, "assinado_recebido", req.ip).catch((e) => req.log.error({ err: e }, "evento de recebimento não registrado"));
     return resposta.status(201).send({ recebido: true });
   });
 }

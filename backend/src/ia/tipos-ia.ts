@@ -29,6 +29,8 @@ export interface DadosImportacao {
   etapas?: { nome: string; dia: number; tipo: "interna" | "externa" }[];
   /** Etapas com data certa (entregas, validações, pagamentos, marcos), agrupadas por módulo/frente quando houver. */
   etapasPontuais?: { nome: string; data: string; tipo: "interna" | "externa"; modulo?: string }[];
+  /** Avisos do sistema para a tela (só texto fixo e contagens); nunca vêm da IA. */
+  avisos?: string[];
 }
 
 /** Primeira minuta proposta pela IA na elaboração: só PROPÕE; vira cláusulas "Pendente" para revisão humana. */
@@ -54,7 +56,12 @@ export interface RespostaConversa {
   alteracoes: { numero: string; texto: string }[];
 }
 
+/** Pedidos enviados por dia (UTC). */
+export interface ContadorDiario { usados(dia: string): number; somar(dia: string): void }
+
 export interface ProvedorIA {
+  /** Só o provedor com limite diário: quantos pedidos já saíram hoje deste computador. */
+  usoDoDia?(): { usados: number; limite: number };
   readonly nome: "simulada" | "anthropic" | "openrouter";
   extrairDados(e: EntradaExtracao): Promise<DadosContrato>;
   /** Opcional: sugere os dados básicos de um contrato já assinado a partir do TEXTO do documento (lido localmente; o arquivo não vai ao provedor). */
@@ -80,4 +87,18 @@ export interface EventoUso {
   tokensEntrada?: number;
   tokensSaida?: number;
   ok: boolean;
+  /** Só na importação: quantas etapas vieram e quantas passaram pelo validador. Números, nunca conteúdo. */
+  etapas?: ContagemEtapas;
+  etapasPontuais?: ContagemEtapas;
+  /** Resposta válida, mas sem a lista de etapas com data: o próximo modelo é tentado. */
+  incompleta?: boolean;
+  /** Por que a tentativa falhou (categoria fixa). Nunca conteúdo. */
+  motivo?: "timeout" | "erro_http" | "resposta_vazia" | "validacao_falhou" | "cortada_por_limite" | "outro";
+  /** Complemento sem conteúdo: código HTTP, ou o campo e o limite recusados. */
+  detalhe?: string;
+  /** Tentativas enviadas hoje neste computador, contando esta. */
+  totalDia?: number;
+  /** O modelo parou por atingir o teto de tokens. */
+  cortada?: boolean;
 }
+export interface ContagemEtapas { recebidas: number | "ausente" | "nao_e_lista"; aceitas: number }

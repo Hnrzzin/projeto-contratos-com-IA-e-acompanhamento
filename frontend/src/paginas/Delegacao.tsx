@@ -3,12 +3,13 @@ import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Etiqueta } from "../componentes/ui";
+import { NovaEtapa } from "./EtapaPainel";
 
 type Etapa = {
   id: string; moduloNumero: number; moduloNome: string; nome: string; tipo: "interna" | "externa"; recorrencia: "nenhuma" | "mensal" | "semanal";
   serieId: string | null; prazo: string | null; concluida: boolean; responsavel: { id: string; nome: string } | null; ultimaCobranca: string | null;
 };
-type Dados = { importado?: boolean; assinadoRecebido: boolean; confirmadaEm: string | null; gerado: boolean; funcionarios: { id: string; nome: string }[]; etapas: Etapa[] };
+type Dados = { fimVigencia?: string | null; sugestaoFim?: string | null; importado?: boolean; assinadoRecebido: boolean; confirmadaEm: string | null; gerado: boolean; funcionarios: { id: string; nome: string }[]; etapas: Etapa[]; modulos: { id: string; numero: number; nome: string }[]; arquivadas: Etapa[] };
 type Cartao = { chave: string; etapa: Etapa; total: number; abertas: number; ids: string[] };
 
 const dia = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "sem prazo");
@@ -87,7 +88,7 @@ function useSoltar(aoSoltar: (funcionarioId: string) => void) {
   };
 }
 
-function CartaoEtapa({ c, funcionarios, mover, cobrar, destaque }: { c: Cartao; funcionarios: { id: string; nome: string }[]; mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void; destaque: string | null }) {
+function CartaoEtapa({ c, funcionarios, mover, cobrar, abrir, destaque }: { abrir: (etapaId: string) => void; c: Cartao; funcionarios: { id: string; nome: string }[]; mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void; destaque: string | null }) {
   const marcado = !!destaque && c.ids.includes(destaque);
   // O cartão aceita o nome de um funcionário solto sobre ele e também pode ser arrastado de uma coluna para outra.
   const alvo = useSoltar((f) => mover(c.etapa.id, f));
@@ -96,13 +97,14 @@ function CartaoEtapa({ c, funcionarios, mover, cobrar, destaque }: { c: Cartao; 
       className={`flex cursor-grab flex-col gap-1 rounded-[7px] border bg-white p-2 active:cursor-grabbing ${marcado ? "border-nv-primary ring-2 ring-nv-primary" : alvo.sobre ? "border-nv-primary bg-nv-tint" : "border-nv-line"}`}>
       {marcado && <span className="w-fit rounded-full bg-nv-tint px-2 py-[2px] text-[11px] font-semibold text-nv-primary">Etapa do aviso</span>}
       <p className="text-[12px] font-semibold text-nv-ink">{c.etapa.nome}</p>
-      <p className="text-[11px] text-nv-muted">{`Módulo ${c.etapa.moduloNumero} · ${c.etapa.moduloNome}`}</p>
+      <p className="text-[11px] text-nv-muted">{c.etapa.moduloNome}</p>
       <p className="text-[11px] text-nv-muted">{`Prazo ${dia(c.etapa.prazo)}${c.etapa.concluida ? " · concluída" : ""}`}</p>
       {c.etapa.responsavel && !c.etapa.responsavel.id && <p className="text-[11px] text-nv-muted">{`Responsável informado: ${c.etapa.responsavel.nome} (sem usuário no sistema)`}</p>}
       <select aria-label={`Responsável por ${c.etapa.nome}`} value={idDe(c.etapa) ?? ""} onChange={(e) => mover(c.etapa.id, e.target.value || null)} className="rounded-[6px] border border-nv-btn-line bg-white px-2 py-1 text-[11px] text-nv-ink">
         <option value="">Sem responsável</option>
         {funcionarios.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
       </select>
+      <button type="button" onClick={() => abrir(c.etapa.id)} aria-label={`Abrir etapa ${c.etapa.nome}`} className="w-fit text-[11px] font-semibold text-nv-link hover:underline">Editar, observações e histórico</button>
       {c.etapa.tipo === "externa" && !c.etapa.concluida && (
         <button type="button" onClick={() => cobrar(c.etapa.id)} className="w-fit text-[11px] font-semibold text-nv-link hover:underline">
           Registrar cobrança{c.etapa.ultimaCobranca ? ` (última ${new Date(c.etapa.ultimaCobranca).toLocaleDateString("pt-BR")})` : ""}
@@ -114,8 +116,8 @@ function CartaoEtapa({ c, funcionarios, mover, cobrar, destaque }: { c: Cartao; 
 
 const idDe = (e: Etapa) => e.responsavel?.id || null;
 
-function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: {
-  destaque: string | null; titulo: string; dica: string; lista: Cartao[]; funcionarios: { id: string; nome: string }[];
+function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, abrir, destaque }: {
+  abrir: (etapaId: string) => void; destaque: string | null; titulo: string; dica: string; lista: Cartao[]; funcionarios: { id: string; nome: string }[];
   mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void;
 }) {
   const colunas: { id: string | null; nome: string }[] = [{ id: null, nome: "Sem responsável" }, ...funcionarios];
@@ -137,7 +139,7 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: 
             <div key={col.id ?? "nenhum"} onDragOver={(e) => e.preventDefault()} onDrop={(e) => soltar(e, col.id)} aria-label={`${titulo}: ${col.nome}`}
               className="flex min-h-[90px] w-[230px] shrink-0 flex-col gap-2 rounded-[8px] border border-nv-line bg-nv-panel p-2">
               <p className="text-[12px] font-semibold text-nv-ink">{col.nome}</p>
-              {lista.filter((c) => idDe(c.etapa) === col.id).map((c) => <CartaoEtapa key={c.chave} c={c} funcionarios={funcionarios} mover={mover} cobrar={cobrar} destaque={destaque} />)}
+              {lista.filter((c) => idDe(c.etapa) === col.id).map((c) => <CartaoEtapa key={c.chave} c={c} funcionarios={funcionarios} mover={mover} cobrar={cobrar} abrir={abrir} destaque={destaque} />)}
             </div>
           ))}
         </div>
@@ -147,8 +149,8 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, destaque }: 
 }
 
 /** Uma etapa recorrente já criada: dá para renomear, mudar tipo e dia (só repetições abertas), delegar ou remover. */
-function LinhaSerie({ c, funcionarios, mover, ocupado, salvar, remover, destaque }: {
-  c: Cartao; funcionarios: { id: string; nome: string }[]; mover: (etapaId: string, funcionarioId: string | null) => void; ocupado: boolean;
+function LinhaSerie({ c, funcionarios, mover, ocupado, salvar, remover, abrir, destaque }: {
+  abrir: (etapaId: string) => void; c: Cartao; funcionarios: { id: string; nome: string }[]; mover: (etapaId: string, funcionarioId: string | null) => void; ocupado: boolean;
   salvar: (serieId: string, a: { nome: string; tipo: Etapa["tipo"]; dia: number }) => void; remover: (serieId: string) => void; destaque: string | null;
 }) {
   const e = c.etapa;
@@ -191,6 +193,7 @@ function LinhaSerie({ c, funcionarios, mover, ocupado, salvar, remover, destaque
         </select>
         <button type="button" disabled={ocupado || !valido || !mudou || c.abertas === 0} onClick={() => salvar(e.serieId!, { nome: nome.trim(), tipo, dia: d })}
           className="rounded-[7px] bg-nv-primary px-3 py-[6px] text-[12px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Salvar alterações</button>
+        <button type="button" onClick={() => abrir(e.id)} className="text-[12px] font-semibold text-nv-link hover:underline">Observações e histórico da próxima</button>
         {confirmar ? (
           <span className="inline-flex flex-wrap items-center gap-2">
             <button type="button" disabled={ocupado} onClick={() => { setConfirmar(false); remover(e.serieId!); }} className="rounded-[7px] bg-nv-rej-fg px-3 py-[6px] text-[12px] font-semibold text-white disabled:opacity-50">{`Confirmar: remover ${c.abertas} repetição${c.abertas === 1 ? "" : "ões"} em aberto`}</button>
@@ -207,13 +210,13 @@ function LinhaSerie({ c, funcionarios, mover, ocupado, salvar, remover, destaque
   );
 }
 
-type Rascunho = { nome: string; dia: string; tipo: Etapa["tipo"] };
-// Modelo do fluxo mensal do contrato Century. Os dias vêm de proposta por e-mail ainda não confirmada (C-06): conferir e ajustar.
-const MODELO_CENTURY: Rascunho[] = [
-  { nome: "Relatório de usuários (envio interno)", dia: "3", tipo: "interna" },
-  { nome: "Análise e aprovação do relatório pela contratante", dia: "8", tipo: "externa" },
-  { nome: "Emissão e envio da nota fiscal", dia: "8", tipo: "interna" },
-  { nome: "Pagamento pela contratante", dia: "15", tipo: "externa" },
+type Rascunho = { nome: string; dia: string; tipo: Etapa["tipo"] | "" };
+// Modelo de exemplo de fluxo mensal: os dias são ilustrativos, conferir e ajustar.
+const MODELO_MENSAL: Rascunho[] = [
+  { nome: "Resumo mensal de atividades (envio interno)", dia: "5", tipo: "interna" },
+  { nome: "Conferência do resumo pela contratante", dia: "10", tipo: "externa" },
+  { nome: "Emissão e envio da nota fiscal", dia: "10", tipo: "interna" },
+  { nome: "Pagamento pela contratante", dia: "20", tipo: "externa" },
 ];
 const mesAtual = (deslocar: number) => {
   const d = new Date();
@@ -221,8 +224,8 @@ const mesAtual = (deslocar: number) => {
 };
 
 /** Etapas recorrentes: as que já existem (editáveis) e o formulário para acrescentar novas. */
-function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vigenciaAte, destaque }: {
-  lista: Cartao[]; funcionarios: { id: string; nome: string }[]; mover: (etapaId: string, funcionarioId: string | null) => void;
+function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vigenciaAte, abrir, destaque }: {
+  abrir: (etapaId: string) => void; lista: Cartao[]; funcionarios: { id: string; nome: string }[]; mover: (etapaId: string, funcionarioId: string | null) => void;
   ocupado: boolean; agir: (f: () => Promise<unknown>) => Promise<void>; base: string; vigenciaAte?: string; destaque: string | null;
 }) {
   const fimPadrao = vigenciaAte && /^\d{4}-\d{2}/.test(vigenciaAte) ? vigenciaAte.slice(0, 7) : "";
@@ -233,13 +236,15 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
   const [mensagem, setMensagem] = useState("");
   const [avisosLeitura, setAvisosLeitura] = useState<string[]>([]);
   const [lendo, setLendo] = useState(false);
+  const nomes = useDados<{ contratante: string | null; perfil: string | null }>(`${base}/series/reconhecidos`);
+  const semTipo = rascunho.some((r) => !r.tipo);
   const ler = async () => {
     setErro("");
     setAvisosLeitura([]);
     setLendo(true);
     try {
       const r = await chamar<{ propostas: { nome: string; dia: number; tipo: Etapa["tipo"]; observacao?: string }[]; avisos: string[] }>(`${base}/series/interpretar`, { metodo: "POST", corpo: { texto: mensagem } });
-      setRascunho((l) => [...l, ...r.propostas.map((x) => ({ nome: x.nome, dia: String(x.dia), tipo: x.tipo }))].slice(0, 20));
+      setRascunho((l) => [...l, ...r.propostas.map((x) => ({ nome: x.nome, dia: String(x.dia), tipo: x.tipo ?? ("" as const) }))].slice(0, 20));
       setAvisosLeitura([...r.avisos, ...r.propostas.filter((x) => x.observacao).map((x) => `${x.nome}: ${x.observacao}`)]);
       if (r.propostas.length > 0) setMensagem("");
     } catch (e) {
@@ -256,8 +261,10 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
     if (ate < inicio) return setErro("O último mês não pode ser antes do primeiro.");
     setErro("");
     void agir(async () => {
-      for (const r of rascunho) await chamar(`${base}/series`, { metodo: "POST", corpo: { nome: r.nome.trim(), tipo: r.tipo, dia: Number(r.dia), inicio, ate } });
-      setRascunho([]);
+      for (const r of rascunho) {
+        await chamar(`${base}/series`, { metodo: "POST", corpo: { nome: r.nome.trim(), tipo: r.tipo, dia: Number(r.dia), inicio, ate } });
+        setRascunho((l) => l.filter((x) => x !== r)); // falha no meio: repetir não duplica as já criadas
+      }
     });
   };
   const mudar = (i: number, p: Partial<Rascunho>) => setRascunho((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
@@ -266,11 +273,11 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
       <p className="text-[11px] font-bold tracking-[1.2px] text-nv-muted">{`ETAPAS RECORRENTES · ${lista.length}`}</p>
       <p className="text-[12px] text-nv-muted">Repetem todo mês até o fim do contrato; cada repetição tem o seu prazo.</p>
       {lista.length === 0 ? (
-        <p className="text-[12px] text-nv-muted">Nenhuma etapa recorrente ainda. Acrescente abaixo, ou use o modelo do fluxo Century.</p>
+        <p className="text-[12px] text-nv-muted">Nenhuma etapa recorrente ainda. Acrescente abaixo, ou use o modelo de fluxo mensal.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {lista.map((c) => (
-            <LinhaSerie key={`${c.chave}-${c.etapa.nome}-${c.etapa.prazo}-${c.etapa.tipo}-${c.abertas}`} c={c} funcionarios={funcionarios} mover={mover} ocupado={ocupado} destaque={destaque}
+            <LinhaSerie key={`${c.chave}-${c.etapa.nome}-${c.etapa.prazo}-${c.etapa.tipo}-${c.abertas}`} c={c} funcionarios={funcionarios} mover={mover} ocupado={ocupado} destaque={destaque} abrir={abrir}
               salvar={(id, a) => void agir(() => chamar(`/adm/series/${id}`, { metodo: "PUT", corpo: a }))}
               remover={(id) => void agir(() => chamar(`/adm/series/${id}`, { metodo: "DELETE" }))} />
           ))}
@@ -309,7 +316,8 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
                 </label>
                 <label className="flex w-[150px] flex-col gap-1 text-[12px] font-semibold text-nv-muted">
                   Tipo
-                  <select className={`${campoTxt} text-[13px]`} value={r.tipo} onChange={(e) => mudar(i, { tipo: e.target.value as Etapa["tipo"] })}>
+                  <select className={`${campoTxt} text-[13px]`} value={r.tipo} onChange={(e) => mudar(i, { tipo: e.target.value as Rascunho["tipo"] })}>
+                    <option value="">Escolha…</option>
                     <option value="interna">Interna</option>
                     <option value="externa">Externa (cobrar)</option>
                   </select>
@@ -323,6 +331,7 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
           </ul>
         )}
         <div className="flex flex-col gap-2 rounded-[7px] bg-nv-panel p-3">
+          {nomes.dados && <p className="text-[11px] text-nv-muted">{`Reconhecidos: ${nomes.dados.contratante ?? "sem empresa contratante"}, ${nomes.dados.perfil ?? "sem perfil Novale"}`}</p>}
           <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
             Chegou uma mensagem ou e-mail com as datas? Cole aqui
             <textarea value={mensagem} onChange={(e) => setMensagem(e.target.value)} rows={4} placeholder={"Ex.: Até o dia 8: análise e aprovação do relatório pela contratante\nDia 15: pagamento pela contratante"} className={`${campoTxt} font-normal`} />
@@ -338,10 +347,11 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
             <Plus size={14} aria-hidden="true" />
             Acrescentar etapa recorrente
           </button>
-          <button type="button" onClick={() => setRascunho((l) => [...l, ...MODELO_CENTURY].slice(0, 20))} className="rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">Usar o modelo do fluxo Century</button>
-          <button type="button" disabled={ocupado || rascunho.length === 0} onClick={criar} className="rounded-[7px] bg-nv-primary px-3 py-2 text-[12px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Criar etapas recorrentes</button>
+          <button type="button" onClick={() => setRascunho((l) => [...l, ...MODELO_MENSAL].slice(0, 20))} className="rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">Usar o modelo de fluxo mensal</button>
+          <button type="button" disabled={ocupado || rascunho.length === 0 || semTipo} onClick={criar} className="rounded-[7px] bg-nv-primary px-3 py-2 text-[12px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Criar etapas recorrentes</button>
         </div>
-        <p className="text-[11px] text-nv-muted">O modelo Century tem relatório no dia 3, aprovação da contratante no dia 8, nota fiscal no dia 8 e pagamento no dia 15. Esses dias vêm de uma proposta por e-mail ainda não confirmada: ajuste se preciso.</p>
+        {semTipo && <p role="status" className="text-[12px] text-nv-pend-fg">Escolha o tipo (interna ou externa) das etapas em branco para poder criar.</p>}
+        <p className="text-[11px] text-nv-muted">O modelo tem resumo no dia 5, conferência da contratante no dia 10, nota fiscal no dia 10 e pagamento no dia 20. São dias de exemplo: ajuste aos do contrato.</p>
         {erro && <p role="alert" className="rounded-[7px] bg-nv-rej-bg px-3 py-2 text-[12px] text-nv-rej-fg">{erro}</p>}
       </section>
     </div>
@@ -349,12 +359,14 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
 }
 
 /** Acompanhamento e delegação do contrato: só depois das duas assinaturas; etapas internas, externas e recorrentes. */
-export function Delegacao({ codigo, vigenciaAte, aoMudar }: { codigo: string; vigenciaAte?: string; aoMudar?: () => void }) {
+export function Delegacao({ codigo, vigenciaAte, aoMudar, abrir, revisao = 0 }: { codigo: string; vigenciaAte?: string; aoMudar?: () => void; abrir: (etapaId: string) => void; revisao?: number }) {
   const [versao, setVersao] = useState(0);
   const base = `/adm/contratos/${encodeURIComponent(codigo)}`;
-  const { dados, erro } = useDados<Dados>(`${base}/acompanhamento`, versao);
+  const { dados, erro } = useDados<Dados>(`${base}/acompanhamento`, versao + revisao);
   const [falha, setFalha] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [fimVigencia, setFimVigencia] = useState<string | null>(null); // null = ainda não mexido: vale a sugestão
+  const [faltou, setFaltou] = useState<string[]>([]);
   const [params] = useSearchParams();
   const destaque = params.get("etapa");
   const pronto = !!dados?.gerado;
@@ -395,8 +407,16 @@ export function Delegacao({ codigo, vigenciaAte, aoMudar }: { codigo: string; vi
   if (!dados.gerado)
     return (
       <div className="flex flex-col gap-2 px-[18px] py-[14px]">
-        <p className="text-[13px] text-nv-ink">{`Assinaturas confirmadas em ${new Date(dados.confirmadaEm).toLocaleDateString("pt-BR")}. A IA (simulada) lê o contrato e sugere módulos, etapas, tipo e repetição.`}</p>
-        <Botao2 primario desabilitado={ocupado} onClick={() => void agir(() => chamar(`${base}/acompanhamento/gerar`, { metodo: "POST", corpo: {} }))}>Montar acompanhamento</Botao2>
+        <p className="text-[13px] text-nv-ink">{`Assinaturas confirmadas em ${new Date(dados.confirmadaEm).toLocaleDateString("pt-BR")}. O acompanhamento usa só as datas lidas do contrato na prévia; o fluxo mensal não entra sozinho.`}</p>
+        <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
+          Fim da vigência
+          <input type="date" className={`${campoTxt} w-fit text-[13px]`} value={fimVigencia ?? dados.sugestaoFim ?? ""} onChange={(e) => setFimVigencia(e.target.value)} />
+        </label>
+        <p className="text-[11px] text-nv-muted">{dados.sugestaoFim ? "Sugestão, confira: entrega do Módulo 6 + 30 meses ou, sem ele, a data escrita na cláusula de vigência." : "Sem sugestão: não há Módulo 6 nem período de vigência lido. Preencha se souber."}</p>
+        <Botao2 primario desabilitado={ocupado} onClick={() => void agir(async () => {
+          const r = await chamar<{ faltou: string[] }>(`${base}/acompanhamento/gerar`, { metodo: "POST", corpo: { fimVigencia: (fimVigencia ?? dados.sugestaoFim) || undefined } });
+          setFaltou(r.faltou);
+        })}>Montar acompanhamento</Botao2>
         {erroBloco}
       </div>
     );
@@ -404,13 +424,33 @@ export function Delegacao({ codigo, vigenciaAte, aoMudar }: { codigo: string; vi
   const recorrentes = cartoes(dados.etapas.filter((e) => e.recorrencia !== "nenhuma"));
   const internas = cartoes(dados.etapas.filter((e) => e.recorrencia === "nenhuma" && e.tipo === "interna"));
   const externas = cartoes(dados.etapas.filter((e) => e.recorrencia === "nenhuma" && e.tipo === "externa"));
-  const p = { funcionarios: dados.funcionarios, mover, cobrar, destaque };
+  const p = { funcionarios: dados.funcionarios, mover, cobrar, abrir, destaque };
   return (
     <>
+      {faltou.length > 0 && (
+        <div role="status" className="mx-[18px] mt-3 rounded-[7px] border border-nv-line bg-nv-panel px-3 py-2 text-[12px] text-nv-ink">
+          <p className="font-semibold">Não veio na leitura do contrato (acrescente à mão se precisar):</p>
+          <ul className="list-disc pl-4">{faltou.map((f) => <li key={f}>{f}</li>)}</ul>
+        </div>
+      )}
       <Funcionarios lista={dados.funcionarios} />
       {(internas.length > 0 || dados.etapas.length > 0) && <Quadro titulo="Etapas internas" dica="A Novale executa." lista={internas} {...p} />}
       {(externas.length > 0 || dados.etapas.length > 0) && <Quadro titulo="Etapas externas" dica="Dependem da outra parte; a Novale cobra." lista={externas} {...p} />}
-      <EtapasRecorrentes lista={recorrentes} funcionarios={dados.funcionarios} mover={mover} ocupado={ocupado} agir={agir} base={base} vigenciaAte={vigenciaAte} destaque={destaque} />
+      <EtapasRecorrentes lista={recorrentes} funcionarios={dados.funcionarios} mover={mover} ocupado={ocupado} agir={agir} base={base} vigenciaAte={dados.fimVigencia ?? vigenciaAte} abrir={abrir} destaque={destaque} />
+      <NovaEtapa codigo={codigo} modulos={dados.modulos} funcionarios={dados.funcionarios} aoMudar={() => { setVersao((v) => v + 1); aoMudar?.(); }} />
+      {dados.arquivadas.length > 0 && (
+        <details className="border-t border-nv-line px-[18px] py-[14px]">
+          <summary className="cursor-pointer text-[11px] font-bold tracking-[1.2px] text-nv-muted">{`ETAPAS ARQUIVADAS · ${dados.arquivadas.length}`}</summary>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 pt-2">
+            {dados.arquivadas.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center gap-2 text-[12px] text-nv-ink">
+                <span>{`${e.nome} · prazo ${dia(e.prazo)}`}</span>
+                <button type="button" onClick={() => abrir(e.id)} className="text-[11px] font-semibold text-nv-link hover:underline">Ver ou recuperar</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {erroBloco}
     </>
   );

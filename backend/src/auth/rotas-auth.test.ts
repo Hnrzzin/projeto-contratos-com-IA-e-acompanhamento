@@ -252,3 +252,24 @@ test("configuração: só liga com as três variáveis e remove a barra final", 
   const c = configDoAmbiente({ SUPABASE_URL: "https://x.invalid/", SUPABASE_PUBLISHABLE_KEY: "p", SUPABASE_SECRET_KEY: "s" } as NodeJS.ProcessEnv);
   assert.equal(c?.url, "https://x.invalid");
 });
+
+test("tentativas simultâneas também contam: depois de 5, as demais recebem 429", async () => {
+  const { app } = montar();
+  const r = await Promise.all(Array.from({ length: 12 }, () => post(app, "/auth/adm/entrar", { email: "adm@teste.invalid", senha: "errada" })));
+  assert.equal(r.filter((x) => x.statusCode === 401).length, 5);
+  assert.equal(r.filter((x) => x.statusCode === 429).length, 7);
+});
+
+test("o bloqueio causado por um endereço não impede o ADM de entrar de outro", async () => {
+  const { app } = montar();
+  const entrar = (senha: string, remoteAddress: string) => app.inject({ method: "POST", url: "/auth/adm/entrar", remoteAddress, payload: { email: "adm@teste.invalid", senha } });
+  for (let i = 0; i < 6; i++) await entrar("errada", "203.0.113.9");
+  assert.equal((await entrar("senha-ficticia-1", "203.0.113.9")).statusCode, 429);
+  assert.equal((await entrar("senha-ficticia-1", "198.51.100.7")).statusCode, 200);
+});
+
+test("arquivo binário fora das rotas de envio é recusado antes de ser processado", async () => {
+  const { app } = montar();
+  const r = await app.inject({ method: "POST", url: "/auth/adm/entrar", headers: { "content-type": "application/octet-stream" }, payload: Buffer.alloc(1024) });
+  assert.equal(r.statusCode, 415);
+});

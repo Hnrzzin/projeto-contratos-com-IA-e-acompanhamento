@@ -1,3 +1,4 @@
+import { diaDeNegocio } from "../data-negocio.js";
 // Parte B: acompanhamento do contrato (delegação, tipos de etapa, repetição e avisos). Sem segredos.
 export type TipoEtapa = "interna" | "externa";
 export type Recorrencia = "nenhuma" | "mensal" | "semanal";
@@ -34,10 +35,20 @@ export interface LinhaEtapa {
   concluidaPor?: "funcionario" | "adm" | null;
   emNomeDe?: string | null;
 }
-export interface EtapaAberta extends LinhaEtapa { contrato: string }
+export interface EtapaAberta extends LinhaEtapa { contratoId?: string; contrato: string }
 
 export type ResultadoConclusao = "ok" | "etapa_inexistente" | "ja_concluida";
-export type ResultadoAtribuir = "ok" | "etapa_inexistente" | "funcionario_invalido";
+/** Recusas de regra das funções do banco (migração 8). */
+export const CODIGOS_ETAPA = ["etapa_inexistente", "contrato_inexistente", "arquivada", "concluida", "recorrente", "duplicada", "modulo_invalido", "funcionario_invalido", "sem_mudanca", "sem_assinaturas"] as const;
+export type ResultadoEtapa = "ok" | (typeof CODIGOS_ETAPA)[number];
+export interface Autor { id: string; nome: string }
+/** Campo ausente = não mexer; `funcionarioId: null` = tirar o responsável. */
+export interface EdicaoEtapa { nome?: string; prazo?: string; tipo?: TipoEtapa; funcionarioId?: string | null }
+export interface EtapaPontualNova { nome: string; prazo: string; tipo: TipoEtapa; moduloId: string | null; funcionarioId: string | null }
+export interface RegistroEtapa {
+  historico: { quando: string; autor: string; acao: string; campo: string | null; anterior: string | null; novo: string | null; motivo: string | null }[];
+  observacoes: { quando: string; autor: string; texto: string }[];
+}
 
 export type ResultadoEdicaoSerie = "ok" | "serie_inexistente" | "sem_abertas";
 export interface AlteracaoSerie { nome?: string; tipo?: TipoEtapa; dia?: number }
@@ -46,20 +57,31 @@ export interface RepositorioAcomp {
   confirmacao(contratoId: string): Promise<string | null>;
   confirmarAssinaturas(contratoId: string, quando: Date): Promise<void>;
   temModulos(contratoId: string): Promise<boolean>;
+  fimDaVigencia(contratoId: string): Promise<string | null>;
+  definirFimDaVigencia(contratoId: string, data: string): Promise<void>;
   criarEstrutura(contratoId: string, modulos: ModuloNovo[]): Promise<void>;
   listar(contratoId: string): Promise<LinhaEtapa[]>;
   funcionarios(): Promise<{ id: string; nome: string }[]>;
-  /** Atribui a etapa (e toda a série, se for recorrente). funcionarioId null remove a atribuição. */
-  atribuir(etapaId: string, funcionarioId: string | null): Promise<ResultadoAtribuir>;
+  /** Atribui a etapa (e toda a série, se for recorrente), com histórico. funcionarioId null remove a atribuição. */
+  atribuir(etapaId: string, funcionarioId: string | null, autor: Autor): Promise<ResultadoEtapa>;
+  criarEtapa(contratoId: string, etapa: EtapaPontualNova, motivo: string | null, autor: Autor): Promise<ResultadoEtapa>;
+  editarEtapa(etapaId: string, alteracao: EdicaoEtapa, motivo: string | null, autor: Autor): Promise<ResultadoEtapa>;
+  /** Arquiva (true) ou recupera (false); nunca apaga. */
+  arquivarEtapa(etapaId: string, arquivar: boolean, motivo: string | null, autor: Autor): Promise<ResultadoEtapa>;
+  /** Observação da gestora: só acrescenta. */
+  observar(etapaId: string, texto: string, autor: Autor): Promise<ResultadoEtapa>;
+  registro(etapaId: string): Promise<RegistroEtapa>;
+  arquivadas(contratoId: string): Promise<LinhaEtapa[]>;
+  modulos(contratoId: string): Promise<{ id: string; numero: number; nome: string }[]>;
   registrarCobranca(etapaId: string, quando: Date): Promise<boolean>;
   /** O ADM conclui a etapa em nome do responsável; registra quem concluiu, em nome de quem e quando. */
   concluirPeloAdm(etapaId: string, quando: Date): Promise<ResultadoConclusao>;
   /** Cria uma série recorrente num contrato que já tem acompanhamento; devolve o id da série. */
-  criarSerie(contratoId: string, etapa: EtapaNova): Promise<string>;
+  criarSerie(contratoId: string, etapa: EtapaNova, autor: Autor): Promise<string>;
   /** Altera as repetições ainda abertas da série (as concluídas ficam como estão). */
-  editarSerie(serieId: string, alteracao: AlteracaoSerie): Promise<ResultadoEdicaoSerie>;
+  editarSerie(serieId: string, alteracao: AlteracaoSerie, autor: Autor): Promise<ResultadoEdicaoSerie>;
   /** Remove as repetições abertas; as concluídas ficam (histórico). */
-  removerSerie(serieId: string): Promise<{ removidas: number; mantidas: number } | "serie_inexistente">;
+  removerSerie(serieId: string, autor: Autor): Promise<{ removidas: number; mantidas: number } | "serie_inexistente">;
   /** Etapas ainda abertas com prazo; de um funcionário, ou todas (ADM). */
   abertas(funcionarioId?: string): Promise<EtapaAberta[]>;
 }
@@ -70,7 +92,7 @@ export type TipoAviso = "atrasada" | "hoje" | "proxima";
 export interface Aviso {
   etapaId: string;
   contrato: string;
-  titulo: string; // "Módulo 2 · Nota fiscal"
+  titulo: string; // "Entrega do Módulo 2 · Nota fiscal"
   tipo: TipoAviso;
   dias: number; // atraso (positivo) ou dias restantes
   prazo: string;
@@ -83,7 +105,7 @@ export interface Aviso {
 
 export const DIAS_ANTECEDENCIA = 3;
 const DIA = 86_400_000;
-const soData = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const soData = diaDeNegocio;
 
 /** Dias corridos (decisão do usuário). `prazo` e hoje em AAAA-MM-DD, sem hora, para não depender de fuso. */
 export function calcularAvisos(abertas: EtapaAberta[], agoraMs: number): Aviso[] {
@@ -115,7 +137,7 @@ export function calcularAvisos(abertas: EtapaAberta[], agoraMs: number): Aviso[]
     }
     const mensagem = base + situacaoCobranca;
     lista.push({
-      etapaId: e.id, contrato: e.contrato, titulo: `Módulo ${e.moduloNumero} · ${e.nome}`, tipo, dias: tipo === "atrasada" ? -dias : dias,
+      etapaId: e.id, contrato: e.contrato, titulo: `${e.moduloNome} · ${e.nome}`, tipo, dias: tipo === "atrasada" ? -dias : dias,
       prazo: e.prazo, etapaTipo: e.tipo, cobrar, responsavel: e.responsavel?.nome ?? null, ultimaCobranca: e.ultimaCobranca, mensagem,
     });
   }

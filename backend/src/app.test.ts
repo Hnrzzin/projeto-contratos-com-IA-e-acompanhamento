@@ -19,7 +19,7 @@ test("mensagem em Nova elaboração cria contrato em Contexto e minuta", async (
   assert.equal(c.etapa, "contexto");
   assert.equal(c.elaboracao, "Em andamento");
   assert.equal(c.titulo, "Contrato de fornecimento");
-  assert.equal(c.empresa, "Horizonte Operações Ltda.");
+  assert.equal(c.empresa, "Empresa a definir", "o modelo de minuta não inventa a contratante");
   assert.equal(c.mensagens.length, 2);
   const lista = await a.inject({ method: "GET", url: "/contratos" });
   assert.equal(lista.json().length, 5);
@@ -119,4 +119,25 @@ test("cláusula: rejeitar, alterar e aprovar; só Aprovada libera o avanço", as
   assert.equal((await post("/contratos/CTR-001/avancar-etapa")).json().etapa, "formalizacao");
   // fora da revisão
   assert.equal((await post("/contratos/CTR-004/clausulas/01/rejeitar")).statusCode, 409);
+});
+
+test("com login ligado, contratos e elaboração só respondem ao ADM", async () => {
+  const gateway = { async usuarioDoToken(t: string) { return t === "tok-adm" || t === "tok-func" ? { id: t, email: "x@teste.invalid" } : null; } };
+  const cadastro = {
+    async perfilPorId(id: string) { return { papel: id === "tok-adm" ? "adm" : "funcionario", ativo: true }; },
+    async funcionarioPorEmail() { return { id: "f1", ativo: true, perfilId: "tok-func" }; },
+  };
+  const a = criarApp(undefined, false, { gateway, cadastro } as unknown as Parameters<typeof criarApp>[2]);
+  const rotas = [
+    ["GET", "/contratos"], ["GET", "/contratos/CTR-001"], ["POST", "/elaboracoes"], ["POST", "/elaboracoes/anexo"],
+    ["POST", "/contratos/CTR-001/mensagens"], ["POST", "/contratos/CTR-001/arquivar"], ["POST", "/contratos/CTR-001/avancar-etapa"],
+    ["POST", "/contratos/CTR-001/avancar-situacao"], ["POST", "/contratos/CTR-001/clausulas/01/aprovar"],
+    ["POST", "/contratos/CTR-001/clausulas/01/rejeitar"], ["POST", "/contratos/CTR-001/clausulas/01/alterar"],
+  ] as const;
+  for (const [method, url] of rotas) {
+    assert.equal((await a.inject({ method, url })).statusCode, 401, `sem token: ${method} ${url}`);
+    assert.equal((await a.inject({ method, url, headers: { authorization: "Bearer tok-func" } })).statusCode, 403, `funcionário: ${method} ${url}`);
+  }
+  assert.equal((await a.inject({ method: "GET", url: "/contratos", headers: { authorization: "Bearer tok-adm" } })).statusCode, 200);
+  assert.equal((await a.inject({ method: "GET", url: "/health" })).statusCode, 200);
 });

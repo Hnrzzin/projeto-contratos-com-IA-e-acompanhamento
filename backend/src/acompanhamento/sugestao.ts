@@ -1,6 +1,5 @@
-// IA SIMULADA do acompanhamento: a partir dos dados do contrato sugere módulos, etapas, tipo (interna/externa) e repetição.
-// Sem modelo e sem rede. Reproduz o fluxo mensal real descrito pelo usuário (relatório dia 3, aprovação e nota dia 8, pagamento dia 15).
-// A IA real troca só esta função (D-30).
+// Acompanhamento montado a partir dos dados já lidos do contrato, sem chamar IA. O fluxo mensal (modelo de exemplo) é opcional, na tela.
+import { diaDeNegocio } from "../data-negocio.js";
 import type { DadosContrato } from "../pdf/modelo-contrato.js";
 import type { EtapaNova, ModuloNovo } from "./tipos-acomp.js";
 
@@ -20,34 +19,60 @@ function proximoDiaDoMes(desde: number, dia: number): number {
   return alvo;
 }
 
-export function sugerirAcompanhamento(dados: DadosContrato, hojeMs: number, mesesDeRotina = 6): ModuloNovo[] {
-  const hoje = Date.parse(iso(hojeMs));
-  const modulos: ModuloNovo[] = dados.modulos.map((m, i) => {
-    const entrega = iso(hoje + (i + 1) * 14 * DIA);
-    const etapas: EtapaNova[] = [
-      { nome: `Desenvolver ${m.frente}`, tipo: "interna", prazo: entrega, criterio: m.abrangencia },
-      { nome: `Validação de ${m.frente} pela contratante`, tipo: "externa", prazo: iso(Date.parse(entrega) + 5 * DIA), criterio: "Aceite da contratante no prazo de validação." },
-    ];
-    return { numero: m.n, nome: m.frente, descricao: m.abrangencia, etapas };
-  });
-  const rotina = (dia: number, nome: string, tipo: EtapaNova["tipo"]): EtapaNova => {
-    const primeiro = proximoDiaDoMes(hoje, dia);
-    const f = new Date(primeiro);
-    const ate = Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + mesesDeRotina - 1, Math.min(dia, 28));
-    return { nome, tipo, prazo: iso(primeiro), recorrencia: "mensal", ate: iso(ate) };
+/** "dd/mm/aaaa" ou "aaaa-mm-dd" de uma data que existe; o resto é null. */
+function dataDe(v: string): string | null {
+  const t = v.trim().replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1");
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) && !Number.isNaN(Date.parse(t)) && iso(Date.parse(t)) === t ? t : null;
+}
+
+/** Sugestão (para conferir): entrega do Módulo 6 + 30 meses; sem Módulo 6, o período "de X a Y" escrito na cláusula de vigência. */
+export function sugerirFimDaVigencia(dados: DadosContrato): string | null {
+  const data = dataDe(dados.cronograma.find((e) => e.n === 6)?.data ?? "");
+  if (!data) {
+    for (const c of dados.clausulas) {
+      const m = /vig(?:ora|[êe]ncia)[^.]*?\d{2}\/\d{2}\/\d{4}\s+(?:a|até)\s+(\d{2}\/\d{2}\/\d{4})/i.exec(c.itens.join(" "));
+      const fim = m && dataDe(m[1]!);
+      if (fim) return fim;
+    }
+    return null;
+  }
+  const d = new Date(data);
+  const alvo = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 30, 1);
+  const ultimoDia = new Date(Date.UTC(new Date(alvo).getUTCFullYear(), new Date(alvo).getUTCMonth() + 1, 0)).getUTCDate();
+  return iso(alvo + (Math.min(d.getUTCDate(), ultimoDia) - 1) * DIA);
+}
+
+/** Monta o acompanhamento só com o que foi lido do contrato: nada de datas, parcelas ou fluxo mensal inventados. */
+export function montarDosDados(dados: DadosContrato, hojeMs: number, fimVigencia: string | null): { modulos: ModuloNovo[]; faltou: string[] } {
+  const faltou: string[] = [];
+  const modulos: ModuloNovo[] = [];
+  const entrega = (nome: string, prazo: string, abrangencia: string, validacao: string): EtapaNova => {
+    const criterio = [abrangencia, validacao && `Validação: ${validacao}`].filter(Boolean).join(" · ");
+    return { nome, tipo: "interna", prazo, ...(criterio ? { criterio } : {}) };
   };
-  modulos.push({
-    numero: modulos.length + 1,
-    nome: "Rotina mensal",
-    descricao: "Fluxo mensal de faturamento e pagamento.",
-    etapas: [
-      rotina(3, "Disponibilizar relatório de usuários", "interna"),
-      rotina(8, "Análise e aprovação do relatório pela contratante", "externa"),
-      rotina(8, "Emitir e enviar a nota fiscal (mín. 7 dias antes do pagamento)", "interna"),
-      rotina(15, "Pagamento pela contratante", "externa"),
-    ],
-  });
-  return modulos;
+  const numeros = [...new Set([...dados.modulos.map((m) => m.n), ...dados.cronograma.map((e) => e.n)])].sort((x, y) => x - y);
+  for (const n of numeros) {
+    const m = dados.modulos.find((x) => x.n === n);
+    const c = dados.cronograma.find((x) => x.n === n);
+    const nome = m?.frente || c?.entrega || `Módulo ${n}`;
+    const prazo = dataDe(c?.data ?? "");
+    if (!prazo) { faltou.push(`Data de entrega: ${nome}`); continue; }
+    modulos.push({ numero: modulos.length + 1, nome, descricao: m?.abrangencia ?? "", etapas: [entrega(c?.entrega || nome, prazo, m?.abrangencia ?? "", c?.validacao ?? "")] });
+  }
+  const pagamentos: EtapaNova[] = [];
+  for (const p of dados.pagamentos) {
+    const texto = `${p.descricao} ${p.data}`;
+    const dia = /mens/i.test(texto) ? Number(/\bdia\s+(\d{1,2})\b/i.exec(texto)?.[1] ?? 0) : 0;
+    const data = dataDe(p.data);
+    if (data) pagamentos.push({ nome: p.descricao, tipo: "externa", prazo: data });
+    else if (dia >= 1 && dia <= 28 && fimVigencia && iso(proximoDiaDoMes(Date.parse(diaDeNegocio(hojeMs)), dia)) <= fimVigencia) pagamentos.push({ nome: p.descricao, tipo: "externa", prazo: iso(proximoDiaDoMes(Date.parse(diaDeNegocio(hojeMs)), dia)), recorrencia: "mensal", ate: fimVigencia });
+    else faltou.push(dia ? `Mensalidade no dia ${dia}: informe o fim da vigência` : `Vencimento: ${p.descricao}`);
+  }
+  if (dados.pagamentos.length === 0) faltou.push("Parcelas ou mensalidade: o contrato lido não traz");
+  if (pagamentos.length) modulos.push({ numero: modulos.length + 1, nome: "Pagamentos", descricao: "Vencimentos lidos do contrato.", etapas: pagamentos });
+  // Sem nada com data, o quadro ainda precisa existir para as etapas serem criadas à mão.
+  if (modulos.length === 0) modulos.push({ numero: 1, nome: "Etapas do contrato", descricao: "", etapas: [] });
+  return { modulos, faltou };
 }
 
 /** Expande uma etapa recorrente em todos os prazos (mensal: mesmo dia; semanal: a cada 7 dias). Máximo 60 repetições. */

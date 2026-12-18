@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [tailwindcss()],
   server: {
     port: 5173,
-    proxy: { "/api": { target: "http://127.0.0.1:3000", rewrite: (p) => p.replace(/^\/api/, "") } },
+    proxy: { "/api": { target: "http://127.0.0.1:3000", xfwd: true, rewrite: (p) => p.replace(/^\/api/, "") } },
   },
 });
 

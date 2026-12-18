@@ -83,16 +83,16 @@ export function quebrar(texto: string, max: number, tam = TAM, negrito = false):
 }
 
 // Codificação WinAnsi (cp1252): ASCII e Latin-1 passam; alguns símbolos têm código próprio; o resto vira "?".
-const WIN: Record<string, number> = { "€": 0x80, "…": 0x85, "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "•": 0x95, "–": 0x96, "—": 0x97, "™": 0x99 };
+const WIN: Record<string, number> = { "€": 0x80, "…": 0x85, "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "•": 0x95, "–": 0x96, "—": 0x97, "™": 0x99, "‚": 0x82, "ƒ": 0x83, "„": 0x84, "†": 0x86, "‡": 0x87, "ˆ": 0x88, "‰": 0x89, "Š": 0x8a, "‹": 0x8b, "Œ": 0x8c, "Ž": 0x8e, "˜": 0x98, "š": 0x9a, "›": 0x9b, "œ": 0x9c, "ž": 0x9e, "Ÿ": 0x9f };
+// Sem lugar na fonte: troca por escrita equivalente (nunca por "?", que muda o sentido).
+const EQUIVALENTE: Record<string, string> = { "→": "->", "≥": ">=", "≤": "<=", "≠": "!=", "≈": "~", "−": "-", "‐": "-", "‑": "-", "ﬁ": "fi", "ﬂ": "fl" };
 function codificar(s: string): string {
   let r = "";
   for (const ch of s) {
     const c = ch.codePointAt(0)!;
     const w = WIN[ch];
     if (w !== undefined) r += String.fromCharCode(w);
-    else if (c === 0x2192) r += "->";
-    else if (c === 0xfb01) r += "fi";
-    else if (c === 0xfb02) r += "fl";
+    else if (EQUIVALENTE[ch] !== undefined) r += EQUIVALENTE[ch];
     else if (c >= 32 && c <= 126) r += ch;
     else if (c >= 160 && c <= 255) r += String.fromCharCode(c);
     else r += "?";

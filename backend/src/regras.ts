@@ -101,6 +101,7 @@ export function arquivarRegra(c: Contrato): void {
 }
 
 export function registrarAssinaturasRegra(c: Contrato): void {
+  exigirAtivo(c);
   if (c.assinatura !== "Formalizada") c.assinatura = "Assinada";
 }
 

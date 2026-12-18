@@ -23,16 +23,7 @@ drop policy if exists etapas_atribuidas_conclui on public.etapas;
 drop function if exists privado.restringe_update_etapa();
 drop function if exists privado.funcionario_atual();
 drop function if exists privado.eh_adm();
-alter table public.profiles disable row level security;
-alter table public.setores disable row level security;
-alter table public.funcionarios disable row level security;
-alter table public.empresas disable row level security;
-alter table public.contratos disable row level security;
-alter table public.valores_contrato disable row level security;
-alter table public.modulos disable row level security;
-alter table public.etapas disable row level security;
-alter table public.atribuicoes disable row level security;
-alter table public.documentos disable row level security;
-alter table public.documento_versoes disable row level security;
-alter table public.links_empresa disable row level security;
-alter table public.registro_acessos disable row level security;
+-- A RLS continua ligada: sem política, só a chave de serviço (backend) lê e grava.
+-- Quem está logado perde também os privilégios concedidos pela migração 2.
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;

@@ -23,7 +23,8 @@ export function PainelConversa({
 }: {
   children: ReactNode;
   placeholder: string;
-  onEnviar?: (texto: string, anexo?: AnexoLido) => void | Promise<void>;
+  /** `false`: não foi enviado; o texto e o anexo ficam para tentar de novo. */
+  onEnviar?: (texto: string, anexo?: AnexoLido) => unknown;
   desabilitado?: boolean;
 }) {
   const [texto, setTexto] = useState("");
@@ -38,11 +39,12 @@ export function PainelConversa({
     const t = texto.trim();
     if (!podeEnviar) return;
     const a = anexo ?? undefined;
-    setTexto("");
-    setAnexo(null);
     setEnviando(true);
     try {
-      await onEnviar?.(t, a);
+      if ((await onEnviar?.(t, a)) !== false) {
+        setTexto("");
+        setAnexo(null);
+      }
     } finally {
       setEnviando(false);
     }
@@ -85,7 +87,7 @@ export function PainelConversa({
                 void enviar();
               }
             }}
-            disabled={!ativo}
+            disabled={!ativo || enviando}
             rows={2}
             placeholder={placeholder}
             aria-label="Mensagem para o assistente"

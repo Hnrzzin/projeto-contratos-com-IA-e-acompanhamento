@@ -1,5 +1,7 @@
 // T-029: implementações reais sobre `fetch` (PostgREST e Storage do Supabase), sem pacote novo.
 // Chave de serviço só no backend, vinda do ambiente do processo (D-45). Nenhum valor vai a log ou exceção.
+import { ErroDominio } from "../tipos.js";
+import { registrarVersao } from "./guardar-pdf.js";
 import type { Armazenamento, DocumentoVigente, LinkEmpresa, RepositorioLinks } from "./tipos-empresa.js";
 
 export const BUCKET = "contratos";
@@ -50,10 +52,9 @@ export function criarRepositorioPostgrest(cfg: Config, f: typeof fetch = fetch):
       );
     },
     async criar(contratoId, empresaId, hash, expiraEm) {
-      const r = await ok(
-        await rest(`/links_empresa`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ contrato_id: contratoId, empresa_id: empresaId, token_hash: hash, expira_em: expiraEm }) }),
-        "criar o link",
-      );
+      const r = await rest(`/links_empresa`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ contrato_id: contratoId, empresa_id: empresaId, token_hash: hash, expira_em: expiraEm }) });
+      if (r.status === 409) throw new ErroDominio("Outro link deste contrato acabou de ser gerado. Atualize a página.", 409);
+      await ok(r, "criar o link");
       return mapear(((await r.json()) as any[])[0]);
     },
     async revogar(linkId) {
@@ -82,35 +83,14 @@ export function criarRepositorioPostgrest(cfg: Config, f: typeof fetch = fetch):
     },
     async documentoVigente(contratoId) {
       const r = await ok(
-        await rest(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=nome,documento_versoes(versao,caminho_storage)&order=criado_em.desc&limit=1`),
+        await rest(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=nome,documento_versoes(versao,caminho_storage)&order=criado_em.asc,id.asc&limit=1`),
         "consultar o documento",
       );
       const d = ((await r.json()) as any[])[0];
       const v = (d?.documento_versoes ?? []).sort((a: any, b: any) => b.versao - a.versao)[0];
       return v ? ({ nome: d.nome, versao: v.versao, caminhoStorage: v.caminho_storage } satisfies DocumentoVigente) : null;
     },
-    async proximoCaminhoAssinado(contratoId) {
-      const r = await ok(await rest(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.assinado&select=id,documento_versoes(versao)&limit=1`), "consultar assinados");
-      const d = ((await r.json()) as any[])[0];
-      const max = Math.max(0, ...((d?.documento_versoes ?? []) as any[]).map((x) => x.versao));
-      const versao = max + 1;
-      return { versao, caminho: `${contratoId}/assinado/v${versao}.pdf` };
-    },
-    async registrarVersaoAssinada(contratoId, versao, caminho, hashSha256, nome) {
-      const r = await ok(await rest(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.assinado&select=id&limit=1`), "consultar assinados");
-      let id = ((await r.json()) as any[])[0]?.id as string | undefined;
-      if (!id) {
-        const c = await ok(
-          await rest(`/documentos`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ contrato_id: contratoId, tipo: "assinado", nome }) }),
-          "criar o documento assinado",
-        );
-        id = ((await c.json()) as any[])[0].id;
-      }
-      await ok(
-        await rest(`/documento_versoes`, { method: "POST", body: JSON.stringify({ documento_id: id, versao, caminho_storage: caminho, hash_sha256: hashSha256 }) }),
-        "registrar a versão assinada",
-      );
-    },
+    registrarVersaoAssinada: (contratoId, caminho, hash, nome) => registrarVersao(rest, contratoId, "assinado", caminho, hash, nome),
   };
 }
 
