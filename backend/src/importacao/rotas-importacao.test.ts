@@ -1,3 +1,4 @@
+import { criarRepositorioAcomp } from "../acompanhamento/supabase-acomp.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { criarApp } from "../app.js";
@@ -220,4 +221,23 @@ test("importação: etapa com data inválida, tipo inválido ou lista grande dem
   assert.throws(() => validarPedido({ ...PEDIDO, pontuais: Array.from({ length: 61 }, () => ({ nome: "X", data: "2026-12-01", tipo: "interna" })) }, HOJE), /até 60/);
   const p = validarPedido({ ...PEDIDO, etapas: [{ nome: "Relatório", dia: 3, tipo: "interna" }] }, HOJE);
   assert.equal(etapasDoModelo(p)[0]!.responsavelNome, undefined);
+});
+
+test("etapas concluídas e pendentes vão ao banco com os mesmos campos (o PostgREST exige)", async () => {
+  let enviado: Record<string, unknown>[] = [];
+  const f = (async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/etapas")) { enviado = JSON.parse(String(init?.body)); return new Response("", { status: 201 }); }
+    return new Response(JSON.stringify([{ id: "m1", numero: 1 }]), { status: 201 });
+  }) as typeof fetch;
+  await criarRepositorioAcomp({ url: "http://x.invalid", chaveServico: "s" }, f).criarEstrutura("c1", [
+    { numero: 1, nome: "M1", descricao: "d", etapas: [
+      { nome: "feita", tipo: "interna", prazo: "2026-11-30", recorrencia: "nenhuma", concluida: true },
+      { nome: "aberta", tipo: "externa", prazo: "2027-01-15", recorrencia: "nenhuma" },
+    ] },
+  ]);
+  assert.equal(enviado.length, 2);
+  assert.deepEqual(Object.keys(enviado[0]!).sort(), Object.keys(enviado[1]!).sort());
+  assert.equal(enviado[0]!.concluida, true);
+  assert.equal(enviado[1]!.concluida, false);
+  assert.equal(enviado[1]!.concluida_por, null);
 });
