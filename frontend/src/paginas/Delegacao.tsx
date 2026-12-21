@@ -470,7 +470,7 @@ export function Delegacao({ codigo, vigenciaAte, aoMudar, abrir, revisao = 0 }: 
           Fim da vigência
           <input type="date" className={`${campoTxt} w-fit text-[13px]`} value={fimVigencia ?? dados.sugestaoFim ?? ""} onChange={(e) => setFimVigencia(e.target.value)} />
         </label>
-        <p className="text-[11px] text-nv-muted">{dados.sugestaoFim ? "Sugestão, confira: entrega do Módulo 6 + 30 meses ou, sem ele, a data escrita na cláusula de vigência." : "Sem sugestão: não há Módulo 6 nem período de vigência lido. Preencha se souber."}</p>
+        <p className="text-[11px] text-nv-muted">{dados.sugestaoFim ? "Sugestão, confira: entrega do Módulo 6 + 30 meses." : "Sem sugestão: o contrato não tem Módulo 6. Preencha o fim da vigência se souber; sem ele, não haverá aviso de fim de vigência."}</p>
         <Botao2 primario desabilitado={ocupado} onClick={() => void agir(async () => {
           const r = await chamar<{ faltou: string[] }>(`${base}/acompanhamento/gerar`, { metodo: "POST", corpo: { fimVigencia: (fimVigencia ?? dados.sugestaoFim) || undefined } });
           setFaltou(r.faltou);

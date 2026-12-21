@@ -319,13 +319,29 @@ test("lista de contratos: etapa sem responsável aparece e o fim da vigência fi
   assert.equal(l[0].funcionario, "Sem responsável");
 });
 
-test("sugestão do fim: sem Módulo 6, usa o período escrito na cláusula de vigência", () => {
+test("sugestão do fim (D-142, P-89 opção A): sem Módulo 6 nada é sugerido, mesmo com período \"de X a Y\" na cláusula", () => {
   const com = (texto: string) => sugerirFimDaVigencia({ cronograma: [], clausulas: [{ titulo: "Prazo", itens: [texto] }] } as unknown as Parameters<typeof sugerirFimDaVigencia>[0]);
-  assert.equal(com("O contrato vigora de 01/12/2026 a 30/11/2027. Etapas: protótipo em 15/12/2026."), "2027-11-30");
-  assert.equal(com("A vigência será de 01/12/2026 até 30/11/2027."), "2027-11-30");
-  assert.equal(com("As obras vão de 01/12/2026 a 30/11/2027."), null);
+  assert.equal(com("O contrato vigora de 01/12/2026 a 30/11/2027. Etapas: protótipo em 15/12/2026."), null);
+  assert.equal(com("A vigência será de 01/12/2026 até 30/11/2027."), null);
   assert.equal(com("O contrato vigora por 12 meses a partir de 01/12/2026."), null);
-  assert.equal(com("O contrato vigora de 01/12/2026 a 31/02/2027."), null);
+  // Com Módulo 6 a regra continua: entrega + 30 meses.
+  const com6 = sugerirFimDaVigencia({ cronograma: [{ n: 6, data: "15/03/2027" }], clausulas: [] } as unknown as Parameters<typeof sugerirFimDaVigencia>[0]);
+  assert.equal(com6, "2029-09-15");
+});
+
+test("fim da vigência: sem data final fica vazio e sem aviso; com fim explícito continua igual (D-142)", async () => {
+  // Rota: gerar sem fimVigencia deixa o fim vazio e a sugestão do quadro é nula (contrato sem Módulo 6 lido).
+  const { app, adm, receber } = montar();
+  receber();
+  const post = (u: string, payload: object = {}) => app.inject({ method: "POST", url: u, headers: adm, payload });
+  await post("/adm/contratos/CTR-002/assinaturas-completas");
+  assert.equal((await post("/adm/contratos/CTR-002/acompanhamento/gerar")).statusCode, 201);
+  const q = (await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/acompanhamento", headers: adm })).json();
+  assert.equal(q.fimVigencia, null);
+  // Aviso: contrato sem fim é ignorado; com fim explícito entra na janela de 30 dias antes e 3 depois, como antes.
+  const hoje = Date.parse("2026-12-16T12:00:00Z");
+  const c = (contrato: string, fim: string | null): ContratoVigencia => ({ contrato, titulo: "T", empresa: "Empresa ficticia", fim: fim as string });
+  assert.deepEqual(calcularAvisosVigencia([c("SEM", null), c("VAZIO", ""), c("COM", "2027-01-15")], hoje).map((a) => a.contrato), ["COM"]);
 });
 
 test("T-079 (D-114): recorrente futura sai das listas e da próxima etapa, mas o quadro a recebe marcada; entra 3 dias antes", async () => {

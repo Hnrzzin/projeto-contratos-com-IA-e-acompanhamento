@@ -116,6 +116,7 @@ export interface AvisoVigencia { contrato: string; titulo: string; fim: string; 
 export function calcularAvisosVigencia(contratos: ContratoVigencia[], agoraMs: number): AvisoVigencia[] {
   const hoje = Date.parse(diaDeNegocio(agoraMs));
   return contratos
+    .filter((c) => !!c.fim) // sem data final não há aviso (D-142)
     .map((c) => ({ ...c, dias: Math.round((Date.parse(c.fim) - hoje) / 86_400_000) }))
     .filter((c) => c.dias <= DIAS_AVISO_VIGENCIA && c.dias >= -DIAS_APOS_PRAZO)
     .sort((a, b) => a.fim.localeCompare(b.fim))

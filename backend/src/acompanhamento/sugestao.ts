@@ -25,17 +25,10 @@ function dataDe(v: string): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(t) && !Number.isNaN(Date.parse(t)) && iso(Date.parse(t)) === t ? t : null;
 }
 
-/** Sugestão (para conferir): entrega do Módulo 6 + 30 meses; sem Módulo 6, o período "de X a Y" escrito na cláusula de vigência. */
+/** Sugestão (para conferir): entrega do Módulo 6 + 30 meses. Sem Módulo 6, nada é sugerido e o ADM preenche à mão (D-142, P-89 opção A). */
 export function sugerirFimDaVigencia(dados: DadosContrato): string | null {
   const data = dataDe(dados.cronograma.find((e) => e.n === 6)?.data ?? "");
-  if (!data) {
-    for (const c of dados.clausulas) {
-      const m = /vig(?:ora|[êe]ncia)[^.]*?\d{2}\/\d{2}\/\d{4}\s+(?:a|até)\s+(\d{2}\/\d{2}\/\d{4})/i.exec(c.itens.join(" "));
-      const fim = m && dataDe(m[1]!);
-      if (fim) return fim;
-    }
-    return null;
-  }
+  if (!data) return null;
   const d = new Date(data);
   const alvo = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 30, 1);
   const ultimoDia = new Date(Date.UTC(new Date(alvo).getUTCFullYear(), new Date(alvo).getUTCMonth() + 1, 0)).getUTCDate();
