@@ -297,3 +297,20 @@ test("sugestão do fim: sem Módulo 6, usa o período escrito na cláusula de vi
   assert.equal(com("O contrato vigora por 12 meses a partir de 01/12/2026."), null);
   assert.equal(com("O contrato vigora de 01/12/2026 a 31/02/2027."), null);
 });
+
+test("T-079 (D-114): recorrente futura sai das listas e da próxima etapa, mas o quadro a recebe marcada; entra 3 dias antes", async () => {
+  const { app, adm, receber } = montar();
+  receber();
+  const post = (u: string, payload: object = {}) => app.inject({ method: "POST", url: u, headers: adm, payload });
+  await post("/adm/contratos/CTR-002/assinaturas-completas");
+  await post("/adm/contratos/CTR-002/acompanhamento/gerar", { fimVigencia: "2027-11-30" });
+  // HOJE = 16/12/2026: a de dezembro (dia 18, em 2 dias) já entra; janeiro em diante não
+  await post("/adm/contratos/CTR-002/series", { nome: "Emitir nota", tipo: "interna", dia: 18, inicio: "2026-12", ate: "2027-03" });
+  const quadro = (await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/acompanhamento", headers: adm })).json() as { etapas: Array<{ nome: string; prazo: string; recorrencia: string; visivel: boolean }> };
+  const emitir = quadro.etapas.filter((e) => e.nome.startsWith("Emitir"));
+  assert.equal(emitir.length, 4, "o quadro recebe todas as repetições");
+  assert.deepEqual(emitir.map((e) => [e.prazo, e.visivel]), [["2026-12-18", true], ["2027-01-18", false], ["2027-02-18", false], ["2027-03-18", false]]);
+  assert.ok(quadro.etapas.filter((e) => e.recorrencia === "nenhuma").every((e) => e.visivel), "pontuais sempre visíveis");
+  const prox = (await app.inject({ method: "GET", url: "/adm/proximas-etapas", headers: adm })).json() as Array<{ etapa: string; prazo: string }>;
+  assert.deepEqual(prox.filter((e) => e.etapa.startsWith("Emitir")).map((e) => e.prazo), ["2026-12-18"]);
+});

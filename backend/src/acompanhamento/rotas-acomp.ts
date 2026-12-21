@@ -9,7 +9,7 @@ import { ErroDominio, type Contrato } from "../tipos.js";
 import { interpretarMensagem } from "./interpretar-mensagem.js";
 import { validarAlteracaoSerie, validarEdicaoEtapa, validarEtapaPontual, validarMotivo, validarNovaSerie, dataValida, validarObservacao } from "./series.js";
 import { montarDosDados, sugerirFimDaVigencia } from "./sugestao.js";
-import { calcularAvisos, type Autor, type DependenciasAcomp, type ResultadoEtapa } from "./tipos-acomp.js";
+import { calcularAvisos, repeticaoJaAparece, type Autor, type DependenciasAcomp, type ResultadoEtapa } from "./tipos-acomp.js";
 
 const RECUSAS: Record<Exclude<ResultadoEtapa, "ok">, [404 | 409 | 422, string]> = {
   etapa_inexistente: [404, "Etapa não encontrada."],
@@ -60,7 +60,7 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     await exigir(req, "adm");
     const contratos = await banco.listarContratos();
     const desta = (e: { contrato: string; contratoId?: string }) => contratos.every((c) => c.codigo !== e.contrato || !c.espelhoId || !e.contratoId || c.espelhoId === e.contratoId);
-    return (await repo.abertas()).filter(desta).map((e) => ({ contrato: e.contrato, etapa: e.nome, prazo: e.prazo, funcionario: e.responsavel?.nome ?? "Sem responsável" }));
+    return (await repo.abertas()).filter(desta).filter((e) => repeticaoJaAparece(e, agora())).map((e) => ({ contrato: e.contrato, etapa: e.nome, prazo: e.prazo, funcionario: e.responsavel?.nome ?? "Sem responsável" }));
   });
 
   app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/acompanhamento", async (req) => {
@@ -68,7 +68,8 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     const c = await contrato(req.params.codigo);
     const s = await situacao(c);
     if (!s.espelho || !s.confirmadaEm) return { assinadoRecebido: s.recebido, confirmadaEm: s.confirmadaEm, gerado: false, funcionarios: [], etapas: [], modulos: [], arquivadas: [] };
-    const etapas = await repo.listar(s.espelho.contratoId);
+    // D-114: `visivel` = a repetição já apareceu (3 dias antes do prazo). O quadro das recorrentes usa todas; as listas e contagens só as visíveis.
+    const etapas = (await repo.listar(s.espelho.contratoId)).map((e) => ({ ...e, visivel: repeticaoJaAparece(e, agora()) }));
     // Contrato importado nasce sem etapas: o quadro aparece (vazio) e as etapas recorrentes são montadas ali, sem IA.
     const id = s.espelho.contratoId;
     const [modulos, arquivadas, funcionarios, fimVigencia] = await Promise.all([repo.modulos(id), repo.arquivadas(id), repo.funcionarios(), repo.fimDaVigencia(id)]);

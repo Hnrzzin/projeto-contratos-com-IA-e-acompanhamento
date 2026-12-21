@@ -77,7 +77,7 @@ function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 
 
 type EtapaAdm = { id: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string; concluidaEm?: string | null; concluidaPor?: "adm" | "funcionario" | null; emNomeDe?: string | null };
-type EtapaApi = EtapaPainelDados & { concluidaEm?: string | null; concluidaPor?: "adm" | "funcionario" | null; emNomeDe?: string | null };
+type EtapaApi = EtapaPainelDados & { visivel?: boolean; concluidaEm?: string | null; concluidaPor?: "adm" | "funcionario" | null; emNomeDe?: string | null };
 
 function Cartao({ icone: Icone, rotulo, valor, detalhe, classe = "bg-nv-tint text-nv-primary" }: { icone: typeof FileText; rotulo: string; valor: ReactNode; detalhe?: string; classe?: string }) {
   return (
@@ -214,7 +214,8 @@ export function DetalheContrato() {
   const arquivada = acomp?.arquivadas?.find((e) => e.id === etapaAberta);
   const aberta = acomp?.etapas.find((e) => e.id === etapaAberta) ?? arquivada;
   const importado = c.origem === "importado";
-  const etapas: EtapaAdm[] = (acomp?.etapas ?? []).map((e) => ({ id: e.id, etapa: e.nome, prazo: e.prazo, concluida: e.concluida, funcionario: e.responsavel?.nome ?? "Sem responsável", concluidaEm: e.concluidaEm, concluidaPor: e.concluidaPor, emNomeDe: e.emNomeDe }));
+  // D-114: repetição de recorrente só entra nas listas e contagens 3 dias antes do prazo; o quadro das recorrentes (Delegação) mostra todas.
+  const etapas: EtapaAdm[] = (acomp?.etapas ?? []).filter((e) => e.visivel !== false).map((e) => ({ id: e.id, etapa: e.nome, prazo: e.prazo, concluida: e.concluida, funcionario: e.responsavel?.nome ?? "Sem responsável", concluidaEm: e.concluidaEm, concluidaPor: e.concluidaPor, emNomeDe: e.emNomeDe }));
   const agir = async (acao: () => Promise<void>, ok: string) => {
     setAviso(null);
     setOcupado(true);

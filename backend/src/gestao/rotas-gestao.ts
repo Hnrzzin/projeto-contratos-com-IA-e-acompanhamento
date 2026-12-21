@@ -32,7 +32,7 @@ export function registrarRotasGestao(app: FastifyInstance, dep: DependenciasGest
 
   const corteDeOcultacao = () => new Date(agora() - DIAS_CONCLUIDA_VISIVEL * 86_400_000);
 
-  app.get("/funcionario/etapas", async (req) => repo.etapasDoFuncionario(await funcionarioDaSessao(req), corteDeOcultacao()));
+  app.get("/funcionario/etapas", async (req) => repo.etapasDoFuncionario(await funcionarioDaSessao(req), corteDeOcultacao(), agora()));
 
   app.post<{ Params: { id: string } }>("/funcionario/etapas/:id/concluir", async (req, resposta) => {
     const fid = await funcionarioDaSessao(req);
@@ -50,7 +50,7 @@ export function registrarRotasGestao(app: FastifyInstance, dep: DependenciasGest
 
   app.get("/adm/acompanhamento", async (req) => {
     await exigir(req, "adm");
-    return { etapas: await repo.acompanhamento(), modulos: await repo.modulos() };
+    return { etapas: await repo.acompanhamento(agora()), modulos: await repo.modulos() };
   });
 
   app.post<{ Params: { id: string } }>("/adm/modulos/:id/aceite", async (req, resposta) => {

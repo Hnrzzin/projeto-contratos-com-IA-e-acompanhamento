@@ -51,13 +51,14 @@ export interface EtapaConcluidaAdm {
 }
 
 export interface RepositorioGestao {
-  /** Só as etapas atribuídas a este funcionário. Concluída antes de `ocultarConcluidasAntesDe` não é devolvida (continua no banco). */
-  etapasDoFuncionario(funcionarioId: string, ocultarConcluidasAntesDe?: Date): Promise<EtapaDoFuncionario[]>;
+  /** Só as etapas atribuídas a este funcionário. Concluída antes de `ocultarConcluidasAntesDe` não é devolvida (continua no banco); com `agoraMs`, a repetição de recorrente que ainda não chegou (D-114) também não. */
+  etapasDoFuncionario(funcionarioId: string, ocultarConcluidasAntesDe?: Date, agoraMs?: number): Promise<EtapaDoFuncionario[]>;
   /** Conclui só se a etapa estiver atribuída ao funcionário. A atualização usa a sessão do próprio funcionário:
    *  RLS e gatilho do banco (D-58) é que decidem, e `concluida_em` é gravado pelo banco.
    *  `observacao` (D-113, opcional) só é gravada se esta chamada concluiu a etapa; não há outra forma de gravar ou alterar. */
   concluirEtapa(funcionarioId: string, etapaId: string, tokenDoFuncionario: string, observacao?: string): Promise<ResultadoConclusao>;
-  acompanhamento(): Promise<LinhaAcompanhamento[]>;
+  /** `agoraMs` (D-114): repetição de recorrente só entra 3 dias antes do prazo. */
+  acompanhamento(agoraMs?: number): Promise<LinhaAcompanhamento[]>;
   modulos(): Promise<ModuloAceite[]>;
   /** D-72: aceite manual pelo ADM. false se o módulo não existe. */
   registrarAceite(moduloId: string, quando: Date): Promise<boolean>;

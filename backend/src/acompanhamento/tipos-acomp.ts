@@ -144,3 +144,11 @@ export function calcularAvisos(abertas: EtapaAberta[], agoraMs: number): Aviso[]
   const ordem = { atrasada: 0, hoje: 1, proxima: 2 } as const;
   return lista.sort((a, b) => ordem[a.tipo] - ordem[b.tipo] || a.prazo.localeCompare(b.prazo));
 }
+
+/** D-114 (decisão do usuário, 21/12/2026): a repetição de uma recorrente aparece nas listas 3 dias antes do prazo, a mesma janela dos
+ *  avisos (D-77, `DIAS_ANTECEDENCIA`), então a cadência de avisos não muda. A vencida e a concluída seguem visíveis; etapa pontual idem.
+ *  Só esconde a exibição: nada é apagado nem recriado. */
+export function repeticaoJaAparece(e: { recorrencia: Recorrencia; concluida: boolean; prazo: string | null }, agoraMs: number): boolean {
+  if (e.recorrencia === "nenhuma" || e.concluida || !e.prazo) return true;
+  return Math.round((Date.parse(e.prazo) - Date.parse(soData(agoraMs))) / DIA) <= DIAS_ANTECEDENCIA;
+}

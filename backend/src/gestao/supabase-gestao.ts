@@ -1,5 +1,6 @@
 // T-031: acesso ao Postgres (PostgREST, chave de serviço só no backend). Sem pacote novo.
 import { lerTudo } from "../ler-tudo.js";
+import { repeticaoJaAparece, type Recorrencia } from "../acompanhamento/tipos-acomp.js";
 import type { ContratoResumo, EtapaConcluidaAdm, EtapaDoFuncionario, LinhaAcompanhamento, ModuloAceite, RepositorioGestao } from "./tipos-gestao.js";
 
 interface Config {
@@ -15,12 +16,13 @@ type LinhaEtapa = {
   criterio_aceite: string | null;
   concluida: boolean;
   concluida_em: string | null;
+  recorrencia: Recorrencia;
   modulos: { numero: number; nome: string; contratos: { codigo: string; origem_codigo: string | null } };
 };
 
 // Só contratos ativos: os arquivados saem das listas.
 const MODULO_ATIVO = "modulos!inner(numero,nome,contratos!inner(codigo,origem_codigo))";
-const SELECT_ETAPA = `etapas!inner(id,nome,prazo,criterio_aceite,concluida,concluida_em,${MODULO_ATIVO})`;
+const SELECT_ETAPA = `etapas!inner(id,nome,prazo,criterio_aceite,concluida,concluida_em,recorrencia,${MODULO_ATIVO})`;
 const SO_ATIVOS = "etapas.modulos.contratos.ativo=eq.true&etapas.arquivada_em=is.null";
 
 function paraEtapa(e: LinhaEtapa): EtapaDoFuncionario {
@@ -47,11 +49,14 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
   const q = encodeURIComponent;
 
   return {
-    async etapasDoFuncionario(funcionarioId, ocultarConcluidasAntesDe) {
+    async etapasDoFuncionario(funcionarioId, ocultarConcluidasAntesDe, agoraMs) {
       const l = await lerTudo<{ etapas: LinhaEtapa }>(ler, `/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&select=${SELECT_ETAPA}&${SO_ATIVOS}&order=etapa_id`);
       // Filtro aqui (não no PostgREST): `concluida_em` é sempre preenchido em concluída (check do banco).
       const corte = ocultarConcluidasAntesDe?.getTime();
-      return l.filter((a) => corte === undefined || !a.etapas.concluida || !a.etapas.concluida_em || Date.parse(a.etapas.concluida_em) >= corte).map((a) => paraEtapa(a.etapas));
+      return l
+        .filter((a) => corte === undefined || !a.etapas.concluida || !a.etapas.concluida_em || Date.parse(a.etapas.concluida_em) >= corte)
+        .filter((a) => agoraMs === undefined || repeticaoJaAparece({ recorrencia: a.etapas.recorrencia, concluida: a.etapas.concluida, prazo: a.etapas.prazo }, agoraMs))
+        .map((a) => paraEtapa(a.etapas));
     },
     async concluirEtapa(funcionarioId, etapaId, tokenDoFuncionario, observacao) {
       const a = await ler<unknown[]>(`/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&etapa_id=eq.${q(etapaId)}&select=etapa_id,etapas!inner(id)&etapas.arquivada_em=is.null`);
@@ -73,14 +78,16 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
       }
       return "ok";
     },
-    async acompanhamento() {
+    async acompanhamento(agoraMs) {
+      // D-114: repetição de recorrente que ainda não chegou fica fora da lista (continua no banco).
+      const aparece = (e: LinhaEtapa) => agoraMs === undefined || repeticaoJaAparece({ recorrencia: e.recorrencia, concluida: e.concluida, prazo: e.prazo }, agoraMs);
       const l = await lerTudo<{ etapas: LinhaEtapa; funcionarios: { nome: string } }>(ler, `/atribuicoes?select=${SELECT_ETAPA},funcionarios(nome)&${SO_ATIVOS}&order=etapa_id`);
-      const delegadas = l.map((a): LinhaAcompanhamento => ({ ...paraEtapa(a.etapas), funcionario: a.funcionarios.nome }));
+      const delegadas = l.filter((a) => aparece(a.etapas)).map((a): LinhaAcompanhamento => ({ ...paraEtapa(a.etapas), funcionario: a.funcionarios.nome }));
       // Contrato importado: o responsável é só um nome (sem cadastro de funcionário).
       const soNome = await lerTudo<LinhaEtapa & { responsavel_nome: string; atribuicoes: unknown[] }>(
-        ler, `/etapas?responsavel_nome=not.is.null&select=id,nome,prazo,criterio_aceite,concluida,responsavel_nome,atribuicoes(etapa_id),${MODULO_ATIVO}&modulos.contratos.ativo=eq.true&arquivada_em=is.null&order=id`,
+        ler, `/etapas?responsavel_nome=not.is.null&select=id,nome,prazo,criterio_aceite,concluida,recorrencia,responsavel_nome,atribuicoes(etapa_id),${MODULO_ATIVO}&modulos.contratos.ativo=eq.true&arquivada_em=is.null&order=id`,
       );
-      const importadas = soNome.filter((e) => e.atribuicoes.length === 0).map((e): LinhaAcompanhamento => ({ ...paraEtapa(e), funcionario: e.responsavel_nome }));
+      const importadas = soNome.filter((e) => e.atribuicoes.length === 0 && aparece(e)).map((e): LinhaAcompanhamento => ({ ...paraEtapa(e), funcionario: e.responsavel_nome }));
       return [...delegadas, ...importadas];
     },
     async modulos() {
