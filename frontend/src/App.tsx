@@ -26,6 +26,7 @@ const DetalheEtapa = lazy(() => import("./paginas/Funcionario").then((m) => ({ d
 const EtapasDoContrato = lazy(() => import("./paginas/Funcionario").then((m) => ({ default: m.EtapasDoContrato })));
 const MoldeFuncionario = lazy(() => import("./paginas/Funcionario").then((m) => ({ default: m.MoldeFuncionario })));
 const Pendencias = lazy(() => import("./paginas/Funcionario").then((m) => ({ default: m.Pendencias })));
+const HojeDoFuncionario = lazy(() => import("./paginas/Funcionario").then((m) => ({ default: m.HojeDoFuncionario })));
 const Placeholder = lazy(() => import("./paginas/Placeholder").then((m) => ({ default: m.Placeholder })));
 
 // Telas principais (D-50): Nova elaboração, Formalização e assinaturas, Gestão operacional.
@@ -48,6 +49,7 @@ export function App() {
           <Route index element={<Pendencias />} />
           <Route path="contrato/:codigo" element={<PorCodigo><EtapasDoContrato /></PorCodigo>} />
           <Route path="etapa/:id" element={<DetalheEtapa />} />
+          <Route path="hoje" element={<HojeDoFuncionario />} />
         </Route>
       </Route>
       <Route element={<Protegido papel="adm" />}>

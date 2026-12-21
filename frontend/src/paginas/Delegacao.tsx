@@ -491,6 +491,14 @@ export function Delegacao({ codigo, vigenciaAte, aoMudar, abrir, revisao = 0 }: 
           <ul className="list-disc pl-4">{faltou.map((f) => <li key={f}>{f}</li>)}</ul>
         </div>
       )}
+      <div className="flex flex-wrap items-end gap-2 border-t border-nv-line px-[18px] py-[14px]">
+        <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
+          Fim da vigência
+          <input type="date" className={`${campoTxt} w-fit text-[13px]`} value={fimVigencia ?? dados.fimVigencia ?? ""} onChange={(e) => setFimVigencia(e.target.value)} />
+        </label>
+        <Botao2 desabilitado={ocupado || !fimVigencia} onClick={() => void agir(async () => { await chamar(`${base}/vigencia-fim`, { metodo: "PUT", corpo: { fimVigencia } }); setFimVigencia(null); setVersao((v) => v + 1); aoMudar?.(); })}>Salvar fim da vigência</Botao2>
+        <p className="basis-full text-[11px] text-nv-muted">{dados.fimVigencia ? "Corrija se precisar." : "Sem fim da vigência não há aviso de fim de vigência. Preencha se souber."}</p>
+      </div>
       <Funcionarios lista={dados.funcionarios} />
       {(internas.length > 0 || dados.etapas.length > 0) && <Quadro titulo="Etapas internas" dica="A Novale executa." lista={internas} {...p} />}
       {(externas.length > 0 || dados.etapas.length > 0) && <Quadro titulo="Etapas externas" dica="Dependem da outra parte; a Novale cobra." lista={externas} {...p} />}

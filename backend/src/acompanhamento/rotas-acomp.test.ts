@@ -181,6 +181,31 @@ test("avisos: ADM vê tudo; funcionário só o que é dele", async () => {
   const hoje = (await app.inject({ method: "GET", url: "/adm/avisos?atrasadas=todas", headers: adm })).json();
   assert.deepEqual(hoje.map((a: { tipo: string; dias: number }) => `${a.tipo}${a.tipo === "atrasada" ? a.dias : ""}`), ["atrasada7", "atrasada4", "hoje", "proxima"]);
   assert.equal((await app.inject({ method: "GET", url: "/adm/avisos?atrasadas=todas", headers: func })).statusCode, 403);
+  // "Hoje" do funcionário (?atrasadas=todas): só as etapas dele, com a atrasada há 4 dias; o sino dele continua sem ela.
+  const hojeFunc = (await app.inject({ method: "GET", url: "/funcionario/avisos?atrasadas=todas", headers: func })).json();
+  assert.deepEqual(hojeFunc.map((a: { tipo: string; dias: number }) => `${a.tipo}${a.tipo === "atrasada" ? a.dias : ""}`), ["atrasada4", "hoje"]);
+  assert.equal("cobrar" in hojeFunc[0], false);
+  assert.equal((await app.inject({ method: "GET", url: "/funcionario/avisos?atrasadas=todas", headers: adm })).statusCode, 403);
+});
+
+test("fim da vigência: o ADM preenche e corrige depois de montado o acompanhamento; data inválida, funcionário e contrato inexistente são recusados", async () => {
+  const { app, adm, func, receber } = montar();
+  receber();
+  const post = (u: string, payload: object = {}) => app.inject({ method: "POST", url: u, headers: adm, payload });
+  const put = (u: string, payload: unknown, headers = adm) => app.inject({ method: "PUT", url: u, headers, payload: payload as object });
+  await post("/adm/contratos/CTR-002/assinaturas-completas");
+  await post("/adm/contratos/CTR-002/acompanhamento/gerar");
+  const fim = async () => (await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/acompanhamento", headers: adm })).json().fimVigencia;
+  assert.equal(await fim(), null);
+  assert.equal((await put("/adm/contratos/CTR-002/vigencia-fim", { fimVigencia: "2029-10-20" })).statusCode, 204);
+  assert.equal(await fim(), "2029-10-20");
+  assert.equal((await put("/adm/contratos/CTR-002/vigencia-fim", { fimVigencia: "2030-01-31" })).statusCode, 204);
+  assert.equal(await fim(), "2030-01-31");
+  assert.equal((await put("/adm/contratos/CTR-002/vigencia-fim", { fimVigencia: "2030-02-31" })).statusCode, 422);
+  assert.equal((await put("/adm/contratos/CTR-002/vigencia-fim", {})).statusCode, 422);
+  assert.equal((await put("/adm/contratos/CTR-002/vigencia-fim", { fimVigencia: "2031-01-01" }, func)).statusCode, 403);
+  assert.equal((await put("/adm/contratos/NAO-EXISTE/vigencia-fim", { fimVigencia: "2031-01-01" })).statusCode, 404);
+  assert.equal(await fim(), "2030-01-31", "recusas não alteram o fim");
 });
 
 test("calcularAvisos: dias corridos, 3 dias de antecedência, externa vira cobrança, concluída e sem prazo ficam de fora", () => {

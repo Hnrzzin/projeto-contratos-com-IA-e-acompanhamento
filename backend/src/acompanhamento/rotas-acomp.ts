@@ -83,6 +83,19 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     return { assinadoRecebido: true, confirmadaEm: s.confirmadaEm, gerado, importado: c.origem === "importado", funcionarios, etapas, modulos, arquivadas, fimVigencia, sugestaoFim };
   });
 
+  // Preencher ou corrigir o fim da vigência depois de montado o acompanhamento (D-142: sem data final, o ADM preenche à mão).
+  app.put<{ Params: { codigo: string } }>("/adm/contratos/:codigo/vigencia-fim", async (req, resposta) => {
+    await exigir(req, "adm");
+    const c = await contrato(req.params.codigo);
+    const s = await situacao(c);
+    if (!s.espelho) throw new ErroDominio("O contrato ainda não tem acompanhamento.", 409);
+    const fim = (req.body as { fimVigencia?: unknown } | null)?.fimVigencia;
+    if (!dataValida(fim)) throw new ErroDominio("Fim da vigência inválido.", 422);
+    await repo.definirFimDaVigencia(s.espelho.contratoId, fim);
+    await banco.registrarFimDaVigencia(c.codigo, fim);
+    return resposta.status(204).send();
+  });
+
   app.post<{ Params: { codigo: string } }>("/adm/contratos/:codigo/assinaturas-completas", async (req, resposta) => {
     await exigir(req, "adm");
     const c = await contrato(req.params.codigo);
@@ -233,10 +246,11 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     return calcularAvisosVigencia(await repo.vigencias(), agora());
   });
 
-  app.get("/funcionario/avisos", async (req) => {
+  // Sino e faixa: corte de 3 dias. "Hoje" do funcionário: `?atrasadas=todas`, sem corte (D-139).
+  app.get<{ Querystring: { atrasadas?: string } }>("/funcionario/avisos", async (req) => {
     const q = await exigir(req, "funcionario");
     const f = await cadastro.funcionarioPorEmail(q.email.toLowerCase());
     if (!f || !f.ativo || f.perfilId !== q.id) throw new ErroDominio("Sessão inválida ou expirada.", 401);
-    return calcularAvisos(await repo.abertas(f.id), agora()).map(({ ultimaCobranca: _u, cobrar: _c, ...a }) => a);
+    return calcularAvisos(await repo.abertas(f.id), agora(), req.query.atrasadas === "todas").map(({ ultimaCobranca: _u, cobrar: _c, ...a }) => a);
   });
 }

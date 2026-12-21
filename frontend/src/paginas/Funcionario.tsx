@@ -3,7 +3,7 @@ import { chamar, ErroApi, sessao, useDados } from "../api/backend";
 import { Link, Outlet, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
 import { Etiqueta, Pagina, Status, Tabela, CelulaPrincipal, Texto, LinkAcao, NotaContexto } from "../componentes/ui";
-import { formatarData, prioridadeDoPrazo, type Prioridade } from "../util/prazos";
+import { formatarData, prioridadeDoPrazo, rotuloAtraso, type Prioridade } from "../util/prazos";
 import { Avisos } from "./Avisos";
 import { Sino } from "../componentes/Sino";
 import { BotaoCalendario } from "../componentes/BotaoCalendario";
@@ -17,7 +17,7 @@ export function MoldeFuncionario() {
     <div className="flex h-full flex-col bg-nv-bg">
       <header className="relative z-30 flex items-center gap-3 bg-nv-navy px-6 py-3">
         <Link to="/funcionario" className="text-[16px] font-bold text-white">novale <span className="text-[9px] tracking-[1.8px] text-nv-side-text">CONTRATOS</span></Link>
-        <span className="flex-1 text-[12px] text-nv-side-text">Minhas pendências</span>
+        <span className="flex-1 text-[12px] text-nv-side-text">Minhas pendências · <Link to="/funcionario/hoje" className="font-semibold text-white hover:underline">Hoje</Link></span>
         <button type="button" onClick={() => { void chamar("/auth/sair", { metodo: "POST" }).catch(() => undefined); sessao.limpar(); ir("/entrar/funcionario"); }} className="inline-flex items-center gap-2 text-[12px] font-semibold text-nv-side-text hover:text-white">
           <LogOut size={14} /> Sair
         </button>
@@ -180,6 +180,34 @@ export function DetalheEtapa() {
         </section>
       )}
       {falha && <p role="alert" className="text-[12px] text-nv-rej-fg">{falha}</p>}
+    </Pagina>
+  );
+}
+
+type AvisoHoje = { etapaId: string; contrato: string; titulo: string; tipo: "atrasada" | "hoje" | "proxima"; dias: number; prazo: string };
+const TOM_HOJE = { atrasada: "rejeitada", hoje: "pendente", proxima: "arquivado" } as const;
+const quando = (a: AvisoHoje) => (a.tipo === "atrasada" ? rotuloAtraso(a.dias) : a.tipo === "hoje" ? "Vence hoje" : `Faltam ${a.dias} ${a.dias === 1 ? "dia" : "dias"}`);
+
+/** "Hoje" do funcionário: as etapas dele que vencem hoje ou em até 3 dias e TODAS as atrasadas, sem corte de dias (D-139). */
+export function HojeDoFuncionario() {
+  const { dados, erro } = useDados<AvisoHoje[]>("/funcionario/avisos?atrasadas=todas");
+  if (!dados) return <Estado erro={erro} />;
+  return (
+    <Pagina>
+      <Voltar para="/funcionario" />
+      <h1 className="text-[28px] leading-[40px] font-semibold text-nv-ink">Hoje</h1>
+      <Tabela
+        titulo="O que fazer hoje"
+        vazio="Nenhuma etapa atrasada ou com prazo nos próximos 3 dias."
+        contagem={`${dados.length}`}
+        linhas={dados}
+        colunas={[
+          { rotulo: "ETAPA", celula: (a) => <CelulaPrincipal titulo={a.titulo} codigo={a.contrato} /> },
+          { rotulo: "PRAZO", largura: 110, celula: (a) => <Texto>{formatarData(a.prazo)}</Texto> },
+          { rotulo: "SITUAÇÃO", largura: 190, celula: (a) => <Status tom={TOM_HOJE[a.tipo]}>{quando(a)}</Status> },
+          { rotulo: "ACESSO", largura: 80, celula: (a) => <LinkAcao para={`/funcionario/etapa/${a.etapaId}`}>Abrir</LinkAcao> },
+        ]}
+      />
     </Pagina>
   );
 }
