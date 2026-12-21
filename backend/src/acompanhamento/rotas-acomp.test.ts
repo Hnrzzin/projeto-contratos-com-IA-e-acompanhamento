@@ -160,10 +160,10 @@ test("avisos: ADM vê tudo; funcionário só o que é dele", async () => {
   const post = (u: string) => app.inject({ method: "POST", url: u, headers: adm, payload: {} });
   await post("/adm/contratos/CTR-002/assinaturas-completas");
   await post("/adm/contratos/CTR-002/acompanhamento/gerar");
-  etapas.forEach((e, i) => (e.prazo = i === 0 ? "2026-12-10" : i === 1 ? "2026-12-16" : i === 2 ? "2026-12-18" : "2027-06-01"));
+  etapas.forEach((e, i) => (e.prazo = i === 0 ? "2026-12-13" : i === 1 ? "2026-12-16" : i === 2 ? "2026-12-18" : "2027-06-01"));
   const todos = (await app.inject({ method: "GET", url: "/adm/avisos", headers: adm })).json();
   assert.deepEqual(todos.map((a: { tipo: string }) => a.tipo), ["atrasada", "hoje", "proxima"]);
-  assert.equal(todos[0].mensagem.includes("atrasada há 6 dias"), true);
+  assert.equal(todos[0].mensagem.includes("atrasada há 3 dias"), true);
   assert.equal((await app.inject({ method: "GET", url: "/funcionario/avisos", headers: func })).json().length, 0);
   await app.inject({ method: "PUT", url: `/adm/etapas/${etapas[1]!.id}/responsavel`, headers: adm, payload: { funcionarioId: F1 } });
   const meus = (await app.inject({ method: "GET", url: "/funcionario/avisos", headers: func })).json();
@@ -179,6 +179,14 @@ test("calcularAvisos: dias corridos, 3 dias de antecedência, externa vira cobra
   assert.equal(a[2]!.mensagem, "faltam 3 dias.");
   assert.match(a[1]!.mensagem, /^Cobrar amanhã: vence amanhã\./);
   assert.match(a[0]!.mensagem, /^Cobrar: atrasada há 1 dia\./);
+});
+
+test("calcularAvisos: atrasada fica no sino até 3 dias depois do prazo; com 4 dias sai (segue em Acompanhamento)", () => {
+  const base = { moduloNumero: 1, moduloNome: "M", nome: "X", tipo: "interna", recorrencia: "nenhuma", serieId: null, concluida: false, responsavel: null, ultimaCobranca: null, contrato: "CTR-001" } as const;
+  const hoje = Date.parse("2027-02-10T12:00:00Z");
+  const a = calcularAvisos([{ ...base, id: "d3", prazo: "2027-02-07" }, { ...base, id: "d4", prazo: "2027-02-06" }] as never, hoje);
+  assert.deepEqual(a.map((x) => x.etapaId), ["d3"]);
+  assert.equal(a[0]!.dias, 3);
 });
 
 test("acompanhamento sai só dos dados lidos: entregas e parcelas com data, sem fluxo mensal inventado", () => {

@@ -8,7 +8,7 @@ import { Botao, Pagina, Status } from "../componentes/ui";
 import { Delegacao } from "./Delegacao";
 import { PainelEtapa, type EtapaPainelDados } from "./EtapaPainel";
 import { EnvioAssinatura } from "./EnvioAssinatura";
-import { atrasada, formatarData } from "../fixtures/perfis";
+import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData } from "../fixtures/perfis";
 import { estadoGeral } from "./Contratos";
 import { PainelObservacao } from "../componentes/PainelObservacao";
 
@@ -147,7 +147,7 @@ function Cronograma({ etapas, aoConcluir, abrir, ocupado }: { etapas: EtapaAdm[]
                     {atrasada(e.prazo, e.concluida) && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-nv-rej-bg px-2 py-[1px] text-[11px] font-semibold text-nv-rej-fg">
                         <TriangleAlert size={11} aria-hidden="true" />
-                        Atrasada
+                        {diasDeAtraso(e.prazo, e.concluida) >= DIAS_MUITO_ATRASADA ? `Muito atrasada · ${diasDeAtraso(e.prazo, e.concluida)} dias` : "Atrasada"}
                       </span>
                     )}
                     <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className="text-[11px] font-semibold text-nv-link hover:underline">Abrir</button>

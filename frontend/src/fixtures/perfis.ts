@@ -16,5 +16,12 @@ export function prioridadeDoPrazo(prazo: string | null, hoje: Date = new Date())
 /** AAAA-MM-DD → DD/MM/AAAA, sem fuso. */
 export const formatarData = (p: string | null) => (p ? p.split("-").reverse().join("/") : "—");
 
+/** Dias corridos de atraso (0 se não está atrasada). */
+export const diasDeAtraso = (prazo: string | null, concluida: boolean, hoje: Date = new Date()) =>
+  atrasada(prazo, concluida, hoje) ? Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime() - new Date(`${prazo}T00:00:00`).getTime()) / 86_400_000) : 0;
+
+/** Melhoria 4: a partir de quantos dias o atraso é destacado como "muito atrasada" (escolha minha, 7 dias; ajustável aqui). */
+export const DIAS_MUITO_ATRASADA = 7;
+
 export const atrasada = (prazo: string | null, concluida: boolean, hoje: Date = new Date()) =>
   !concluida && !!prazo && new Date(`${prazo}T00:00:00`) < new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());

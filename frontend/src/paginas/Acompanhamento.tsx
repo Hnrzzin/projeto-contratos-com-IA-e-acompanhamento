@@ -3,7 +3,7 @@ import { Info } from "lucide-react";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Carregando } from "../componentes/estados";
 import { CabecalhoPagina, CelulaPrincipal, NotaContexto, Pagina, Status, Tabela, Texto } from "../componentes/ui";
-import { atrasada, formatarData, prioridadeDoPrazo } from "../fixtures/perfis";
+import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData, prioridadeDoPrazo } from "../fixtures/perfis";
 import { Avisos } from "./Avisos";
 import { PainelObservacao } from "../componentes/PainelObservacao";
 
@@ -62,7 +62,7 @@ export function Acompanhamento() {
           { rotulo: "FUNCIONÁRIO", largura: 160, celula: (l) => <Texto>{l.funcionario}</Texto> },
           { rotulo: "PRAZO", largura: 100, celula: (l) => <Texto>{formatarData(l.prazo)}</Texto> },
           { rotulo: "PRIORIDADE", largura: 100, celula: (l) => (l.concluida ? <Texto>—</Texto> : <Status tom={TOM[prioridadeDoPrazo(l.prazo)]}>{prioridadeDoPrazo(l.prazo)}</Status>) },
-          { rotulo: "AVISO", largura: 130, celula: (l) => (l.concluida ? <Status tom="aprovada">Concluída</Status> : atrasada(l.prazo, l.concluida) ? <Status tom="rejeitada">Atrasada</Status> : <Texto>—</Texto>) },
+          { rotulo: "AVISO", largura: 190, celula: (l) => (l.concluida ? <Status tom="aprovada">Concluída</Status> : atrasada(l.prazo, l.concluida) ? <Status tom="rejeitada">{diasDeAtraso(l.prazo, l.concluida) >= DIAS_MUITO_ATRASADA ? `Muito atrasada · ${diasDeAtraso(l.prazo, l.concluida)} dias` : `Atrasada · ${diasDeAtraso(l.prazo, l.concluida)} dia${diasDeAtraso(l.prazo, l.concluida) === 1 ? "" : "s"}`}</Status> : <Texto>—</Texto>) },
         ]}
       />
       {concluidas && concluidas.etapas.length > 0 && (
