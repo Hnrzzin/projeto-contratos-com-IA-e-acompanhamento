@@ -61,22 +61,18 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
     async concluirEtapa(funcionarioId, etapaId, tokenDoFuncionario, observacao) {
       const a = await ler<unknown[]>(`/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&etapa_id=eq.${q(etapaId)}&select=etapa_id,etapas!inner(id)&etapas.arquivada_em=is.null`);
       if (a.length === 0) return "nao_encontrada";
-      // Com a chave de serviço o gatilho de `etapas` falha (sem acesso ao schema privado), e seria o código, não o banco,
-      // a decidir. Com a sessão do funcionário valem a RLS e o gatilho restringe_update_etapa.
-      const r = await f(`${cfg.url}/rest/v1/etapas?id=eq.${q(etapaId)}&concluida=eq.false`, {
-        method: "PATCH",
-        headers: { apikey: cfg.chavePublica, Authorization: `Bearer ${tokenDoFuncionario}`, "Content-Type": "application/json", Prefer: "return=representation" },
-        body: JSON.stringify({ concluida: true }),
+      // Uma chamada só, com a sessão do funcionário (migração 14): a RLS e o gatilho restringe_update_etapa (D-58) decidem a conclusão,
+      // e a observação é gravada na mesma transação. Se qualquer parte falhar, nada fica gravado e a etapa continua aberta.
+      const r = await f(`${cfg.url}/rest/v1/rpc/concluir_etapa`, {
+        method: "POST",
+        headers: { apikey: cfg.chavePublica, Authorization: `Bearer ${tokenDoFuncionario}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_etapa: etapaId, p_observacao: observacao ?? null }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (!r.ok) throw new Error(`Falha ao concluir a etapa (HTTP ${r.status}).`);
-      if (((await r.json()) as unknown[]).length !== 1) return "ja_concluida";
-      // Só quem de fato concluiu grava a observação; a chave primária (etapa_id) impede uma segunda.
-      if (observacao) {
-        const o = await rest("/etapa_observacao_funcionario", { method: "POST", body: JSON.stringify({ etapa_id: etapaId, funcionario_id: funcionarioId, texto: observacao }) });
-        if (!o.ok) throw new Error(`A etapa foi concluída, mas a observação não foi gravada (HTTP ${o.status}).`);
-      }
-      return "ok";
+      if (!r.ok) throw new Error(`Não foi possível concluir a etapa; nada foi gravado. Tente de novo (HTTP ${r.status}).`);
+      const res = (await r.json()) as unknown;
+      if (res === "ok" || res === "ja_concluida" || res === "nao_encontrada") return res;
+      throw new Error("Resposta inesperada ao concluir a etapa.");
     },
     async acompanhamento(agoraMs) {
       // D-114: repetição de recorrente que ainda não chegou fica fora da lista (continua no banco).
