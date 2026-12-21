@@ -3,7 +3,7 @@ import { chamar, ErroApi, sessao, useDados } from "../api/backend";
 import { Link, Outlet, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, LogOut, ShieldCheck } from "lucide-react";
 import { Etiqueta, Pagina, Status, Tabela, CelulaPrincipal, Texto, LinkAcao, NotaContexto } from "../componentes/ui";
-import { formatarData, prioridadeDoPrazo, type Prioridade } from "../fixtures/perfis";
+import { formatarData, prioridadeDoPrazo, type Prioridade } from "../util/prazos";
 import { Avisos } from "./Avisos";
 import { Sino } from "../componentes/Sino";
 import { BotaoCalendario } from "../componentes/BotaoCalendario";

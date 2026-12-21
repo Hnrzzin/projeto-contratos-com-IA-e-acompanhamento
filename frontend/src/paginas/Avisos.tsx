@@ -2,6 +2,7 @@ import { BellRing } from "lucide-react";
 import { useState } from "react";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Etiqueta, BOTAO } from "../componentes/ui";
+import { dataCurta } from "../util/prazos";
 
 type Aviso = { etapaId: string; contrato: string; titulo: string; tipo: "atrasada" | "hoje" | "proxima"; prazo: string; etapaTipo: "interna" | "externa"; cobrar?: boolean; mensagem: string; ultimaCobranca?: string | null };
 
@@ -38,7 +39,7 @@ export function Avisos({ adm }: { adm: boolean }) {
           <Etiqueta cor={COR[a.tipo]}>{ROTULO[a.tipo]}</Etiqueta>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-nv-ink">{`${a.contrato} · ${a.titulo}`}</p>
-            <p className="text-[12px] text-nv-muted">{`${a.mensagem} Prazo ${dia(a.prazo)}.${a.ultimaCobranca ? ` Última cobrança em ${new Date(a.ultimaCobranca).toLocaleDateString("pt-BR")}.` : ""}`}</p>
+            <p className="text-[12px] text-nv-muted">{`${a.mensagem} Prazo ${dia(a.prazo)}.${a.ultimaCobranca ? ` Última cobrança em ${dataCurta(a.ultimaCobranca)}.` : ""}`}</p>
           </div>
           {adm && a.cobrar && (
             <button type="button" onClick={() => void cobrar(a.etapaId)} className={BOTAO.contorno}>

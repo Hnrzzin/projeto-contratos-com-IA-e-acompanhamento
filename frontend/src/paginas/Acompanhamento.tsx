@@ -3,7 +3,7 @@ import { Info } from "lucide-react";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Carregando } from "../componentes/estados";
 import { CabecalhoPagina, CelulaPrincipal, NotaContexto, Pagina, Status, Tabela, Texto, BOTAO } from "../componentes/ui";
-import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData, prioridadeDoPrazo } from "../fixtures/perfis";
+import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData, prioridadeDoPrazo, dataCurta } from "../util/prazos";
 import { Avisos } from "./Avisos";
 import { BotaoCalendario } from "../componentes/BotaoCalendario";
 import { PainelObservacao } from "../componentes/PainelObservacao";
@@ -95,7 +95,7 @@ export function Acompanhamento() {
             { rotulo: "", largura: 36, celula: (l) => <input type="checkbox" aria-label={`Selecionar ${l.etapa}`} checked={marcadas.includes(l.id)} onChange={() => { setConfirmandoLote(false); alternar(l.id); }} /> },
             { rotulo: "ETAPA", celula: (l) => <CelulaPrincipal titulo={l.etapa} codigo={`${l.contrato} · ${l.modulo}`} /> },
             { rotulo: "RESPONSÁVEL", largura: 150, celula: (l) => <Texto>{l.responsavel ?? "—"}</Texto> },
-            { rotulo: "CONCLUÍDA EM", largura: 130, celula: (l) => <Texto>{new Date(l.concluidaEm).toLocaleDateString("pt-BR")}</Texto> },
+            { rotulo: "CONCLUÍDA EM", largura: 130, celula: (l) => <Texto>{dataCurta(l.concluidaEm)}</Texto> },
             { rotulo: "FUNCIONÁRIO VÊ", largura: 130, celula: (l) => (l.oculta ? <Status tom="arquivado">Oculta (3 dias)</Status> : <Status tom="aprovada">Visível</Status>) },
             {
               rotulo: "AÇÃO", largura: 260,

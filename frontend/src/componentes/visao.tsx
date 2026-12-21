@@ -1,18 +1,5 @@
 import { Compass } from "lucide-react";
 
-/** Selo curto usado no menu e nos títulos das áreas que ainda não são MVP. */
-export function SeloVisao({ escuro }: { escuro?: boolean }) {
-  return (
-    <span
-      className={`rounded-[5px] border border-dashed px-[5px] py-[1px] text-[9px] leading-[13px] font-bold tracking-[1px] ${
-        escuro ? "border-nv-bar-text/50 text-nv-bar-text" : "border-nv-muted/60 text-nv-muted"
-      }`}
-    >
-      VISÃO
-    </span>
-  );
-}
-
 /** Aviso fixo: a área faz parte da visão do produto, mas não é funcionalidade confirmada para o MVP. */
 export function AvisoVisao({ children }: { children?: string }) {
   return (

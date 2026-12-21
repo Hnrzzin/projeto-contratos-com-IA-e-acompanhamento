@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Carregando } from "../componentes/estados";
 import { Botao, CabecalhoPagina, CelulaPrincipal, NotaContexto, Pagina, Tabela, Texto } from "../componentes/ui";
+import { dataCurta } from "../util/prazos";
 
 const TRILHA = "BASE DE ELABORAÇÃO";
 const campo = "w-full rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[13px] text-nv-ink";
@@ -11,7 +12,6 @@ type Setor = { id: string; nome: string };
 type Funcionario = { id: string; nome: string; email: string; cargo: string | null; setor: string | null; ativo: boolean; criadoEm: string };
 type Empresa = { id: string; tipo: "contratante" | "novale"; nome: string; cnpj: string | null; endereco: string | null; representante: string | null; criadoEm: string };
 
-const dataCurta = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 
 function Rotulo({ texto, dica, children }: { texto: string; dica?: string; children: ReactNode }) {
   return (

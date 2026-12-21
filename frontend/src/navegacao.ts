@@ -34,9 +34,3 @@ export const MENU_BASE: ItemMenu[] = [
   { rotulo: "Funcionários", para: "/elaboracao/funcionarios", icone: Users },
   { rotulo: "Configurações", para: "/elaboracao/configuracoes", icone: SlidersHorizontal },
 ];
-
-export function dominioDaRota(caminho: string): Dominio {
-  if (caminho.startsWith("/formalizacao")) return "formalizacao";
-  if (caminho.startsWith("/operacao")) return "operacao";
-  return "elaboracao";
-}

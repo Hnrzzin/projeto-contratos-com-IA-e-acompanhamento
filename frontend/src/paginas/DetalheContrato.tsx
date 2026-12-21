@@ -8,7 +8,7 @@ import { Botao, Pagina, Status, BOTAO } from "../componentes/ui";
 import { Delegacao } from "./Delegacao";
 import { PainelEtapa, type EtapaPainelDados } from "./EtapaPainel";
 import { EnvioAssinatura } from "./EnvioAssinatura";
-import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData } from "../fixtures/perfis";
+import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData, dataCurta } from "../util/prazos";
 import { estadoGeral } from "./Contratos";
 import { fasesDoContrato, LinhaDoTempo } from "../componentes/LinhaDoTempo";
 import { BotaoCalendario } from "../componentes/BotaoCalendario";
@@ -182,8 +182,8 @@ function Cronograma({ etapas, aoConcluir, abrir, ocupado }: { etapas: EtapaAdm[]
                 <span className="block text-[11px] text-nv-muted">
                   {e.concluidaEm
                     ? e.concluidaPor === "adm"
-                      ? `Concluída em ${new Date(e.concluidaEm).toLocaleDateString("pt-BR")} pela administradora, em nome de ${e.emNomeDe ?? e.funcionario}`
-                      : `Concluída em ${new Date(e.concluidaEm).toLocaleDateString("pt-BR")} por ${e.funcionario}`
+                      ? `Concluída em ${dataCurta(e.concluidaEm)} pela administradora, em nome de ${e.emNomeDe ?? e.funcionario}`
+                      : `Concluída em ${dataCurta(e.concluidaEm)} por ${e.funcionario}`
                     : "Concluída (data não registrada)"}
                 </span>
               </li>

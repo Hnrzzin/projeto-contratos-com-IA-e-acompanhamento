@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Etiqueta, BOTAO } from "../componentes/ui";
 import { NovaEtapa } from "./EtapaPainel";
+import { dataCurta } from "../util/prazos";
 
 type Etapa = {
   id: string; moduloNumero: number; moduloNome: string; nome: string; tipo: "interna" | "externa"; recorrencia: "nenhuma" | "mensal" | "semanal";
@@ -107,7 +108,7 @@ function CartaoEtapa({ c, funcionarios, mover, cobrar, abrir, destaque }: { abri
       <button type="button" onClick={() => abrir(c.etapa.id)} aria-label={`Abrir etapa ${c.etapa.nome}`} className="w-fit text-[11px] font-semibold text-nv-link hover:underline">Editar, observações e histórico</button>
       {c.etapa.tipo === "externa" && !c.etapa.concluida && (
         <button type="button" onClick={() => cobrar(c.etapa.id)} className="w-fit text-[11px] font-semibold text-nv-link hover:underline">
-          Registrar cobrança{c.etapa.ultimaCobranca ? ` (última ${new Date(c.etapa.ultimaCobranca).toLocaleDateString("pt-BR")})` : ""}
+          Registrar cobrança{c.etapa.ultimaCobranca ? ` (última ${dataCurta(c.etapa.ultimaCobranca)})` : ""}
         </button>
       )}
     </div>
@@ -407,7 +408,7 @@ export function Delegacao({ codigo, vigenciaAte, aoMudar, abrir, revisao = 0 }: 
   if (!dados.gerado)
     return (
       <div className="flex flex-col gap-2 px-[18px] py-[14px]">
-        <p className="text-[13px] text-nv-ink">{`Assinaturas confirmadas em ${new Date(dados.confirmadaEm).toLocaleDateString("pt-BR")}. O acompanhamento usa só as datas lidas do contrato na prévia; o fluxo mensal não entra sozinho.`}</p>
+        <p className="text-[13px] text-nv-ink">{`Assinaturas confirmadas em ${dataCurta(dados.confirmadaEm)}. O acompanhamento usa só as datas lidas do contrato na prévia; o fluxo mensal não entra sozinho.`}</p>
         <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
           Fim da vigência
           <input type="date" className={`${campoTxt} w-fit text-[13px]`} value={fimVigencia ?? dados.sugestaoFim ?? ""} onChange={(e) => setFimVigencia(e.target.value)} />

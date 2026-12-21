@@ -5,7 +5,7 @@ import { useDados } from "../api/backend";
 import { useContratos, type Contrato } from "../api/contratos";
 import { Carregando } from "../componentes/estados";
 import { Botao, CabecalhoPagina, CelulaPrincipal, LinkAcao, Pagina, Status, Tabela, Texto, type TomStatus } from "../componentes/ui";
-import { formatarData } from "../fixtures/perfis";
+import { formatarData } from "../util/prazos";
 
 type EtapaAdm = { contrato: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string };
 

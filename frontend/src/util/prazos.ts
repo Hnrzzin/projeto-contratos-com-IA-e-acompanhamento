@@ -1,4 +1,4 @@
-// T-031: não há mais dados de demonstração aqui; só cálculos de apresentação.
+// Cálculos de apresentação de prazos e datas (sem dados de demonstração e sem chamadas à API).
 
 export type Prioridade = "Alta" | "Média" | "Baixa";
 
@@ -25,3 +25,6 @@ export const DIAS_MUITO_ATRASADA = 7;
 
 export const atrasada = (prazo: string | null, concluida: boolean, hoje: Date = new Date()) =>
   !concluida && !!prazo && new Date(`${prazo}T00:00:00`) < new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+
+/** Data e hora de um instante ISO (com fuso) no formato do Brasil: DD/MM/AAAA. */
+export const dataCurta = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");

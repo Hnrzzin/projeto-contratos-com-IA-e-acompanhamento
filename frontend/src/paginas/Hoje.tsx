@@ -5,7 +5,7 @@ import { chamar, ErroApi, useDados } from "../api/backend";
 import { ordenarAvisos, type AvisoSino } from "../componentes/Sino";
 import { Carregando } from "../componentes/estados";
 import { CabecalhoPagina, Pagina, BOTAO } from "../componentes/ui";
-import { formatarData } from "../fixtures/perfis";
+import { formatarData, dataCurta } from "../util/prazos";
 import { PainelObservacao } from "../componentes/PainelObservacao";
 
 /** Visão inicial do ADM: o que cobrar hoje e nos próximos dias, de quem e em qual contrato (usa os mesmos avisos do sino). */
@@ -53,7 +53,7 @@ function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (
   const [confirmar, setConfirmar] = useState(false);
   const u = URGENCIA[a.tipo];
   const Icone = u.icone;
-  const cobrada = a.ultimaCobranca ? new Date(a.ultimaCobranca).toLocaleDateString("pt-BR") : null;
+  const cobrada = a.ultimaCobranca ? dataCurta(a.ultimaCobranca) : null;
   return (
     <li className="flex flex-col gap-3 border-t border-nv-line px-[18px] py-[14px] first:border-t-0 md:flex-row md:items-center">
       <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
