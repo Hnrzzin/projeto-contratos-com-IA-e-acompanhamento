@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { CadastroAcesso, Papel } from "../auth/tipos-auth.js";
 import { tokenDaRequisicao } from "../auth/rotas-auth.js";
 import { ErroDominio } from "../tipos.js";
-import type { DependenciasGestao } from "./tipos-gestao.js";
+import { DIAS_CONCLUIDA_VISIVEL, type DependenciasGestao } from "./tipos-gestao.js";
 
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,7 +30,9 @@ export function registrarRotasGestao(app: FastifyInstance, dep: DependenciasGest
     if (req.url.startsWith("/funcionario") || req.url.startsWith("/adm")) resposta.header("Cache-Control", "no-store");
   });
 
-  app.get("/funcionario/etapas", async (req) => repo.etapasDoFuncionario(await funcionarioDaSessao(req)));
+  const corteDeOcultacao = () => new Date(agora() - DIAS_CONCLUIDA_VISIVEL * 86_400_000);
+
+  app.get("/funcionario/etapas", async (req) => repo.etapasDoFuncionario(await funcionarioDaSessao(req), corteDeOcultacao()));
 
   app.post<{ Params: { id: string } }>("/funcionario/etapas/:id/concluir", async (req, resposta) => {
     const fid = await funcionarioDaSessao(req);
@@ -49,6 +51,20 @@ export function registrarRotasGestao(app: FastifyInstance, dep: DependenciasGest
   app.post<{ Params: { id: string } }>("/adm/modulos/:id/aceite", async (req, resposta) => {
     await exigir(req, "adm");
     if (!UUID.test(req.params.id) || !(await repo.registrarAceite(req.params.id, new Date(agora())))) throw new ErroDominio("Módulo não encontrado.", 404);
+    return resposta.status(204).send();
+  });
+
+  app.get("/adm/etapas-concluidas", async (req) => {
+    await exigir(req, "adm");
+    return { etapas: await repo.concluidas(corteDeOcultacao()) };
+  });
+
+  // D-112: só concluída; qualquer outra etapa é recusada aqui, não só escondida na tela.
+  app.delete<{ Params: { id: string } }>("/adm/etapas-concluidas/:id", async (req, resposta) => {
+    await exigir(req, "adm");
+    const r = UUID.test(req.params.id) ? await repo.excluirConcluida(req.params.id) : "nao_encontrada";
+    if (r === "nao_encontrada") throw new ErroDominio("Etapa não encontrada.", 404);
+    if (r === "nao_concluida") throw new ErroDominio("Só etapas concluídas podem ser excluídas.", 409);
     return resposta.status(204).send();
   });
 

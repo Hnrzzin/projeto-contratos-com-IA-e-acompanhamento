@@ -9,6 +9,7 @@ import { Avisos } from "./Avisos";
 const TOM = { Alta: "rejeitada", Média: "pendente", Baixa: "arquivado" } as const;
 type Etapa = { id: string; contrato: string; modulo: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string };
 type Modulo = { id: string; contrato: string; modulo: string; aceito: boolean };
+type Concluida = { id: string; contrato: string; modulo: string; etapa: string; responsavel: string | null; concluidaEm: string; oculta: boolean };
 
 const Botao2 = ({ onClick, children }: { onClick: () => void; children: string }) => (
   <button type="button" onClick={onClick} className="rounded-[7px] border border-nv-btn-line px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">
@@ -20,6 +21,7 @@ const Botao2 = ({ onClick, children }: { onClick: () => void; children: string }
 export function Acompanhamento() {
   const [versao, setVersao] = useState(0);
   const { dados, erro } = useDados<{ etapas: Etapa[]; modulos: Modulo[] }>("/adm/acompanhamento", versao);
+  const { dados: concluidas } = useDados<{ etapas: Concluida[] }>("/adm/etapas-concluidas", versao);
   const [falha, setFalha] = useState("");
   if (!dados) return <Carregando erro={erro?.message ?? null} />;
 
@@ -32,6 +34,9 @@ export function Acompanhamento() {
     }
   };
   const aceitar = (id: string) => tentar(async () => { await chamar(`/adm/modulos/${id}/aceite`, { metodo: "POST" }); setVersao((v) => v + 1); });
+
+  // D-112: exclusão definitiva de etapa concluída, uma a uma. O backend recusa qualquer etapa que não esteja concluída.
+  const excluir = (id: string) => tentar(async () => { await chamar(`/adm/etapas-concluidas/${id}`, { metodo: "DELETE" }); setVersao((v) => v + 1); });
 
   return (
     <Pagina>
@@ -50,6 +55,20 @@ export function Acompanhamento() {
           { rotulo: "AVISO", largura: 130, celula: (l) => (l.concluida ? <Status tom="aprovada">Concluída</Status> : atrasada(l.prazo, l.concluida) ? <Status tom="rejeitada">Atrasada</Status> : <Texto>—</Texto>) },
         ]}
       />
+      {concluidas && (
+        <Tabela
+          titulo="Etapas concluídas"
+          contagem={`${concluidas.etapas.length} etapas`}
+          linhas={concluidas.etapas}
+          colunas={[
+            { rotulo: "ETAPA", celula: (l) => <CelulaPrincipal titulo={l.etapa} codigo={`${l.contrato} · ${l.modulo}`} /> },
+            { rotulo: "RESPONSÁVEL", largura: 150, celula: (l) => <Texto>{l.responsavel ?? "—"}</Texto> },
+            { rotulo: "CONCLUÍDA EM", largura: 130, celula: (l) => <Texto>{new Date(l.concluidaEm).toLocaleDateString("pt-BR")}</Texto> },
+            { rotulo: "FUNCIONÁRIO VÊ", largura: 130, celula: (l) => (l.oculta ? <Status tom="arquivado">Oculta (3 dias)</Status> : <Status tom="aprovada">Visível</Status>) },
+            { rotulo: "AÇÃO", largura: 190, celula: (l) => <Botao2 onClick={() => void excluir(l.id)}>Excluir definitivamente</Botao2> },
+          ]}
+        />
+      )}
       <Tabela
         titulo="Aceite dos módulos"
         contagem={`${dados.modulos.length} módulos`}

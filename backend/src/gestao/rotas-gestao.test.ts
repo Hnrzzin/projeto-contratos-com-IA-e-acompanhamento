@@ -3,31 +3,50 @@ import { test } from "node:test";
 import { criarApp } from "../app.js";
 import { criarBancoSimulado } from "../banco-simulado.js";
 import type { CadastroAcesso, GatewayAuth } from "../auth/tipos-auth.js";
-import type { EtapaDoFuncionario, LinhaAcompanhamento, ModuloAceite, RepositorioGestao } from "./tipos-gestao.js";
+import type { EtapaConcluidaAdm, EtapaDoFuncionario, LinhaAcompanhamento, ModuloAceite, RepositorioGestao } from "./tipos-gestao.js";
 
 const E1 = "11111111-1111-4111-8111-111111111111"; // do funcionário A
 const E2 = "22222222-2222-4222-8222-222222222222"; // do funcionário B (colega)
 const M1 = "33333333-3333-4333-8333-333333333333";
+const AGORA = Date.parse("2026-12-21T12:00:00Z");
+const DIA = 86_400_000;
 const base = (id: string): EtapaDoFuncionario => ({ id, contrato: "CTR-001", modulo: "Módulo 1 · X", etapa: `Etapa ${id.slice(0, 1)}`, criterio: null, prazo: "2026-12-20", concluida: false });
 
 function montar() {
   // atribuições: E1 → fA, E2 → fB
   const dono: Record<string, string> = { [E1]: "fA", [E2]: "fB" };
   const etapas = new Map([[E1, base(E1)], [E2, base(E2)]]);
+  const concluidaEm = new Map<string, number>(); // quando cada etapa foi concluída
   const modulos: ModuloAceite[] = [{ id: M1, contrato: "CTR-001", modulo: "Módulo 1 · X", aceito: false }];
   const repo: RepositorioGestao = {
-    async etapasDoFuncionario(f) { return [...etapas.values()].filter((e) => dono[e.id] === f); },
+    async etapasDoFuncionario(f, corte) {
+      return [...etapas.values()].filter((e) => dono[e.id] === f && !(e.concluida && corte && concluidaEm.get(e.id)! < corte.getTime()));
+    },
     async concluirEtapa(f, id) {
       if (dono[id] !== f) return "nao_encontrada";
       const e = etapas.get(id)!;
       if (e.concluida) return "ja_concluida";
       e.concluida = true;
+      concluidaEm.set(id, AGORA);
       return "ok";
     },
     async acompanhamento() { return [...etapas.values()].map((e): LinhaAcompanhamento => ({ ...e, funcionario: dono[e.id] === "fA" ? "Funcionária A" : "Funcionário B" })); },
     async modulos() { return modulos; },
     async registrarAceite(id) { const m = modulos.find((x) => x.id === id); if (m) m.aceito = true; return !!m; },
     async contratos() { return [{ id: "c1", codigo: "CTR-001", titulo: "Contrato ficticio", empresa: "Empresa ficticia" }]; },
+    async concluidas(corte) {
+      return [...etapas.values()].filter((e) => e.concluida).map((e): EtapaConcluidaAdm => ({
+        id: e.id, contrato: e.contrato, modulo: e.modulo, etapa: e.etapa, prazo: e.prazo, responsavel: dono[e.id]!, concluidaEm: new Date(concluidaEm.get(e.id)!).toISOString(),
+        concluidaPor: "funcionario", oculta: concluidaEm.get(e.id)! < corte.getTime(),
+      }));
+    },
+    async excluirConcluida(id) {
+      const e = etapas.get(id);
+      if (!e) return "nao_encontrada";
+      if (!e.concluida) return "nao_concluida";
+      etapas.delete(id);
+      return "ok";
+    },
   };
   const gateway = {
     async usuarioDoToken(t: string) {
@@ -40,9 +59,9 @@ function montar() {
       return email.startsWith("a@") ? { id: "fA", ativo: true, perfilId: "u-a" } : email.startsWith("b@") ? { id: "fB", ativo: true, perfilId: "u-b" } : null;
     },
   } as unknown as CadastroAcesso;
-  const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, undefined, { repositorio: repo });
+  const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, undefined, { repositorio: repo, agora: () => AGORA });
   const h = (t: string) => ({ authorization: `Bearer ${t}` });
-  return { app, h, etapas, modulos };
+  return { app, h, etapas, modulos, concluidaEm };
 }
 
 test("funcionário vê só as próprias etapas, sem valores nem campos extras", async () => {
@@ -107,4 +126,60 @@ test("erro interno do repositório não vaza detalhes", async () => {
   const r = await app2.inject({ method: "GET", url: "/adm/acompanhamento", headers: { authorization: "Bearer x" } });
   assert.equal(r.statusCode, 500);
   assert.ok(!r.body.includes("segredo-interno"));
+});
+
+// T-077 (D-112): concluída some do funcionário depois de 3 dias, sem sair do banco; ADM vê todas e exclui só concluída.
+function comConcluidaAntiga() {
+  const m = montar();
+  m.etapas.get(E1)!.concluida = true;
+  m.concluidaEm.set(E1, AGORA - 3 * DIA - 60_000); // 3 dias e 1 minuto
+  return m;
+}
+
+test("T-077: concluída há mais de 3 dias some do funcionário, mas continua guardada e o ADM a vê como oculta", async () => {
+  const { app, h, etapas } = comConcluidaAntiga();
+  const f = await app.inject({ method: "GET", url: "/funcionario/etapas", headers: h("tok-a") });
+  assert.deepEqual((f.json() as Array<{ id: string }>).map((e) => e.id), []);
+  assert.ok(etapas.has(E1), "a linha continua no banco");
+  const a = await app.inject({ method: "GET", url: "/adm/etapas-concluidas", headers: h("tok-adm") });
+  assert.equal(a.statusCode, 200);
+  const l = (a.json() as { etapas: EtapaConcluidaAdm[] }).etapas;
+  assert.deepEqual(l.map((e) => [e.id, e.oculta]), [[E1, true]]);
+});
+
+test("T-077: concluída há menos de 3 dias ainda aparece; no limite exato (3 dias) ainda aparece", async () => {
+  const { app, h, concluidaEm, etapas } = montar();
+  etapas.get(E1)!.concluida = true;
+  concluidaEm.set(E1, AGORA - 3 * DIA); // exatamente 3 dias
+  const l = (await app.inject({ method: "GET", url: "/funcionario/etapas", headers: h("tok-a") })).json() as Array<{ id: string; concluida: boolean }>;
+  assert.deepEqual(l.map((e) => [e.id, e.concluida]), [[E1, true]]);
+  const a = (await app.inject({ method: "GET", url: "/adm/etapas-concluidas", headers: h("tok-adm") })).json() as { etapas: EtapaConcluidaAdm[] };
+  assert.equal(a.etapas[0]!.oculta, false);
+});
+
+test("T-077: etapa aberta nunca some do funcionário, por mais antigo que seja o prazo", async () => {
+  const { app, h } = montar();
+  const l = (await app.inject({ method: "GET", url: "/funcionario/etapas", headers: h("tok-a") })).json() as Array<{ id: string }>;
+  assert.deepEqual(l.map((e) => e.id), [E1]);
+});
+
+test("T-077: ADM exclui só concluída; etapa aberta é recusada no backend (409) e continua guardada", async () => {
+  const { app, h, etapas } = comConcluidaAntiga();
+  const aberta = await app.inject({ method: "DELETE", url: `/adm/etapas-concluidas/${E2}`, headers: h("tok-adm") });
+  assert.equal(aberta.statusCode, 409);
+  assert.ok(etapas.has(E2));
+  assert.equal((await app.inject({ method: "DELETE", url: `/adm/etapas-concluidas/${E1}`, headers: h("tok-adm") })).statusCode, 204);
+  assert.ok(!etapas.has(E1));
+  assert.ok(etapas.has(E2), "nenhuma outra etapa é apagada");
+  assert.equal((await app.inject({ method: "DELETE", url: `/adm/etapas-concluidas/${E1}`, headers: h("tok-adm") })).statusCode, 404);
+  assert.equal((await app.inject({ method: "DELETE", url: "/adm/etapas-concluidas/nao-e-uuid", headers: h("tok-adm") })).statusCode, 404);
+});
+
+test("T-077: funcionário não exclui nem lista concluídas do painel do ADM; sem login 401", async () => {
+  const { app, h, etapas } = comConcluidaAntiga();
+  for (const [m, u] of [["GET", "/adm/etapas-concluidas"], ["DELETE", `/adm/etapas-concluidas/${E1}`]] as const) {
+    assert.equal((await app.inject({ method: m, url: u })).statusCode, 401, u);
+    assert.equal((await app.inject({ method: m, url: u, headers: h("tok-a") })).statusCode, 403, u);
+  }
+  assert.ok(etapas.has(E1));
 });

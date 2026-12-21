@@ -30,10 +30,27 @@ export interface ContratoResumo {
 }
 
 export type ResultadoConclusao = "ok" | "nao_encontrada" | "ja_concluida";
+export type ResultadoExclusao = "ok" | "nao_encontrada" | "nao_concluida";
+
+/** D-112 (provisório, S-03): a concluída some da tela do funcionário depois de 3 dias, contados de `concluida_em`. */
+export const DIAS_CONCLUIDA_VISIVEL = 3;
+
+/** Linha do painel do ADM: todas as concluídas, inclusive as já ocultadas do funcionário. */
+export interface EtapaConcluidaAdm {
+  id: string;
+  contrato: string;
+  modulo: string;
+  etapa: string;
+  prazo: string | null;
+  responsavel: string | null;
+  concluidaEm: string; // ISO
+  concluidaPor: "funcionario" | "adm" | null;
+  oculta: boolean; // já não aparece para o funcionário
+}
 
 export interface RepositorioGestao {
-  /** Só as etapas atribuídas a este funcionário. */
-  etapasDoFuncionario(funcionarioId: string): Promise<EtapaDoFuncionario[]>;
+  /** Só as etapas atribuídas a este funcionário. Concluída antes de `ocultarConcluidasAntesDe` não é devolvida (continua no banco). */
+  etapasDoFuncionario(funcionarioId: string, ocultarConcluidasAntesDe?: Date): Promise<EtapaDoFuncionario[]>;
   /** Conclui só se a etapa estiver atribuída ao funcionário. A atualização usa a sessão do próprio funcionário:
    *  RLS e gatilho do banco (D-58) é que decidem, e `concluida_em` é gravado pelo banco. */
   concluirEtapa(funcionarioId: string, etapaId: string, tokenDoFuncionario: string): Promise<ResultadoConclusao>;
@@ -42,6 +59,10 @@ export interface RepositorioGestao {
   /** D-72: aceite manual pelo ADM. false se o módulo não existe. */
   registrarAceite(moduloId: string, quando: Date): Promise<boolean>;
   contratos(): Promise<ContratoResumo[]>;
+  /** D-112: todas as concluídas (ADM). `oculta` = concluída antes de `ocultarAntesDe`. */
+  concluidas(ocultarAntesDe: Date): Promise<EtapaConcluidaAdm[]>;
+  /** D-112: exclusão definitiva, só de etapa concluída. A regra é do repositório (filtro `concluida=true` na própria exclusão). */
+  excluirConcluida(etapaId: string): Promise<ResultadoExclusao>;
 }
 
 export interface DependenciasGestao {
