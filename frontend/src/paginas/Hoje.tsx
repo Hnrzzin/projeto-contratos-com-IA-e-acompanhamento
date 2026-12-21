@@ -24,17 +24,26 @@ function quandoFalar(a: AvisoSino): string {
   return `Faltam ${plural(a.dias, "dia", "dias")}`;
 }
 
-function Resumo({ icone: Icone, n, rotulo, classe, alvo }: { icone: LucideIcon; n: number; rotulo: string; classe: string; alvo: string }) {
+type Filtro = "tudo" | "cobrancas" | "atrasadas" | "hoje" | "proximas";
+
+/** Filtro com contagem (V1): um só conjunto de botões no lugar dos quatro cartões; mostra ou esconde as seções abaixo. */
+function Filtros({ atual, aoMudar, itens }: { atual: Filtro; aoMudar: (f: Filtro) => void; itens: { id: Filtro; rotulo: string; n: number; icone?: LucideIcon }[] }) {
   return (
-    <a href={`#${alvo}`} className={`flex min-w-[150px] flex-1 items-center gap-3 rounded-[10px] border border-nv-line bg-white px-4 py-3 hover:bg-nv-step-off`}>
-      <span className={`rounded-lg p-2 ${classe}`}>
-        <Icone size={18} aria-hidden="true" />
-      </span>
-      <span className="flex flex-col leading-tight">
-        <span className="text-[22px] font-semibold text-nv-ink">{n}</span>
-        <span className="text-[12px] font-medium text-nv-muted">{rotulo}</span>
-      </span>
-    </a>
+    <div role="group" aria-label="Filtrar a lista" className="flex flex-wrap gap-2">
+      {itens.map(({ id, rotulo, n, icone: Icone }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={atual === id}
+          onClick={() => aoMudar(id)}
+          className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-[6px] text-[12px] font-semibold ${atual === id ? "border-nv-primary bg-nv-primary text-white" : "border-nv-btn-line bg-white text-nv-btn-ink hover:bg-nv-step-off"}`}
+        >
+          {Icone && <Icone size={13} aria-hidden="true" />}
+          {rotulo}
+          <span className={atual === id ? "text-white" : "text-nv-muted"}>{n}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -120,6 +129,7 @@ function Secao({ id, titulo, dica, lista, aoCobrar, aoConcluir, ocupado }: { id:
 export function Hoje() {
   const [versao, setVersao] = useState(0);
   const [ocupado, setOcupado] = useState(false);
+  const [filtro, setFiltro] = useState<Filtro>("tudo");
   const [falha, setFalha] = useState("");
   const [ok, setOk] = useState("");
   const { dados, erro } = useDados<AvisoSino[]>("/adm/avisos", versao);
@@ -177,14 +187,19 @@ export function Hoje() {
       {falha && <p role="alert" className="rounded-[7px] bg-nv-rej-bg px-3 py-2 text-[12px] text-nv-rej-fg">{falha}</p>}
       {erro && <p role="alert" className="rounded-[7px] bg-nv-pend-bg px-3 py-2 text-[12px] text-nv-pend-fg">{erro.message}</p>}
 
-      <div className="flex flex-wrap gap-3">
-        <Resumo icone={Megaphone} n={cobrancas.length} rotulo="Cobranças a fazer" classe="bg-nv-envio-bg text-nv-envio-fg" alvo="cobrancas" />
-        <Resumo icone={TriangleAlert} n={atrasadas.length} rotulo="Atrasadas" classe="bg-nv-rej-bg text-nv-rej-fg" alvo="atrasadas" />
-        <Resumo icone={Clock} n={hoje.length} rotulo="Vencem hoje" classe="bg-nv-pend-bg text-nv-pend-fg" alvo="hoje" />
-        <Resumo icone={CalendarClock} n={proximas.length} rotulo="Próximos 3 dias" classe="bg-nv-arq-bg text-nv-arq-fg" alvo="proximas" />
-      </div>
+      <Filtros
+        atual={filtro}
+        aoMudar={setFiltro}
+        itens={[
+          { id: "tudo", rotulo: "Tudo", n: todos.length },
+          { id: "atrasadas", rotulo: "Atrasadas", n: atrasadas.length, icone: TriangleAlert },
+          { id: "hoje", rotulo: "Vencem hoje", n: hoje.length, icone: Clock },
+          { id: "proximas", rotulo: "Próximos 3 dias", n: proximas.length, icone: CalendarClock },
+          { id: "cobrancas", rotulo: "Cobranças", n: cobrancas.length, icone: Megaphone },
+        ]}
+      />
 
-      {contratosAtencao.length > 0 && (
+      {filtro === "tudo" && contratosAtencao.length > 0 && (
         <section id="contratos" aria-labelledby="contratos-t" className="overflow-hidden rounded-[10px] border border-nv-line bg-white">
           <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-[18px] py-[14px]">
             <h2 id="contratos-t" className="text-[16px] font-semibold text-nv-ink">{`Contratos pedindo atenção · ${contratosAtencao.length}`}</h2>
@@ -210,7 +225,10 @@ export function Hoje() {
         </section>
       )}
 
-      {todos.length === 0 && contratosAtencao.length === 0 && (
+      {filtro !== "tudo" && (filtro === "cobrancas" ? cobrancas : filtro === "atrasadas" ? atrasadas : filtro === "hoje" ? hoje : proximas).length === 0 && (
+        <p className="rounded-[10px] border border-nv-line bg-white px-[18px] py-4 text-[13px] text-nv-muted">Nada neste filtro.</p>
+      )}
+      {filtro === "tudo" && todos.length === 0 && contratosAtencao.length === 0 && (
         <section className="flex items-center gap-3 rounded-[10px] border border-nv-line bg-white px-[18px] py-5">
           <CheckCircle2 size={22} className="text-nv-ok-fg" aria-hidden="true" />
           <div>
@@ -220,10 +238,10 @@ export function Hoje() {
         </section>
       )}
 
-      <Secao id="cobrancas" titulo="Cobranças a fazer" dica="Etapas que dependem da outra parte; registre quando cobrar." lista={cobrancas} {...p} />
-      <Secao id="atrasadas" titulo="Atrasadas" dica="Já passaram do prazo." lista={atrasadas} {...p} />
-      <Secao id="hoje" titulo="Vencem hoje" dica="O prazo termina hoje." lista={hoje} {...p} />
-      <Secao id="proximas" titulo="Próximos 3 dias" dica="Para se antecipar." lista={proximas} {...p} />
+      {(filtro === "tudo" || filtro === "cobrancas") && <Secao id="cobrancas" titulo="Cobranças a fazer" dica="Etapas que dependem da outra parte; registre quando cobrar." lista={cobrancas} {...p} />}
+      {(filtro === "tudo" || filtro === "atrasadas") && <Secao id="atrasadas" titulo="Atrasadas" dica="Já passaram do prazo." lista={atrasadas} {...p} />}
+      {(filtro === "tudo" || filtro === "hoje") && <Secao id="hoje" titulo="Vencem hoje" dica="O prazo termina hoje." lista={hoje} {...p} />}
+      {(filtro === "tudo" || filtro === "proximas") && <Secao id="proximas" titulo="Próximos 3 dias" dica="Para se antecipar." lista={proximas} {...p} />}
     </Pagina>
   );
 }
