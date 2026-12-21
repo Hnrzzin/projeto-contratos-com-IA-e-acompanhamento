@@ -11,7 +11,7 @@ export function LinhaDoTempo({ fases }: { fases: Fase[] }) {
       {agora && (
         <p role="status" className="m-0 mb-3 flex flex-wrap items-center gap-2 rounded-[10px] border border-nv-primary bg-nv-prog-bg px-4 py-3 text-[13px] text-nv-ink">
           <ArrowRight size={15} aria-hidden="true" className="shrink-0 text-nv-primary" />
-          <span className="font-bold text-nv-primary">Próxima etapa</span>
+          <span className="font-bold text-nv-primary">Próxima ação</span>
           <span className="font-semibold">{agora.proxima!.charAt(0).toUpperCase() + agora.proxima!.slice(1)}</span>
           <span className="text-nv-muted">({agora.nome})</span>
         </p>
