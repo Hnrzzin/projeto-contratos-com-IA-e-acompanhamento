@@ -80,3 +80,17 @@ test("toda resposta leva cabeçalhos de segurança; rotas de sessão e de dados 
     assert.equal(r.headers["cache-control"] === "no-store", cache, url);
   }
 });
+
+test("erro inesperado: o usuário recebe um código curto, o mesmo do cabeçalho; sem detalhe interno; códigos diferem entre pedidos", async () => {
+  const banco = criarBancoSimulado();
+  banco.listarContratos = async () => { throw new Error("SEGREDO-INTERNO falha no banco"); };
+  const app = criarApp(banco);
+  const a = await app.inject({ method: "GET", url: "/contratos" });
+  const b = await app.inject({ method: "GET", url: "/contratos" });
+  assert.equal(a.statusCode, 500);
+  const codigo = a.headers["x-request-id"] as string;
+  assert.match(codigo, /^[0-9a-f]{8}$/);
+  assert.equal(a.json().erro, `Erro interno. Se continuar, informe o código ${codigo}.`);
+  assert.ok(!a.body.includes("SEGREDO"));
+  assert.notEqual(codigo, b.headers["x-request-id"]);
+});

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import type { BancoContratos } from "./banco.js";
 import { criarBancoSimulado } from "./banco-simulado.js";
@@ -63,6 +64,8 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   const app = Fastify({
     // IP real vindo do proxy, só quando o proxy é conhecido (padrão: o do próprio computador).
     trustProxy: process.env.PROXY_CONFIAVEL || "loopback",
+    // Código curto do pedido: aparece no log e na resposta, para ligar o erro que o usuário viu à linha do log. Nunca aceito do cliente.
+    genReqId: () => randomUUID().slice(0, 8),
     logger: logger ? { serializers: { req: (r: { method: string; url: string; ip?: string }) => ({ method: r.method, url: mascararUrl(r.url), remoteAddress: r.ip }) } } : false,
   });
   const urlBaseServicoIa = process.env.URL_SERVICO_IA ?? "http://127.0.0.1:8000";
@@ -74,7 +77,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     if (http === 415) return resposta.status(415).send({ erro: "Tipo de conteúdo não aceito." });
     if (http && http >= 400 && http < 500) return resposta.status(400).send({ erro: "Requisição inválida." });
     req.log.error({ err: erro }, "erro não tratado");
-    return resposta.status(500).send({ erro: "Erro interno." });
+    return resposta.status(500).send({ erro: `Erro interno. Se continuar, informe o código ${req.id}.` });
   });
 
   // Pedido que altera dados vindo de outro site é recusado (o navegador manda Origin). ORIGENS_PERMITIDAS: lista para publicar fora do computador.
@@ -88,6 +91,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   // Cabeçalhos de segurança em toda resposta (os das rotas da empresa, mais específicos, não são trocados).
   app.addHook("onSend", async (req, resposta) => {
     const define = (n: string, v: string) => { if (!resposta.hasHeader(n)) resposta.header(n, v); };
+    resposta.header("X-Request-Id", req.id);
     define("X-Content-Type-Options", "nosniff");
     define("X-Frame-Options", "DENY");
     define("Referrer-Policy", "no-referrer");
@@ -187,7 +191,8 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
         minuta = { titulo: ia.titulo, empresa: ia.empresa, clausulas: ia.clausulas.map((c, i) => ({ numero: String(i + 1).padStart(2, "0"), titulo: c.titulo, texto: c.texto, estado: "Pendente" as const })) };
         resp = ia.resposta + (anexo ? avisoAnexo(anexo, true, enviado === undefined) : "");
         simulada = false;
-      } catch {
+      } catch (e) {
+        req.log.warn({ motivo: e instanceof ErroDominio ? e.message : "falha" }, "IA indisponível na elaboração; usei a minuta simulada");
         resp = `A IA não respondeu agora (limite diário ou instabilidade), então usei um modelo de minuta simulado. ${resp}`;
       }
     }
@@ -240,7 +245,8 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
         }
         resp = ia.resposta + (aplicadas.length > 0 ? ` (Reescrevi a cláusula ${aplicadas.join(", ")} no rascunho; confira o texto no painel.)` : "");
         usouIA = true;
-      } catch {
+      } catch (e) {
+        req.log.warn({ motivo: e instanceof ErroDominio ? e.message : "falha" }, "IA indisponível na conversa; usei resposta pronta");
         resp = `A IA não respondeu agora (limite diário ou instabilidade); segue uma resposta pronta. ${resp}`;
       }
     }
