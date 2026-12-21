@@ -146,11 +146,18 @@ export function Sino({ adm }: { adm: boolean }) {
           {avisos && total === 0 && !falhou && <p className="px-[14px] py-3 text-[12px] text-nv-muted">Nenhuma etapa atrasada ou perto do prazo.</p>}
           {avisos && total > 0 && (
             <ul className="m-0 list-none p-0">
-              {avisos.slice(0, MAXIMO).map((a) => {
+              {avisos.slice(0, MAXIMO).map((a, i, vistos) => {
                 const v = VISUAL[a.tipo];
                 const Icone = v.icone;
+                // Cabeçalho do grupo quando o tipo muda (a lista já vem ordenada por tipo): "Atrasada · 3".
+                const novoGrupo = i === 0 || vistos[i - 1]!.tipo !== a.tipo;
                 return (
                   <li key={a.etapaId} className="border-b border-nv-line last:border-b-0">
+                    {novoGrupo && (
+                      <p className="bg-nv-step-off px-[14px] py-[5px] text-[11px] font-bold tracking-[0.04em] text-nv-muted uppercase">
+                        {v.rotulo} · {avisos.filter((x) => x.tipo === a.tipo).length}
+                      </p>
+                    )}
                     <button type="button" onClick={() => abrirItem(a)} className="flex w-full flex-col gap-[3px] px-[14px] py-[10px] text-left hover:bg-nv-step-off focus-visible:bg-nv-step-off focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-nv-primary">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-[12px] font-bold text-nv-ink">{a.contrato}</span>
