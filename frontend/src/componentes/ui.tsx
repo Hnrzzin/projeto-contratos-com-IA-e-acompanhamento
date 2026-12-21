@@ -88,7 +88,8 @@ export function Pagina({ children }: { children: ReactNode }) {
 
 export type Coluna<T> = { rotulo: string; largura?: number; celula: (linha: T) => ReactNode };
 
-export function Tabela<T>({ titulo, contagem, colunas, linhas, aoClicar }: { titulo: string; contagem: string; colunas: Coluna<T>[]; linhas: T[]; aoClicar?: (linha: T) => void }) {
+/** `vazio`: frase do estado vazio (diga o que fazer, não só "nada"); sem ela vale o texto genérico. */
+export function Tabela<T>({ titulo, contagem, colunas, linhas, aoClicar, vazio }: { titulo: string; contagem: string; colunas: Coluna<T>[]; linhas: T[]; aoClicar?: (linha: T) => void; vazio?: string }) {
   const estiloColuna = (c: Coluna<T>) => (c.largura ? { width: c.largura, flexShrink: 0 } : { flex: "1 0 0", minWidth: 200 });
   return (
     <section className="flex w-full flex-col overflow-hidden rounded-[10px] border border-nv-line bg-white">
@@ -121,7 +122,7 @@ export function Tabela<T>({ titulo, contagem, colunas, linhas, aoClicar }: { tit
           ))}
         </div>
       ))}
-      {linhas.length === 0 && <p className="border-t border-nv-line px-[18px] py-4 text-[13px] text-nv-muted">Nenhum registro para mostrar.</p>}
+      {linhas.length === 0 && <p className="border-t border-nv-line px-[18px] py-4 text-[13px] text-nv-muted">{vazio ?? "Nenhum registro para mostrar."}</p>}
       </div>
       </div>
     </section>

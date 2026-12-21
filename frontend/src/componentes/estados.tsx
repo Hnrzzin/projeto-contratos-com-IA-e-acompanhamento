@@ -36,8 +36,24 @@ export function signatarios(c: Contrato): string {
   }
 }
 
+/** Carregando: esqueleto simples e anunciado a leitores de tela. Com erro: a mensagem e "Tentar de novo" (recarrega a página; nada digitado se perde, pois a tela nem abriu). */
 export function Carregando({ erro }: { erro: string | null }) {
+  if (erro) {
+    return (
+      <div role="alert" className="mx-4 mt-5 flex flex-wrap items-center gap-3 rounded-[10px] border border-nv-line bg-nv-pend-bg px-[18px] py-[14px] md:mx-[34px] md:mt-[31px]">
+        <p className="min-w-0 flex-1 text-[13px] font-semibold text-nv-pend-fg">{erro}</p>
+        <button type="button" onClick={() => window.location.reload()} className="shrink-0 cursor-pointer rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">
+          Tentar de novo
+        </button>
+      </div>
+    );
+  }
   return (
-    <p className={`px-[34px] pt-[31px] text-[13px] ${erro ? "text-nv-pend-fg" : "text-nv-muted"}`}>{erro ?? "Carregando…"}</p>
+    <div role="status" aria-live="polite" className="flex flex-col gap-3 px-4 pt-5 md:px-[34px] md:pt-[31px]">
+      <span className="sr-only">Carregando…</span>
+      <div aria-hidden="true" className="nv-esqueleto h-[30px] w-[40%] rounded-md bg-nv-line" />
+      <div aria-hidden="true" className="nv-esqueleto h-[14px] w-[60%] rounded-md bg-nv-line" />
+      <div aria-hidden="true" className="nv-esqueleto mt-3 h-[120px] w-full rounded-[10px] bg-nv-line" />
+    </div>
   );
 }

@@ -88,7 +88,19 @@ body {
   top: 8px;
 }
 
+.nv-esqueleto {
+  animation: nv-pulso 1.4s ease-in-out infinite;
+}
+@keyframes nv-pulso {
+  50% {
+    opacity: 0.5;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .nv-esqueleto {
+    animation: none !important;
+  }
   * {
     scroll-behavior: auto !important;
     transition: none !important;
