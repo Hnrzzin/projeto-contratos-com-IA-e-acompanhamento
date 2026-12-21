@@ -7,7 +7,7 @@ import { hashToken } from "../empresa/rotas-empresa.js";
 import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../empresa/tipos-empresa.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import type { EstadoLink, RepositorioEnvio, PerfilNovale } from "./tipos-envio.js";
-import { guardarPdf } from "../empresa/guardar-pdf.js";
+import { guardarPdf, pareceUmPdf } from "../empresa/guardar-pdf.js";
 import { pdfDoContrato } from "../pdf/modelo-contrato.js";
 import { simularIA } from "../pdf/ia-simulada.js";
 import { criarProvedorSimulado } from "../ia/servico.js";
@@ -209,7 +209,7 @@ export function registrarRotasEnvio(
     exigirAprovado(c);
     const corpo = req.body;
     if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o PDF do contrato.", 415);
-    if (corpo.length === 0 || corpo.subarray(0, 5).toString("latin1") !== "%PDF-") throw new ErroDominio("O arquivo não é um PDF válido.", 422);
+    if (corpo.length === 0 || !pareceUmPdf(corpo)) throw new ErroDominio("O arquivo não é um PDF válido.", 422);
     const { contratoId } = await repo.garantirEspelho(c);
     const nome = nomeSeguro(req.headers["x-nome-arquivo"]);
     let versao: number;

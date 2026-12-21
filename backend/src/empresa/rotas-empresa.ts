@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Papel } from "../auth/tipos-auth.js";
-import { guardarPdf } from "./guardar-pdf.js";
+import { guardarPdf, pareceUmPdf } from "./guardar-pdf.js";
 import { ErroDominio } from "../tipos.js";
 import { type DependenciasEmpresa, LIMITES_EMPRESA, type LinkEmpresa } from "./tipos-empresa.js";
 
@@ -120,7 +120,7 @@ export function registrarRotasEmpresa(app: FastifyInstance, dep: DependenciasEmp
     const link = await linkAtivo(req.params.token, req.ip);
     const corpo = req.body;
     if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o arquivo assinado em PDF.", 415);
-    if (corpo.length === 0 || corpo.subarray(0, 5).toString("latin1") !== "%PDF-") {
+    if (corpo.length === 0 || !pareceUmPdf(corpo)) {
       await repo.registrarEvento(link.id, "assinado_rejeitado", req.ip);
       throw new ErroDominio("O arquivo não é um PDF válido.", 422); // o link continua ativo
     }

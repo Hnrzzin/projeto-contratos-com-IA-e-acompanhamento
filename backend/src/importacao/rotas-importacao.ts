@@ -7,7 +7,7 @@ import type { Papel } from "../auth/tipos-auth.js";
 import type { BancoContratos } from "../banco.js";
 import { LIMITES_EMPRESA, type Armazenamento, type RepositorioLinks } from "../empresa/tipos-empresa.js";
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
-import { guardarPdf } from "../empresa/guardar-pdf.js";
+import { guardarPdf, pareceUmPdf } from "../empresa/guardar-pdf.js";
 import { criarProvedorSimulado, criarServicoDados, type ServicoDados } from "../ia/servico.js";
 import { ErroDominio } from "../tipos.js";
 import type { EtapaNova, ModuloNovo, RepositorioAcomp, TipoEtapa } from "../acompanhamento/tipos-acomp.js";
@@ -220,7 +220,7 @@ export function registrarRotasImportacao(
     await exigirAdm(req);
     const corpo = req.body;
     if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o PDF do contrato.", 415);
-    if (corpo.length === 0 || corpo.length > LIMITES_EMPRESA.tamanhoMaximoBytes || corpo.subarray(0, 5).toString("latin1") !== "%PDF-")
+    if (corpo.length === 0 || corpo.length > LIMITES_EMPRESA.tamanhoMaximoBytes || !pareceUmPdf(corpo))
       throw new ErroDominio("O arquivo não é um PDF válido (até 20 MB).", 422);
     if (!servicoDados.sugerirImportacao) throw new ErroDominio("A leitura do PDF por IA não está ligada neste ambiente. Preencha os dados à mão.", 409);
     if (servicoDados.modo !== "simulada" && req.headers["x-confirmo-envio-ia"] !== "1") throw new ErroDominio("Confirme o envio do documento à IA externa.", 409);
@@ -234,7 +234,7 @@ export function registrarRotasImportacao(
     if (!c || c.origem !== "importado") throw new ErroDominio("Contrato importado não encontrado.", 404);
     const corpo = req.body;
     if (!Buffer.isBuffer(corpo)) throw new ErroDominio("Envie o PDF do contrato.", 415);
-    if (corpo.length === 0 || corpo.length > LIMITES_EMPRESA.tamanhoMaximoBytes || corpo.subarray(0, 5).toString("latin1") !== "%PDF-")
+    if (corpo.length === 0 || corpo.length > LIMITES_EMPRESA.tamanhoMaximoBytes || !pareceUmPdf(corpo))
       throw new ErroDominio("O arquivo não é um PDF válido (até 20 MB).", 422);
     const espelho = await envio.espelhoDoContrato(c);
     if (!espelho) throw new ErroDominio("Contrato importado não encontrado.", 404);

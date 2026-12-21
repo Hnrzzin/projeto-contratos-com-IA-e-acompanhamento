@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { guardarPdf, RecusadoPeloBanco, registrarVersao, type Rest } from "./guardar-pdf.js";
+import { gerarPdf } from "../pdf/escrever-pdf.js";
+import { guardarPdf, pareceUmPdf, RecusadoPeloBanco, registrarVersao, type Rest } from "./guardar-pdf.js";
 import type { Armazenamento } from "./tipos-empresa.js";
 
 function arquivosFalsos() {
@@ -54,4 +55,14 @@ test("falha do Postgres 4xx é recusa; 5xx é incerta", async () => {
   const com = (status: number): Rest => async (_c, init) => (init ? new Response(null, { status }) : Response.json([{ id: "d1", documento_versoes: [] }]));
   await assert.rejects(() => registrarVersao(com(400), "c1", "assinado", "p", "h", "n"), RecusadoPeloBanco);
   await assert.rejects(() => registrarVersao(com(500), "c1", "assinado", "p", "h", "n"), (e: unknown) => e instanceof Error && !(e instanceof RecusadoPeloBanco));
+});
+
+test("pareceUmPdf: aceita PDF gerado pelo sistema e com lixo curto no fim; recusa cabeçalho errado, arquivo cortado e vazio", () => {
+  const pdf = gerarPdf([{ t: "paragrafo", texto: "Contrato fictício de teste." }], { titulo: "T", cabecalhoEsquerda: "N", cabecalhoDireita: "D", subcabecalho: "C" });
+  assert.equal(pareceUmPdf(pdf), true);
+  assert.equal(pareceUmPdf(Buffer.concat([pdf, Buffer.from("\n".repeat(500))])), true);
+  assert.equal(pareceUmPdf(pdf.subarray(0, pdf.length - 200)), false, "cortado, sem %%EOF");
+  assert.equal(pareceUmPdf(Buffer.from("%PDF-1.4 e nada mais")), false);
+  assert.equal(pareceUmPdf(Buffer.from("MZ executavel %%EOF")), false);
+  assert.equal(pareceUmPdf(Buffer.alloc(0)), false);
 });

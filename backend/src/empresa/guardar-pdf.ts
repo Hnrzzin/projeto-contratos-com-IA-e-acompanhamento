@@ -2,6 +2,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Armazenamento } from "./tipos-empresa.js";
 
+/** Confere o formato de um PDF sem abrir o arquivo (abrir exporia o processo a PDF malicioso): cabeçalho `%PDF-1.` ou `%PDF-2.` e marca `%%EOF` no fim. Não prova que o arquivo é íntegro; recusa o que claramente não é PDF ou veio cortado. */
+export function pareceUmPdf(b: Buffer): boolean {
+  if (!/^%PDF-[12]\./.test(b.subarray(0, 8).toString("latin1"))) return false;
+  return b.subarray(Math.max(0, b.length - 2048)).toString("latin1").includes("%%EOF");
+}
+
 /** O banco respondeu que não gravou (4xx). Qualquer outra falha é incerta: pode ter gravado. */
 export class RecusadoPeloBanco extends Error {}
 
