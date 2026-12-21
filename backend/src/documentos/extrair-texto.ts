@@ -20,6 +20,28 @@ export function limparTexto(t: string): string {
   return t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, " ").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/** Teto do que um .docx pode ocupar depois de aberto; um Word comum fica bem abaixo (um .docx de 352 KB que expandia a ~100 MB derrubou o processo por falta de memória). */
+export const LIMITE_DOCX_DESCOMPRIMIDO = 50 * 1024 * 1024;
+
+/** Soma os tamanhos descomprimidos declarados no índice do zip, SEM abrir os arquivos. null = índice ilegível. Zip64 conta como grande demais.
+ * shortcut: confia no tamanho declarado; um zip que mente no índice é recusado pelo leitor ao abrir, mas só a medição com arquivo hostil real prova. */
+export function tamanhoDescomprimidoZip(z: Buffer): number | null {
+  let eocd = -1;
+  for (let i = z.length - 22; i >= Math.max(0, z.length - 65_557); i--) if (z.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) return null;
+  const entradas = z.readUInt16LE(eocd + 10);
+  let pos = z.readUInt32LE(eocd + 16);
+  let total = 0;
+  for (let n = 0; n < entradas; n++) {
+    if (pos + 46 > z.length || z.readUInt32LE(pos) !== 0x02014b50) return null;
+    const tam = z.readUInt32LE(pos + 24);
+    if (tam === 0xffffffff) return Number.POSITIVE_INFINITY;
+    total += tam;
+    pos += 46 + z.readUInt16LE(pos + 28) + z.readUInt16LE(pos + 30) + z.readUInt16LE(pos + 32);
+  }
+  return total;
+}
+
 export async function extrairTexto(arquivo: Buffer, nome: string): Promise<TextoExtraido> {
   if (arquivo.length === 0) throw new ErroDominio("O arquivo está vazio.", 422);
   if (arquivo.length > LIMITE_ARQUIVO_BYTES) throw new ErroDominio("O arquivo passa de 20 MB.", 422);
@@ -36,6 +58,8 @@ export async function extrairTexto(arquivo: Buffer, nome: string): Promise<Texto
       paginas = r.totalPages;
     } else if (arquivo[0] === 0x50 && arquivo[1] === 0x4b && minusculo.endsWith(".docx")) {
       tipo = "docx";
+      const aberto = tamanhoDescomprimidoZip(arquivo);
+      if (aberto === null || aberto > LIMITE_DOCX_DESCOMPRIMIDO) throw new ErroDominio("O arquivo Word é grande demais depois de aberto ou está danificado. Salve de novo como .docx ou anexe um PDF.", 422);
       texto = (await limitar(mammoth.extractRawText({ buffer: arquivo }))).value;
     } else if (arquivo[0] === 0xd0 && arquivo[1] === 0xcf) {
       throw new ErroDominio("Arquivo Word antigo (.doc) não é lido. Salve como .docx ou PDF e anexe de novo.", 415);

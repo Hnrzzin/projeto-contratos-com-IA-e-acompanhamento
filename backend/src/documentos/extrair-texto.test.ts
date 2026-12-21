@@ -3,7 +3,7 @@ import { crc32 } from "node:zlib";
 import { test } from "node:test";
 import { gerarPdf } from "../pdf/escrever-pdf.js";
 import { ErroDominio } from "../tipos.js";
-import { extrairTexto, limparTexto, LIMITE_TEXTO_CARACTERES } from "./extrair-texto.js";
+import { extrairTexto, limparTexto, LIMITE_TEXTO_CARACTERES , tamanhoDescomprimidoZip } from "./extrair-texto.js";
 
 // Zip mínimo (sem compressão) para montar um .docx fictício sem depender de ferramenta externa.
 function zip(arquivos: Record<string, string>): Buffer {
@@ -66,4 +66,14 @@ test("texto muito longo é cortado e avisa; limpeza tira controles e espaços re
   assert.equal(longo.truncado, true);
   assert.equal(longo.texto.length, LIMITE_TEXTO_CARACTERES);
   assert.equal(limparTexto("a\u0000  b\t\tc\n\n\n\nd"), "a b c\n\nd");
+});
+
+test("Word .docx que declara mais de 50 MB depois de aberto é recusado antes de abrir (protege a memória); o normal passa", async () => {
+  const normal = docx(["Cláusula primeira: objeto do contrato fictício, com texto suficiente."]);
+  assert.ok((tamanhoDescomprimidoZip(normal) ?? 0) < 1_000_000);
+  const bomba = Buffer.from(normal);
+  const central = bomba.lastIndexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  bomba.writeUInt32LE(60 * 1024 * 1024, central + 24); // o índice passa a declarar 60 MB para essa entrada
+  await assert.rejects(() => extrairTexto(bomba, "m.docx"), /grande demais depois de aberto/);
+  assert.equal(tamanhoDescomprimidoZip(Buffer.from("PK nada de zip")), null);
 });
