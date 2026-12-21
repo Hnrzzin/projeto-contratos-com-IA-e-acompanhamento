@@ -26,7 +26,7 @@ export interface RepositorioEnvio {
   /** Cria (uma única vez) o contrato e a empresa no Supabase; idempotente. 409 se o código for de outro contrato. */
   garantirEspelho(c: ContratoDoEspelho & { empresa: string }): Promise<Espelho>;
   /** Marca o contrato espelhado como importado e grava os dados básicos digitados (sem valores). */
-  marcarImportado(contratoId: string, d: { codigoReferencia: string | null; assinadoEm: string; vigenciaInicio: string; vigenciaFim: string }): Promise<void>;
+  marcarImportado(contratoId: string, d: { codigoReferencia: string | null; assinadoEm: string; vigenciaInicio: string; vigenciaFim: string | null }): Promise<void>;
   dados(contratoId: string): Promise<DadosEnvio>;
   /** Contratos ativos que já têm arquivo assinado recebido: id do espelho e código da elaboração. */
   recebidos(): Promise<{ id: string; codigo: string }[]>;

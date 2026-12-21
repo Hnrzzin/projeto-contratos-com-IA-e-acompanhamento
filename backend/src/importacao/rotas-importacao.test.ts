@@ -339,3 +339,28 @@ test("conclusão pelo ADM com observação: grava texto aparado e autor; só esp
   assert.equal(t.observacoesAdm.has("e2"), false);
   assert.equal((await t.app.inject({ method: "POST", url: "/adm/etapas/e3/concluir", headers: t.func, payload: { observacao: "x" } })).statusCode, 403);
 });
+
+test("T-101 (D-142): importação sem fim da vigência funciona, grava fim vazio e não gera aviso nem etapas mensais inventadas", async () => {
+  const { etapas: _mensais, vigenciaFim: _fim, ...base } = PEDIDO;
+  // Validação: ausente, vazio e null são "sem fim"; nada é calculado no lugar.
+  for (const v of [undefined, "", null]) {
+    const p = validarPedido({ ...base, vigenciaFim: v }, HOJE);
+    assert.equal(p.vigenciaFim, null);
+    assert.deepEqual(etapasDoModelo(p), []);
+  }
+  // Se veio, tem de ser data válida e depois do início; etapa mensal sem fim é recusada (não há onde parar a repetição).
+  assert.throws(() => validarPedido({ ...base, vigenciaFim: "31/05/2027" }, HOJE), /fim da vigência/);
+  assert.throws(() => validarPedido({ ...base, vigenciaFim: "2026-01-01" }, HOJE), /antes do início/);
+  assert.throws(() => validarPedido({ ...base, vigenciaFim: "", etapas: [{ nome: "A", dia: 5, tipo: "interna" }] }, HOJE), /informe o fim da vigência/i);
+  // Rota: cria o contrato, o fim fica vazio no banco local e no espelho.
+  const t = montar();
+  const r = await t.app.inject({ method: "POST", url: "/adm/importacoes", headers: t.adm, payload: base });
+  assert.equal(r.statusCode, 201);
+  const c = await t.banco.buscarContrato(r.json().codigo);
+  assert.equal(c?.vigenciaAte, undefined);
+  assert.equal(t.marcados.length, 1);
+  assert.equal(t.marcados[0]!.vigenciaFim, null);
+  assert.equal(t.etapas.length, 0);
+  // A IA pode propor um fim, mas ele só vira dado se o ADM o enviar: sem fim no pedido, nada é gravado.
+  assert.equal(validarPedido({ ...base, vigenciaFim: "2027-05-31" }, HOJE).vigenciaFim, "2027-05-31");
+});

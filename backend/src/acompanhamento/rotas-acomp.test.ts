@@ -419,3 +419,15 @@ test("calendário .ics: ADM filtra por contrato e por funcionário (UUID); funci
   assert.equal(((await app.inject({ method: "GET", url: "/adm/calendario.ics?contrato=CTR-999", headers: adm })).body.match(/BEGIN:VEVENT/g) ?? []).length, 0);
   assert.equal((await app.inject({ method: "GET", url: "/funcionario/calendario.ics", headers: func })).statusCode, 200);
 });
+
+test("T-101: montar sem enviar o fim deixa o fim vazio; a regra de sugestão continua existindo e só vale se o ADM enviar o fim", async () => {
+  const { app, adm, receber } = montar();
+  receber();
+  const post = (u: string, payload: object = {}) => app.inject({ method: "POST", url: u, headers: adm, payload });
+  await post("/adm/contratos/CTR-002/assinaturas-completas");
+  const antes = (await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/acompanhamento", headers: adm })).json();
+  assert.equal(antes.fimVigencia, null);
+  assert.equal(await sugerirFimDaVigencia({ cronograma: [{ n: 6, data: "15/03/2027" }], clausulas: [] } as never), "2029-09-15", "a regra de sugestão continua existindo");
+  assert.equal((await post("/adm/contratos/CTR-002/acompanhamento/gerar")).statusCode, 201);
+  assert.equal(((await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/acompanhamento", headers: adm })).json()).fimVigencia, null);
+});

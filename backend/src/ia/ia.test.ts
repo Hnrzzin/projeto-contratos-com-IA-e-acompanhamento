@@ -130,3 +130,9 @@ test("importação: datas incoerentes geram aviso (sem recusar nem corrigir); da
   assert.ok(r.avisos!.some((x) => /depois do início/.test(x)) && r.avisos!.some((x) => /passa de 10 anos/.test(x)) && r.avisos!.some((x) => /1 etapa com data está fora/.test(x)));
   assert.ok(validarImportacao({ ...base, vigenciaFim: "2026-02-01" }).avisos!.some((x) => /mesmo dia/.test(x)));
 });
+
+test("T-101: importação sem fim da vigência não gera aviso de coerência", () => {
+  const r = validarImportacao({ titulo: "Fictício", assinadoEm: "2026-11-30", vigenciaInicio: "2026-12-01" });
+  assert.equal(r.vigenciaFim, undefined);
+  assert.deepEqual(r.avisos ?? [], []);
+});

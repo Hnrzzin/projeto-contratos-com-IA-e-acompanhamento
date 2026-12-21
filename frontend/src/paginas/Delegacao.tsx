@@ -423,7 +423,7 @@ export function Delegacao({ codigo, vigenciaAte, aoMudar, abrir, revisao = 0 }: 
   const { dados, erro } = useDados<Dados>(`${base}/acompanhamento`, versao + revisao);
   const [falha, setFalha] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [fimVigencia, setFimVigencia] = useState<string | null>(null); // null = ainda não mexido: vale a sugestão
+  const [fimVigencia, setFimVigencia] = useState<string | null>(null); // null = ainda não mexido: o campo de montagem fica vazio (a sugestão só entra pelo botão "Usar sugestão")
   const [faltou, setFaltou] = useState<string[]>([]);
   const [params] = useSearchParams();
   const destaque = params.get("etapa");
@@ -468,11 +468,18 @@ export function Delegacao({ codigo, vigenciaAte, aoMudar, abrir, revisao = 0 }: 
         <p className="text-[13px] text-nv-ink">{`Assinaturas confirmadas em ${dataCurta(dados.confirmadaEm)}. O acompanhamento usa só as datas lidas do contrato na prévia; o fluxo mensal não entra sozinho.`}</p>
         <label className="flex flex-col gap-1 text-[12px] font-semibold text-nv-ink">
           Fim da vigência
-          <input type="date" className={`${campoTxt} w-fit text-[13px]`} value={fimVigencia ?? dados.sugestaoFim ?? ""} onChange={(e) => setFimVigencia(e.target.value)} />
+          <input type="date" className={`${campoTxt} w-fit text-[13px]`} value={fimVigencia ?? ""} onChange={(e) => setFimVigencia(e.target.value)} />
         </label>
-        <p className="text-[11px] text-nv-muted">{dados.sugestaoFim ? "Sugestão, confira: entrega do Módulo 6 + 30 meses." : "Sem sugestão: o contrato não tem Módulo 6. Preencha o fim da vigência se souber; sem ele, não haverá aviso de fim de vigência."}</p>
+        {dados.sugestaoFim ? (
+          <p className="flex flex-wrap items-center gap-2 text-[11px] text-nv-muted">
+            {`Sugerido: ${dia(dados.sugestaoFim)}, conferir (entrega do Módulo 6 + 30 meses).`}
+            <button type="button" disabled={ocupado || fimVigencia === dados.sugestaoFim} onClick={() => setFimVigencia(dados.sugestaoFim ?? null)} className={`${BOTAO.linkPequeno} disabled:cursor-not-allowed disabled:opacity-50`}>Usar sugestão</button>
+          </p>
+        ) : (
+          <p className="text-[11px] text-nv-muted">O campo pode ficar em branco. Preencha só se souber o fim da vigência.</p>
+        )}
         <Botao2 primario desabilitado={ocupado} onClick={() => void agir(async () => {
-          const r = await chamar<{ faltou: string[] }>(`${base}/acompanhamento/gerar`, { metodo: "POST", corpo: { fimVigencia: (fimVigencia ?? dados.sugestaoFim) || undefined } });
+          const r = await chamar<{ faltou: string[] }>(`${base}/acompanhamento/gerar`, { metodo: "POST", corpo: { fimVigencia: fimVigencia || undefined } });
           setFaltou(r.faltou);
         })}>Montar acompanhamento</Botao2>
         {erroBloco}

@@ -48,6 +48,8 @@ export function ImportarContrato() {
   const [assinadoEm, setAssinadoEm] = useState("");
   const [vigenciaInicio, setVigenciaInicio] = useState("");
   const [vigenciaFim, setVigenciaFim] = useState("");
+  // D-142: o fim da vigência pode ficar vazio; a data que a IA propõe é só sugestão e entra no campo apenas pelo botão "Usar sugestão".
+  const [fimSugerido, setFimSugerido] = useState("");
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [falha, setFalha] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -83,13 +85,13 @@ export function ImportarContrato() {
       if (r.codigoReferencia) { setCodigoReferencia(r.codigoReferencia); novos.add("codigo"); }
       if (r.assinadoEm) { setAssinadoEm(r.assinadoEm); novos.add("assinadoEm"); }
       if (r.vigenciaInicio) { setVigenciaInicio(r.vigenciaInicio); novos.add("vigenciaInicio"); }
-      if (r.vigenciaFim) { setVigenciaFim(r.vigenciaFim); novos.add("vigenciaFim"); }
+      setFimSugerido(r.vigenciaFim ?? "");
       setSugeridos(novos);
       setAlertasIa(r.avisos ?? []);
       if (r.etapas?.length) setMensais(r.etapas.map((e) => ({ nome: e.nome, dia: e.dia, tipo: e.tipo })));
       if (r.etapasPontuais?.length) setPontuais(r.etapasPontuais.map((e) => ({ nome: e.nome, data: e.data, tipo: e.tipo, modulo: e.modulo ?? "", concluida: false })));
       const achouEtapas = !!(r.etapas?.length || r.etapasPontuais?.length);
-      setAvisoIa(novos.size === 0 && !achouEtapas ? "A IA não encontrou dados no PDF. Preencha à mão." : `Campos e etapas preenchidos pela IA estão na tela. Confira tudo antes de cadastrar${achouEtapas ? ": ajuste, remova ou marque como já concluída cada etapa (seção 3)" : ""}.`);
+      setAvisoIa(novos.size === 0 && !achouEtapas && !r.vigenciaFim ? "A IA não encontrou dados no PDF. Preencha à mão." : `Campos e etapas preenchidos pela IA estão na tela. Confira tudo antes de cadastrar${achouEtapas ? ": ajuste, remova ou marque como já concluída cada etapa (seção 3)" : ""}.`);
     } catch (e) {
       setFalha((e as ErroApi).message);
     } finally {
@@ -102,9 +104,10 @@ export function ImportarContrato() {
     if (!titulo.trim()) return "Informe o título do contrato.";
     if (!empresa.trim()) return "Informe a empresa contratante.";
     if (!assinadoEm) return "Informe a data de assinatura.";
-    if (!vigenciaInicio || !vigenciaFim) return "Informe o início e o fim da vigência.";
-    if (vigenciaFim < vigenciaInicio) return "O fim da vigência não pode ser antes do início.";
+    if (!vigenciaInicio) return "Informe o início da vigência.";
+    if (vigenciaFim && vigenciaFim < vigenciaInicio) return "O fim da vigência não pode ser antes do início.";
     if (!arquivo && !criado) return "Anexe o PDF do contrato assinado.";
+    if (mensais.length > 0 && !vigenciaFim) return "Para criar etapas mensais aqui, informe o fim da vigência. Sem data final, crie as etapas recorrentes no detalhe do contrato.";
     if (mensais.some((e) => !e.nome.trim() || !(e.dia >= 1 && e.dia <= 28))) return "Etapa mensal: informe o nome e o dia (1 a 28).";
     if (pontuais.some((e) => !e.nome.trim() || !e.data)) return "Etapa com data: informe o nome e a data.";
     return "";
@@ -123,13 +126,13 @@ export function ImportarContrato() {
       // Etapa mensal repete no máximo 60 vezes: avisa antes de cadastrar, para nada sumir em silêncio.
       const [ai = 0, mi = 0] = (iniciarEm || vigenciaInicio).split("-").map(Number);
       const [af = 0, mf = 0] = vigenciaFim.split("-").map(Number);
-      if (!criado && mensais.length > 0 && (af - ai) * 12 + (mf - mi) + 1 > 60 && !window.confirm("A vigência passa de 60 meses: as etapas mensais serão criadas só para os primeiros 60. Continuar?")) return;
+      if (!criado && mensais.length > 0 && vigenciaFim && (af - ai) * 12 + (mf - mi) + 1 > 60 && !window.confirm("A vigência passa de 60 meses: as etapas mensais serão criadas só para os primeiros 60. Continuar?")) return;
       let codigo = criado;
       if (!codigo) {
         const r = await chamar<{ codigo: string }>("/adm/importacoes", {
           metodo: "POST",
           corpo: {
-            titulo, empresa, perfilId: perfilId || undefined, iniciarEm: iniciarEm || undefined, codigoReferencia: codigoReferencia || undefined, assinadoEm, vigenciaInicio, vigenciaFim,
+            titulo, empresa, perfilId: perfilId || undefined, iniciarEm: iniciarEm || undefined, codigoReferencia: codigoReferencia || undefined, assinadoEm, vigenciaInicio, vigenciaFim: vigenciaFim || undefined,
             etapas: mensais.map((e) => ({ nome: e.nome.trim(), dia: e.dia, tipo: e.tipo })),
             pontuais: pontuais.map((e) => ({ nome: e.nome.trim(), data: e.data, tipo: e.tipo, modulo: e.modulo.trim() || undefined, concluida: e.concluida })),
           },
@@ -194,8 +197,14 @@ export function ImportarContrato() {
             <Rotulo texto="Início da vigência *" sugerido={sugeridos.has("vigenciaInicio")}>
               <input type="date" className={campo} value={vigenciaInicio} onChange={(e) => { setVigenciaInicio(e.target.value); limpa("vigenciaInicio"); }} />
             </Rotulo>
-            <Rotulo texto="Fim da vigência *" sugerido={sugeridos.has("vigenciaFim")}>
-              <input type="date" className={campo} value={vigenciaFim} onChange={(e) => { setVigenciaFim(e.target.value); limpa("vigenciaFim"); }} />
+            <Rotulo texto="Fim da vigência" dica="Pode ficar em branco (contrato sem data final).">
+              <input type="date" className={campo} value={vigenciaFim} onChange={(e) => setVigenciaFim(e.target.value)} />
+              {fimSugerido && (
+                <span className="flex flex-wrap items-center gap-2 text-[11px] font-normal text-nv-muted">
+                  {`Sugerido: ${fimSugerido.split("-").reverse().join("/")}, conferir.`}
+                  <button type="button" disabled={vigenciaFim === fimSugerido} onClick={() => setVigenciaFim(fimSugerido)} className={`${BOTAO.linkPequeno} disabled:cursor-not-allowed disabled:opacity-50`}>Usar sugestão</button>
+                </span>
+              )}
             </Rotulo>
           </div>
         </fieldset>

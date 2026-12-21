@@ -27,7 +27,8 @@ export interface PedidoImportacao {
   codigoReferencia: string | null;
   assinadoEm: string;
   vigenciaInicio: string;
-  vigenciaFim: string;
+  /** D-142: pode ficar vazio (contrato sem data final); o ADM preenche depois, se quiser. */
+  vigenciaFim: string | null;
   iniciarEm: string; // AAAA-MM
   /** Perfil da Novale que é a CONTRATADA (opcional). */
   perfilId: string | null;
@@ -61,17 +62,21 @@ export function validarPedido(b: unknown, agora: number): PedidoImportacao {
   const empresa = texto(x.empresa, "a empresa", 200)!;
   const codigoReferencia = texto(x.codigoReferencia, "o código do contrato", 60, false);
   const datas = { assinadoEm: x.assinadoEm, vigenciaInicio: x.vigenciaInicio, vigenciaFim: x.vigenciaFim } as Record<string, unknown>;
-  for (const [k, rot] of [["assinadoEm", "a data de assinatura"], ["vigenciaInicio", "o início da vigência"], ["vigenciaFim", "o fim da vigência"]] as const) {
+  for (const [k, rot] of [["assinadoEm", "a data de assinatura"], ["vigenciaInicio", "o início da vigência"]] as const) {
     if (typeof datas[k] !== "string" || !dataValida(datas[k] as string)) throw new ErroDominio(`Informe ${rot} (AAAA-MM-DD).`, 422);
   }
-  const { assinadoEm, vigenciaInicio, vigenciaFim } = datas as Record<string, string>;
-  if (vigenciaFim! < vigenciaInicio!) throw new ErroDominio("O fim da vigência não pode ser antes do início.", 422);
+  const { assinadoEm, vigenciaInicio } = datas as Record<string, string>;
+  // Fim da vigência é opcional: vazio vira null e nada é calculado no lugar (D-142). Se vier, tem de ser uma data válida.
+  const fimBruto = datas.vigenciaFim;
+  const vigenciaFim = fimBruto === undefined || fimBruto === null || fimBruto === "" ? null : fimBruto;
+  if (vigenciaFim !== null && (typeof vigenciaFim !== "string" || !dataValida(vigenciaFim))) throw new ErroDominio("Informe o fim da vigência (AAAA-MM-DD) ou deixe em branco.", 422);
+  if (vigenciaFim !== null && vigenciaFim < vigenciaInicio!) throw new ErroDominio("O fim da vigência não pode ser antes do início.", 422);
 
   const d = new Date(diaDeNegocio(agora));
   const padrao = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 7);
   const iniciarEm = x.iniciarEm === undefined || x.iniciarEm === "" ? padrao : x.iniciarEm;
   if (typeof iniciarEm !== "string" || !MES.test(iniciarEm)) throw new ErroDominio("Informe o mês de início (AAAA-MM).", 422);
-  if (iniciarEm > vigenciaFim!.slice(0, 7)) throw new ErroDominio("O mês de início é depois do fim da vigência.", 422);
+  if (vigenciaFim !== null && iniciarEm > vigenciaFim.slice(0, 7)) throw new ErroDominio("O mês de início é depois do fim da vigência.", 422);
 
   // As etapas recorrentes agora são montadas no detalhe do contrato; aqui são opcionais (compatível com o modelo antigo).
   const brutas = x.etapas === undefined || x.etapas === null ? [] : x.etapas;
@@ -98,6 +103,7 @@ export function validarPedido(b: unknown, agora: number): PedidoImportacao {
   });
   const perfilId = x.perfilId === undefined || x.perfilId === null || x.perfilId === "" ? null : x.perfilId;
   if (perfilId !== null && (typeof perfilId !== "string" || !UUID.test(perfilId))) throw new ErroDominio(PERFIL_INVALIDO, 422);
+  if (vigenciaFim === null && etapas.length > 0) throw new ErroDominio("Para criar etapas mensais aqui, informe o fim da vigência. Sem data final, crie as etapas recorrentes no detalhe do contrato.", 422);
   return { titulo, empresa, codigoReferencia, assinadoEm, vigenciaInicio, vigenciaFim, iniciarEm, perfilId, etapas, pontuais };
 }
 
@@ -117,13 +123,15 @@ export function modulosDasPontuais(p: PedidoImportacao, primeiro: number): Modul
 
 /** Monta o módulo recorrente mensal: do mês de início até o mês do fim da vigência (no máximo 60 repetições). */
 export function etapasDoModelo(p: PedidoImportacao): EtapaNova[] {
+  if (p.vigenciaFim === null) return []; // sem data final não há onde parar a repetição; a validação já recusa etapas mensais nesse caso
+  const fim = p.vigenciaFim;
   const [ai, mi] = p.iniciarEm.split("-").map(Number) as [number, number];
-  const [af, mf] = p.vigenciaFim.split("-").map(Number) as [number, number];
+  const [af, mf] = fim.split("-").map(Number) as [number, number];
   const meses = Math.min(MAX_REPETICOES, (af - ai) * 12 + (mf - mi) + 1);
   return p.etapas.map((e) => {
     const dd = String(e.dia).padStart(2, "0");
     const ultimo = new Date(Date.UTC(ai, mi - 1 + meses - 1, e.dia)).toISOString().slice(0, 10);
-    return { nome: e.nome, tipo: e.tipo, prazo: `${p.iniciarEm}-${dd}`, recorrencia: "mensal", ate: ultimo < p.vigenciaFim ? ultimo : p.vigenciaFim, ...(e.responsavel ? { responsavelNome: e.responsavel } : {}) };
+    return { nome: e.nome, tipo: e.tipo, prazo: `${p.iniciarEm}-${dd}`, recorrencia: "mensal", ate: ultimo < fim ? ultimo : fim, ...(e.responsavel ? { responsavelNome: e.responsavel } : {}) };
   });
 }
 
@@ -177,7 +185,7 @@ export function registrarRotasImportacao(
         elaboracao: "Aprovada internamente",
         assinatura: "Assinada",
         vigencia: "Vigente internamente",
-        vigenciaAte: p.vigenciaFim,
+        ...(p.vigenciaFim ? { vigenciaAte: p.vigenciaFim } : {}),
         origem: "importado",
         ...(p.codigoReferencia ? { codigoReferencia: p.codigoReferencia } : {}),
         assinadoEm: p.assinadoEm,
