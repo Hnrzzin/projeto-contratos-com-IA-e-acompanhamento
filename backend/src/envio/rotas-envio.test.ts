@@ -52,7 +52,7 @@ function montar(opcoes: { falhaArmazenamento?: boolean; servico?: ServicoDados }
       return {
         pdf: p ? { nome: p.nome, versao: p.versao, em: new Date(agora).toISOString() } : null,
         link: l ? { id: l.id, expiraEm: l.expiraEm, revogadoEm: l.revogadoEm, desativadoEm: l.desativadoEm } : null,
-        assinado: a ? { nome: a.nome, versao: a.versao, em: new Date(agora).toISOString(), hash: a.hash } : null,
+        assinado: a ? { nome: a.nome, versao: a.versao, em: new Date(agora).toISOString(), hash: a.hash, recebidoEm: new Date(agora).toISOString(), ip: "203.0.113.9" } : null,
       };
     },
     async registrarVersaoPdf(_c, caminho, hash, nome) { const versao = pdfs.length + 1; pdfs.push({ versao, caminho, nome, hash }); return versao; },
@@ -159,6 +159,8 @@ test("fluxo completo: PDF → link → empresa baixa e envia → ADM vê e baixa
   const e2 = (await estado("CTR-002")).json();
   assert.equal(e2.link.estado, "usado");
   assert.equal(e2.assinado.nome, "assinado.pdf");
+  assert.equal(e2.assinado.ip, "203.0.113.9", "comprovante: IP do recebimento chega ao ADM");
+  assert.ok(e2.assinado.recebidoEm && e2.assinado.hash, "comprovante: data/hora e hash");
   const dl = await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/assinado", headers: h });
   assert.equal(dl.statusCode, 200);
   assert.match(dl.json().url, /assinado\/[0-9a-f-]{36}\.pdf/);

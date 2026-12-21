@@ -80,10 +80,12 @@ export function criarRepositorioEnvio(cfg: Config, f: typeof fetch = fetch): Rep
       return "ok";
     },
     async dados(contratoId): Promise<DadosEnvio> {
-      const [pdfs, links, assin] = await Promise.all([
+      const [pdfs, links, assin, recebimento] = await Promise.all([
         ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.contrato_pdf&select=nome,documento_versoes(versao,criado_em)&order=criado_em.asc,id.asc&limit=1`, "consultar o PDF"),
         ler(`/links_empresa?contrato_id=eq.${q(contratoId)}&order=criado_em.desc&limit=1&select=id,expira_em,revogado_em,desativado_em`, "consultar o link"),
         ler(`/documentos?contrato_id=eq.${q(contratoId)}&tipo=eq.assinado&select=nome,documento_versoes(versao,criado_em,hash_sha256)&order=criado_em.asc,id.asc&limit=1`, "consultar o assinado"),
+        // Comprovante: data/hora e IP do evento de recebimento, só dos links deste contrato.
+        ler(`/registro_acessos?evento=eq.assinado_recebido&links_empresa.contrato_id=eq.${q(contratoId)}&select=ip,criado_em,links_empresa!inner(contrato_id)&order=criado_em.desc&limit=1`, "consultar o recebimento"),
       ]);
       const ultima = (d: any) => (d?.documento_versoes ?? []).sort((a: any, b: any) => b.versao - a.versao)[0];
       const vp = ultima(pdfs[0]);
@@ -92,7 +94,7 @@ export function criarRepositorioEnvio(cfg: Config, f: typeof fetch = fetch): Rep
       return {
         pdf: vp ? { nome: pdfs[0].nome, versao: vp.versao, em: vp.criado_em } : null,
         link: l ? { id: l.id, expiraEm: l.expira_em, revogadoEm: l.revogado_em, desativadoEm: l.desativado_em } : null,
-        assinado: va ? { nome: assin[0].nome, versao: va.versao, em: va.criado_em, hash: va.hash_sha256 ?? null } : null,
+        assinado: va ? { nome: assin[0].nome, versao: va.versao, em: va.criado_em, hash: va.hash_sha256 ?? null, recebidoEm: recebimento[0]?.criado_em ?? null, ip: recebimento[0]?.ip ?? null } : null,
       };
     },
     async recebidos() {

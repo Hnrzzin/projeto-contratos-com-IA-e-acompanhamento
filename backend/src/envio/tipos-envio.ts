@@ -12,7 +12,8 @@ export interface Espelho {
 export interface DadosEnvio {
   pdf: { nome: string; versao: number; em: string } | null;
   link: { id: string; expiraEm: string; revogadoEm: string | null; desativadoEm: string | null } | null;
-  assinado: { nome: string; versao: number; em: string; hash: string | null } | null;
+  /** `recebidoEm` e `ip`: o registro do recebimento pelo link da empresa (null se o arquivo entrou por outro caminho, como a importação). */
+  assinado: { nome: string; versao: number; em: string; hash: string | null; recebidoEm?: string | null; ip?: string | null } | null;
 }
 
 /** Perfil da Novale (um dos CNPJs do grupo) escolhido para assinar o contrato. */

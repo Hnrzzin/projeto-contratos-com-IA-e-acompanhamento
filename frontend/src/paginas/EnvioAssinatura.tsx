@@ -7,7 +7,7 @@ type Envio = {
   podeEnviar: boolean;
   pdf: { nome: string; versao: number; em: string } | null;
   link: { id: string; estado: "ativo" | "vencido" | "revogado" | "usado"; expiraEm: string } | null;
-  assinado: { nome: string; versao: number; em: string } | null;
+  assinado: { nome: string; versao: number; em: string; hash?: string | null; recebidoEm?: string | null; ip?: string | null } | null;
 };
 
 const ESTADO = {
@@ -169,6 +169,16 @@ export function EnvioAssinatura({ codigo }: { codigo: string }) {
         {dados.assinado ? (
           <>
             <p className="inline-flex items-center gap-2 text-[13px] font-semibold text-nv-ink"><ShieldCheck size={15} className="text-nv-ok-fg" />{`${dados.assinado.nome} · recebido em ${data(dados.assinado.em)}`}</p>
+            <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 rounded-[8px] border border-nv-line bg-nv-step-off px-3 py-2 text-[12px] text-nv-ink" aria-label="Comprovante de recebimento">
+              <dt className="font-semibold">Comprovante</dt>
+              <dd className="m-0">{dados.assinado.recebidoEm ? "Recebido pelo link da empresa" : "Arquivo anexado pela Novale (sem link da empresa)"}</dd>
+              <dt className="font-semibold">Data e hora</dt>
+              <dd className="m-0">{data(dados.assinado.recebidoEm ?? dados.assinado.em)}</dd>
+              {dados.assinado.ip && (<><dt className="font-semibold">IP de origem</dt><dd className="m-0">{dados.assinado.ip}</dd></>)}
+              <dt className="font-semibold">Versão</dt>
+              <dd className="m-0">{dados.assinado.versao}</dd>
+              {dados.assinado.hash && (<><dt className="font-semibold">SHA-256</dt><dd className="m-0 break-all font-mono text-[11px]">{dados.assinado.hash}</dd></>)}
+            </dl>
             <Botao2 onClick={() => void baixar()} desabilitado={ocupado}><Download size={14} />Baixar assinado</Botao2>
           </>
         ) : (
