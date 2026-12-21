@@ -265,3 +265,18 @@ test("aceite do módulo: a observação escrita (aparada) fica registrada e apar
   const m = ((await app.inject({ method: "GET", url: "/adm/acompanhamento", headers: h("tok-adm") })).json() as { modulos: ModuloAceite[] }).modulos[0]!;
   assert.equal(m.observacao, "aceito por e-mail em 21/12");
 });
+
+test("Melhoria 3: exclusão em lote apaga só as concluídas, conta as ignoradas, valida a lista e exige ADM", async () => {
+  const { app, h, etapas } = comConcluidaAntiga();
+  const url = "/adm/etapas-concluidas/excluir";
+  const post = (payload: unknown, headers?: { authorization: string }) => app.inject({ method: "POST", url, headers, payload: payload as object });
+  assert.equal((await post({ ids: [E1] })).statusCode, 401);
+  assert.equal((await post({ ids: [E1] }, h("tok-a"))).statusCode, 403);
+  for (const ruim of [{}, { ids: [] }, { ids: ["nao-e-uuid"] }, { ids: [5] }, { ids: Array(201).fill(E1) }]) assert.equal((await post(ruim, h("tok-adm"))).statusCode, 422);
+  assert.ok(etapas.has(E1));
+  const r = await post({ ids: [E1, E1, E2, "33333333-3333-4333-8333-333333333333"] }, h("tok-adm"));
+  assert.equal(r.statusCode, 200);
+  assert.deepEqual(r.json(), { excluidas: 1, ignoradas: 2 }); // E1 (uma vez), E2 aberta e inexistente ignoradas
+  assert.ok(!etapas.has(E1));
+  assert.ok(etapas.has(E2), "etapa aberta continua guardada");
+});

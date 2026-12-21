@@ -69,6 +69,16 @@ export function registrarRotasGestao(app: FastifyInstance, dep: DependenciasGest
     return { etapas: await repo.concluidas(corteDeOcultacao()) };
   });
 
+  // Melhoria 3: exclusão em lote. Cada etapa é uma transação própria (função da migração 13); a que não for concluída é ignorada e contada.
+  app.post("/adm/etapas-concluidas/excluir", async (req) => {
+    await exigir(req, "adm");
+    const ids = (req.body as { ids?: unknown } | null | undefined)?.ids;
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 200 || !ids.every((i) => typeof i === "string" && UUID.test(i))) throw new ErroDominio("Escolha de 1 a 200 etapas.", 422);
+    let excluidas = 0;
+    for (const id of new Set(ids as string[])) if ((await repo.excluirConcluida(id)) === "ok") excluidas++;
+    return { excluidas, ignoradas: new Set(ids).size - excluidas };
+  });
+
   // D-112: só concluída; qualquer outra etapa é recusada aqui, não só escondida na tela.
   app.delete<{ Params: { id: string } }>("/adm/etapas-concluidas/:id", async (req, resposta) => {
     await exigir(req, "adm");
