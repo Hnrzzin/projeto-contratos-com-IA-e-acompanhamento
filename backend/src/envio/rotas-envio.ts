@@ -172,6 +172,22 @@ export function registrarRotasEnvio(
     return { codigos: [...new Set(meus.map((r) => r.codigo))] };
   });
 
+  // Aviso do sino: a empresa enviou o assinado e o ADM ainda não confirmou. Mesma regra do rótulo "Assinatura recebida, aguardando confirmação".
+  app.get("/adm/avisos-assinatura", async (req) => {
+    await exigirAdm(req);
+    const [recebidos, contratos] = await Promise.all([repo.recebidos(), banco.listarContratos()]);
+    const aguardando = contratos.filter(
+      (c) =>
+        c.origem !== "importado" && c.elaboracao === "Aprovada internamente" && !["Enviada", "Parcialmente assinada", "Assinada", "Formalizada"].includes(c.assinatura ?? "") &&
+        recebidos.some((r) => r.codigo === c.codigo && (!c.espelhoId || c.espelhoId === r.id)),
+    );
+    return aguardando.map((c) => ({
+      contrato: c.codigo,
+      titulo: c.titulo,
+      mensagem: `${c.empresa} enviou o contrato assinado. Confira e confirme; depois já pode delegar as etapas à equipe.`,
+    }));
+  });
+
   app.get<{ Params: { codigo: string } }>("/adm/contratos/:codigo/envio", async (req) => {
     await exigirAdm(req);
     const c = await contratoDaElaboracao(req.params.codigo);

@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, Clock, Megaphone, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Bell, CalendarClock, Clock, FileCheck, Megaphone, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { chamar } from "../api/backend";
@@ -19,10 +19,14 @@ export type AvisoSino = {
   mensagem: string;
 };
 
+/** Item do sino: o aviso de prazo mais o de assinatura recebida (só ADM; não entra na tela "Hoje"). */
+type ItemSino = Omit<AvisoSino, "tipo"> & { tipo: AvisoSino["tipo"] | "assinatura" };
+
 const MAXIMO = 8;
 const INTERVALO_MS = 60_000;
 
-const VISUAL: Record<AvisoSino["tipo"], { icone: LucideIcon; rotulo: string; classe: string }> = {
+const VISUAL: Record<ItemSino["tipo"], { icone: LucideIcon; rotulo: string; classe: string }> = {
+  assinatura: { icone: FileCheck, rotulo: "Assinatura recebida", classe: "bg-nv-ok-bg text-nv-ok-fg" },
   atrasada: { icone: TriangleAlert, rotulo: "Atrasada", classe: "bg-nv-rej-bg text-nv-rej-fg" },
   hoje: { icone: Clock, rotulo: "Vence hoje", classe: "bg-nv-pend-bg text-nv-pend-fg" },
   proxima: { icone: CalendarClock, rotulo: "Em breve", classe: "bg-nv-arq-bg text-nv-arq-fg" },
@@ -32,13 +36,13 @@ export const textoContagem = (n: number) => (n === 1 ? "1 aviso pendente" : `${n
 export const rotuloBolinha = (n: number) => (n > 99 ? "99+" : String(n));
 
 /** Atrasadas, vencem hoje, faltam N dias; dentro de cada grupo, pelo prazo mais próximo. */
-export function ordenarAvisos(lista: AvisoSino[]): AvisoSino[] {
-  const ordem = { atrasada: 0, hoje: 1, proxima: 2 } as const;
+export function ordenarAvisos<T extends ItemSino>(lista: T[]): T[] {
+  const ordem = { assinatura: -1, atrasada: 0, hoje: 1, proxima: 2 } as const;
   return [...lista].sort((a, b) => ordem[a.tipo] - ordem[b.tipo] || a.prazo.localeCompare(b.prazo));
 }
 
 export function Sino({ adm }: { adm: boolean }) {
-  const [avisos, setAvisos] = useState<AvisoSino[] | null>(null);
+  const [avisos, setAvisos] = useState<ItemSino[] | null>(null);
   const [falhou, setFalhou] = useState(false);
   const [aberto, setAberto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
@@ -48,13 +52,18 @@ export function Sino({ adm }: { adm: boolean }) {
   const rota = adm ? "/adm/avisos" : "/funcionario/avisos";
 
   const carregar = useCallback(() => {
-    chamar<AvisoSino[]>(rota)
-      .then((d) => {
-        setAvisos(ordenarAvisos(d));
+    // Só o ADM recebe o aviso de assinatura; se esse pedido falhar, os avisos de prazo continuam valendo.
+    const assinaturas = adm
+      ? chamar<{ contrato: string; titulo: string; mensagem: string }[]>("/adm/avisos-assinatura").catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([chamar<AvisoSino[]>(rota), assinaturas])
+      .then(([d, ass]) => {
+        const deAssinatura: ItemSino[] = ass.map((a) => ({ etapaId: `assinatura-${a.contrato}`, contrato: a.contrato, titulo: a.titulo, tipo: "assinatura", dias: 0, prazo: "", etapaTipo: "externa", mensagem: a.mensagem }));
+        setAvisos(ordenarAvisos([...deAssinatura, ...d]));
         setFalhou(false);
       })
       .catch(() => setFalhou(true));
-  }, [rota]);
+  }, [rota, adm]);
 
   useEffect(() => {
     carregar();
@@ -86,8 +95,9 @@ export function Sino({ adm }: { adm: boolean }) {
     setAberto(false);
     if (devolverFoco) botao.current?.focus();
   };
-  const abrirItem = (a: AvisoSino) => {
+  const abrirItem = (a: ItemSino) => {
     fechar(false);
+    if (a.tipo === "assinatura") return ir(`/contratos/${encodeURIComponent(a.contrato)}`);
     ir(adm ? `/contratos/${encodeURIComponent(a.contrato)}?etapa=${encodeURIComponent(a.etapaId)}` : `/funcionario/etapa/${encodeURIComponent(a.etapaId)}`);
   };
   const verTodos = () => {

@@ -336,6 +336,22 @@ test("assinaturas recebidas: o ADM vê os códigos dos contratos com arquivo ass
   assert.deepEqual((await app.inject({ method: "GET", url, headers: h })).json(), { codigos: ["CTR-002"] });
 });
 
+test("aviso do sino: assinatura recebida aparece para o ADM, com o nome da empresa, e some depois que a elaboração deixa de aguardar", async () => {
+  const { app, h, pdf, link } = montar();
+  const url = "/adm/avisos-assinatura";
+  assert.equal((await app.inject({ method: "GET", url })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url, headers: { authorization: "Bearer tok-func" } })).statusCode, 403);
+  assert.deepEqual((await app.inject({ method: "GET", url, headers: h })).json(), []);
+  await pdf("CTR-002");
+  const token = (await link("CTR-002")).json().caminho.replace("/empresa/", "") as string;
+  await app.inject({ method: "POST", url: `/empresa/${token}/assinado`, headers: { "content-type": "application/pdf" }, payload: PDF });
+  const lista = (await app.inject({ method: "GET", url, headers: h })).json() as { contrato: string; titulo: string; mensagem: string }[];
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0]!.contrato, "CTR-002");
+  assert.match(lista[0]!.mensagem, /enviou o contrato assinado/);
+  assert.match(lista[0]!.mensagem, /delegar as etapas/);
+});
+
 test("2.1: se a IA falhar nos dois modelos, resumo e PDF saem com dados locais, sem 502", async () => {
   const ia = criarProvedorOpenRouter({ chave: "falsa", modelos: ["um:free", "dois:free"] }, (async () => new Response("{}", { status: 500 })) as unknown as typeof fetch);
   const { app, h } = montar({ servico: criarServicoDados(ia) });
