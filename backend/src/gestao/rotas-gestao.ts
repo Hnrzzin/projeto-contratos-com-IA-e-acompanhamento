@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { CadastroAcesso, Papel } from "../auth/tipos-auth.js";
 import { tokenDaRequisicao } from "../auth/rotas-auth.js";
 import { ErroDominio } from "../tipos.js";
-import { DIAS_CONCLUIDA_VISIVEL, type DependenciasGestao } from "./tipos-gestao.js";
+import { DIAS_CONCLUIDA_VISIVEL, MAX_OBSERVACAO, type DependenciasGestao } from "./tipos-gestao.js";
 
 type Identificar = (req: FastifyRequest) => Promise<{ id: string; email: string; papel: Papel } | null>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,7 +37,12 @@ export function registrarRotasGestao(app: FastifyInstance, dep: DependenciasGest
   app.post<{ Params: { id: string } }>("/funcionario/etapas/:id/concluir", async (req, resposta) => {
     const fid = await funcionarioDaSessao(req);
     if (!UUID.test(req.params.id)) throw new ErroDominio("Etapa não encontrada.", 404);
-    const r = await repo.concluirEtapa(fid, req.params.id, tokenDaRequisicao(req) ?? "");
+    // D-113: observação opcional, validada antes de concluir (recusa não deixa a etapa meio feita).
+    const bruta = (req.body as { observacao?: unknown } | null | undefined)?.observacao;
+    if (bruta !== undefined && bruta !== null && typeof bruta !== "string") throw new ErroDominio("Observação inválida.", 422);
+    const observacao = typeof bruta === "string" ? bruta.trim() : "";
+    if (observacao.length > MAX_OBSERVACAO) throw new ErroDominio(`A observação aceita até ${MAX_OBSERVACAO} caracteres.`, 422);
+    const r = await repo.concluirEtapa(fid, req.params.id, tokenDaRequisicao(req) ?? "", observacao || undefined);
     if (r === "nao_encontrada") throw new ErroDominio("Etapa não encontrada.", 404); // igual para etapa de colega: não revela que existe
     if (r === "ja_concluida") throw new ErroDominio("Etapa já concluída.", 409);
     return resposta.status(204).send();

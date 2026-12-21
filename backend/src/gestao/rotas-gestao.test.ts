@@ -17,16 +17,18 @@ function montar() {
   const dono: Record<string, string> = { [E1]: "fA", [E2]: "fB" };
   const etapas = new Map([[E1, base(E1)], [E2, base(E2)]]);
   const concluidaEm = new Map<string, number>(); // quando cada etapa foi concluída
+  const observacoes = new Map<string, string>(); // D-113: observação do funcionário, uma por etapa
   const modulos: ModuloAceite[] = [{ id: M1, contrato: "CTR-001", modulo: "Módulo 1 · X", aceito: false }];
   const repo: RepositorioGestao = {
     async etapasDoFuncionario(f, corte) {
       return [...etapas.values()].filter((e) => dono[e.id] === f && !(e.concluida && corte && concluidaEm.get(e.id)! < corte.getTime()));
     },
-    async concluirEtapa(f, id) {
+    async concluirEtapa(f, id, _token, observacao) {
       if (dono[id] !== f) return "nao_encontrada";
       const e = etapas.get(id)!;
       if (e.concluida) return "ja_concluida";
       e.concluida = true;
+      if (observacao) observacoes.set(id, observacao);
       concluidaEm.set(id, AGORA);
       return "ok";
     },
@@ -61,7 +63,7 @@ function montar() {
   } as unknown as CadastroAcesso;
   const app = criarApp(criarBancoSimulado(), false, { gateway, cadastro }, undefined, { repositorio: repo, agora: () => AGORA });
   const h = (t: string) => ({ authorization: `Bearer ${t}` });
-  return { app, h, etapas, modulos, concluidaEm };
+  return { app, h, etapas, modulos, concluidaEm, observacoes };
 }
 
 test("funcionário vê só as próprias etapas, sem valores nem campos extras", async () => {
@@ -182,4 +184,66 @@ test("T-077: funcionário não exclui nem lista concluídas do painel do ADM; se
     assert.equal((await app.inject({ method: m, url: u, headers: h("tok-a") })).statusCode, 403, u);
   }
   assert.ok(etapas.has(E1));
+});
+
+// T-078 (D-113): observação opcional do funcionário ao concluir; uma só, sem edição, sem leitura por tela.
+const concluir = (m: ReturnType<typeof montar>, id: string, tok: string, corpo?: unknown) =>
+  m.app.inject({ method: "POST", url: `/funcionario/etapas/${id}/concluir`, headers: m.h(tok), ...(corpo === undefined ? {} : { payload: corpo as object }) });
+
+test("T-078: concluir sem observação continua funcionando e não grava nada", async () => {
+  const m = montar();
+  assert.equal((await concluir(m, E1, "tok-a")).statusCode, 204);
+  assert.equal(m.observacoes.size, 0);
+  const m2 = montar();
+  assert.equal((await concluir(m2, E1, "tok-a", { observacao: "   " })).statusCode, 204);
+  assert.equal(m2.observacoes.size, 0, "só espaços não é observação");
+});
+
+test("T-078: com texto, grava uma única observação (aparada)", async () => {
+  const m = montar();
+  assert.equal((await concluir(m, E1, "tok-a", { observacao: "  Feito com a equipe.  " })).statusCode, 204);
+  assert.deepEqual([...m.observacoes], [[E1, "Feito com a equipe."]]);
+});
+
+test("T-078: segunda chamada ao backend não altera nem acrescenta (409 e a primeira fica)", async () => {
+  const m = montar();
+  await concluir(m, E1, "tok-a", { observacao: "primeira" });
+  const r = await concluir(m, E1, "tok-a", { observacao: "trocada" });
+  assert.equal(r.statusCode, 409);
+  assert.deepEqual([...m.observacoes], [[E1, "primeira"]]);
+  // concluída sem observação e depois tentando acrescentar: também recusado
+  const m2 = montar();
+  await concluir(m2, E1, "tok-a");
+  assert.equal((await concluir(m2, E1, "tok-a", { observacao: "tarde demais" })).statusCode, 409);
+  assert.equal(m2.observacoes.size, 0);
+});
+
+test("T-078: observação inválida (longa demais ou não texto) é recusada com 422 e a etapa NÃO é concluída", async () => {
+  const m = montar();
+  assert.equal((await concluir(m, E1, "tok-a", { observacao: "x".repeat(1001) })).statusCode, 422);
+  assert.equal((await concluir(m, E1, "tok-a", { observacao: 123 })).statusCode, 422);
+  assert.equal((await concluir(m, E1, "tok-a", { observacao: { a: 1 } })).statusCode, 422);
+  assert.equal(m.etapas.get(E1)!.concluida, false);
+  assert.equal((await concluir(m, E1, "tok-a", { observacao: "x".repeat(1000) })).statusCode, 204, "1000 é aceito");
+});
+
+test("T-078: funcionário A não grava observação em etapa do B (404) e a etapa do B segue aberta", async () => {
+  const m = montar();
+  assert.equal((await concluir(m, E2, "tok-a", { observacao: "invasão" })).statusCode, 404);
+  assert.equal(m.etapas.get(E2)!.concluida, false);
+  assert.equal(m.observacoes.size, 0);
+});
+
+test("T-078: nenhuma rota do funcionário devolve observação, e ele não alcança as rotas do ADM", async () => {
+  const m = montar();
+  await concluir(m, E1, "tok-a", { observacao: "texto sigiloso do funcionario" });
+  const l = await m.app.inject({ method: "GET", url: "/funcionario/etapas", headers: m.h("tok-a") });
+  assert.ok(!JSON.stringify(l.json()).includes("sigiloso"));
+  assert.ok(!Object.keys((l.json() as Array<object>)[0]!).some((k) => /observ/i.test(k)));
+  for (const u of ["/adm/acompanhamento", "/adm/etapas-concluidas"]) {
+    assert.equal((await m.app.inject({ method: "GET", url: u, headers: m.h("tok-a") })).statusCode, 403, u);
+  }
+  // S-02 não aprovada: nem as rotas do ADM expõem a observação.
+  const adm = await m.app.inject({ method: "GET", url: "/adm/etapas-concluidas", headers: m.h("tok-adm") });
+  assert.ok(!JSON.stringify(adm.json()).includes("sigiloso"));
 });

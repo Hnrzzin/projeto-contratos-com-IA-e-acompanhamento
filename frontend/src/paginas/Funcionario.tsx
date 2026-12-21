@@ -35,8 +35,8 @@ export type EtapaApi = { id: string; contrato: string; modulo: string; etapa: st
 function useMinhas() {
   const [versao, setVersao] = useState(0);
   const { dados, erro } = useDados<EtapaApi[]>("/funcionario/etapas", versao);
-  const concluir = async (id: string) => {
-    await chamar(`/funcionario/etapas/${id}/concluir`, { metodo: "POST" });
+  const concluir = async (id: string, observacao?: string) => {
+    await chamar(`/funcionario/etapas/${id}/concluir`, { metodo: "POST", ...(observacao ? { corpo: { observacao } } : {}) });
     setVersao((v) => v + 1);
   };
   return { etapas: dados, erro, concluir };
@@ -126,6 +126,8 @@ export function DetalheEtapa() {
   const { id } = useParams();
   const { etapas, erro, concluir } = useMinhas();
   const [falha, setFalha] = useState("");
+  const [abrindo, setAbrindo] = useState(false); // painel da observação (D-113)
+  const [obs, setObs] = useState("");
   if (!etapas) return <Estado erro={erro} />;
   const e = etapas.find((x) => x.id === id);
   if (!e) return (
@@ -155,10 +157,23 @@ export function DetalheEtapa() {
       </section>
       {e.concluida ? (
         <Etiqueta cor="assinado">Etapa concluída</Etiqueta>
-      ) : (
-        <button type="button" onClick={() => concluir(e.id).catch((x: ErroApi) => setFalha(x.message))} className="w-fit rounded-[7px] bg-nv-primary px-4 py-2 text-[13px] font-semibold text-white hover:brightness-110">
+      ) : !abrindo ? (
+        <button type="button" onClick={() => setAbrindo(true)} className="w-fit rounded-[7px] bg-nv-primary px-4 py-2 text-[13px] font-semibold text-white hover:brightness-110">
           Concluir etapa
         </button>
+      ) : (
+        <section className="flex w-full max-w-[640px] flex-col gap-2 rounded-[11px] border border-nv-line bg-white p-[18px]">
+          <label htmlFor="obs-etapa" className="text-[12px] font-medium text-nv-muted">Observação (opcional). Depois de enviada, não pode ser alterada.</label>
+          <textarea id="obs-etapa" value={obs} onChange={(x) => setObs(x.target.value)} maxLength={1000} rows={4} className="rounded-[7px] border border-nv-line px-3 py-2 text-[13px] text-nv-ink" />
+          <div className="flex gap-2">
+            <button type="button" onClick={() => { setFalha(""); concluir(e.id, obs.trim()).catch((x: ErroApi) => setFalha(x.message)); }} className="w-fit rounded-[7px] bg-nv-primary px-4 py-2 text-[13px] font-semibold text-white hover:brightness-110">
+              Concluir etapa
+            </button>
+            <button type="button" onClick={() => { setAbrindo(false); setObs(""); setFalha(""); }} className="w-fit rounded-[7px] border border-nv-btn-line px-4 py-2 text-[13px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">
+              Cancelar
+            </button>
+          </div>
+        </section>
       )}
       {falha && <p role="alert" className="text-[12px] text-nv-rej-fg">{falha}</p>}
     </Pagina>

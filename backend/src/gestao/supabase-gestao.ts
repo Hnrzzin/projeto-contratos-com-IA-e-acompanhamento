@@ -53,7 +53,7 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
       const corte = ocultarConcluidasAntesDe?.getTime();
       return l.filter((a) => corte === undefined || !a.etapas.concluida || !a.etapas.concluida_em || Date.parse(a.etapas.concluida_em) >= corte).map((a) => paraEtapa(a.etapas));
     },
-    async concluirEtapa(funcionarioId, etapaId, tokenDoFuncionario) {
+    async concluirEtapa(funcionarioId, etapaId, tokenDoFuncionario, observacao) {
       const a = await ler<unknown[]>(`/atribuicoes?funcionario_id=eq.${q(funcionarioId)}&etapa_id=eq.${q(etapaId)}&select=etapa_id,etapas!inner(id)&etapas.arquivada_em=is.null`);
       if (a.length === 0) return "nao_encontrada";
       // Com a chave de serviço o gatilho de `etapas` falha (sem acesso ao schema privado), e seria o código, não o banco,
@@ -65,7 +65,13 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
         signal: AbortSignal.timeout(10_000),
       });
       if (!r.ok) throw new Error(`Falha ao concluir a etapa (HTTP ${r.status}).`);
-      return ((await r.json()) as unknown[]).length === 1 ? "ok" : "ja_concluida";
+      if (((await r.json()) as unknown[]).length !== 1) return "ja_concluida";
+      // Só quem de fato concluiu grava a observação; a chave primária (etapa_id) impede uma segunda.
+      if (observacao) {
+        const o = await rest("/etapa_observacao_funcionario", { method: "POST", body: JSON.stringify({ etapa_id: etapaId, funcionario_id: funcionarioId, texto: observacao }) });
+        if (!o.ok) throw new Error(`A etapa foi concluída, mas a observação não foi gravada (HTTP ${o.status}).`);
+      }
+      return "ok";
     },
     async acompanhamento() {
       const l = await lerTudo<{ etapas: LinhaEtapa; funcionarios: { nome: string } }>(ler, `/atribuicoes?select=${SELECT_ETAPA},funcionarios(nome)&${SO_ATIVOS}&order=etapa_id`);

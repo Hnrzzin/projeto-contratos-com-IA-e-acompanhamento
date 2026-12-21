@@ -14,6 +14,8 @@ Somente Postgres/Supabase (usam `auth.users`, RLS e funções do Supabase). Sepa
 9. `20261218000010_arquivamento_autoria.sql` (quem arquivou e quando; **só Contrato-Testes; produção aguarda autorização**; reversão em `reverter/20261218000010_reverter.sql`)
 10. `20261218000011_transacoes_e_unicidade.sql` (um documento por tipo, um link ativo por contrato e funções transacionais de acompanhamento; **só Contrato-Testes; produção aguarda autorização**; rodar antes `testes/duplicidades.sql`, só leitura; reversão em `reverter/20261218000011_reverter.sql`, sem perda de dados)
 
+11. `20261221000012_observacao_do_funcionario.sql` (tabela `etapa_observacao_funcionario`, T-078: observação única do funcionário, sem leitura por tela; **só Contrato-Testes; produção aguarda autorização**; reversão em `reverter/20261221000012_reverter.sql`, que apaga as observações)
+
 Testes SQL (só no projeto de testes): `testes/isolamento.sql` (termina em ROLLBACK; exige tabelas vazias) e `testes/isolamento-etapas.sql` (migrações 8 e 9; termina em ROLLBACK; banco populado).
 
 ## Reversão

@@ -30,6 +30,8 @@ export interface ContratoResumo {
 }
 
 export type ResultadoConclusao = "ok" | "nao_encontrada" | "ja_concluida";
+/** D-113: tamanho máximo da observação do funcionário (igual ao check do banco). */
+export const MAX_OBSERVACAO = 1000;
 export type ResultadoExclusao = "ok" | "nao_encontrada" | "nao_concluida";
 
 /** D-112 (provisório, S-03): a concluída some da tela do funcionário depois de 3 dias, contados de `concluida_em`. */
@@ -52,8 +54,9 @@ export interface RepositorioGestao {
   /** Só as etapas atribuídas a este funcionário. Concluída antes de `ocultarConcluidasAntesDe` não é devolvida (continua no banco). */
   etapasDoFuncionario(funcionarioId: string, ocultarConcluidasAntesDe?: Date): Promise<EtapaDoFuncionario[]>;
   /** Conclui só se a etapa estiver atribuída ao funcionário. A atualização usa a sessão do próprio funcionário:
-   *  RLS e gatilho do banco (D-58) é que decidem, e `concluida_em` é gravado pelo banco. */
-  concluirEtapa(funcionarioId: string, etapaId: string, tokenDoFuncionario: string): Promise<ResultadoConclusao>;
+   *  RLS e gatilho do banco (D-58) é que decidem, e `concluida_em` é gravado pelo banco.
+   *  `observacao` (D-113, opcional) só é gravada se esta chamada concluiu a etapa; não há outra forma de gravar ou alterar. */
+  concluirEtapa(funcionarioId: string, etapaId: string, tokenDoFuncionario: string, observacao?: string): Promise<ResultadoConclusao>;
   acompanhamento(): Promise<LinhaAcompanhamento[]>;
   modulos(): Promise<ModuloAceite[]>;
   /** D-72: aceite manual pelo ADM. false se o módulo não existe. */
