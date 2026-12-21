@@ -17,6 +17,8 @@ import type { DependenciasCadastros } from "./cadastros/tipos-cadastros.js";
 import type { DependenciasGestao } from "./gestao/tipos-gestao.js";
 import { extrairTexto, LIMITE_ARQUIVO_BYTES } from "./documentos/extrair-texto.js";
 import { montarMinuta, responderAssistente } from "./respostas-ia.js";
+import { conferir } from "./conferencia/conferir.js";
+import type { FontesConferencia } from "./conferencia/supabase-conferencia.js";
 import { ErroDominio, type Mensagem, type Contrato } from "./tipos.js";
 
 const AUTOR_USUARIO = "Funcionário Exemplo";
@@ -59,7 +61,7 @@ function textoValido(v: unknown): string {
   return v.trim();
 }
 
-export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa, gestao?: DependenciasGestao, envio?: DependenciasEnvio, acomp?: DependenciasAcomp, servicoDados?: ServicoDados, cadastros?: DependenciasCadastros) {
+export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = false, auth?: DependenciasAuth, empresa?: DependenciasEmpresa, gestao?: DependenciasGestao, envio?: DependenciasEnvio, acomp?: DependenciasAcomp, servicoDados?: ServicoDados, cadastros?: DependenciasCadastros, fontesConferencia?: FontesConferencia) {
   // D-54: o token do link da empresa nunca aparece nos logs.
   const app = Fastify({
     // IP real vindo do proxy, só quando o proxy é conhecido (padrão: o do próprio computador).
@@ -140,6 +142,24 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   if (acomp && envio && identificar && auth) registrarRotasAcomp(app, acomp, envio.repositorio, banco, identificar, auth.cadastro, servicoDados);
 
   if (acomp && envio && empresa && identificar) registrarRotasImportacao(app, { agora: acomp.agora }, envio.repositorio, acomp.repositorio, empresa.repositorio, empresa.armazenamento, banco, identificar, servicoDados);
+
+  // Conferência só de leitura (ADM): aponta diferenças entre banco local, Postgres e arquivos; nada é gravado nem apagado. ?hash=1 relê cada arquivo (mais lento).
+  if (fontesConferencia && identificar) {
+    app.get<{ Querystring: { hash?: string } }>("/adm/conferencia", async (req) => {
+      const q = await identificar(req);
+      if (!q) throw new ErroDominio("Sessão inválida ou expirada.", 401);
+      if (q.papel !== "adm") throw new ErroDominio("Acesso restrito ao administrador.", 403);
+      const [locais, espelhos, versoes, objetos] = await Promise.all([banco.listarContratos(), fontesConferencia.espelhos(), fontesConferencia.versoes(), fontesConferencia.objetos()]);
+      // Importação em andamento fica fora da lista; sem isto o espelho dela pareceria "sem contrato local".
+      const codigos = new Set(locais.map((c) => c.codigo));
+      for (const e of espelhos) {
+        if (!e.origemCodigo || codigos.has(e.origemCodigo)) continue;
+        const c = await banco.buscarContrato(e.origemCodigo);
+        if (c) locais.push(c);
+      }
+      return conferir({ locais, espelhos, versoes, objetos, ...(req.query.hash === "1" ? { hashDoObjeto: fontesConferencia.hashDoObjeto } : {}) });
+    });
+  }
 
   app.get("/health", async () => {
     let servicoIa: { status: string; detalhe?: string } = { status: "indisponivel" };

@@ -8,6 +8,7 @@ import { criarRepositorioAcomp } from "./acompanhamento/supabase-acomp.js";
 import { criarRepositorioEnvio } from "./envio/supabase-envio.js";
 import { criarRepositorioGestao } from "./gestao/supabase-gestao.js";
 import { criarRepositorioCadastros } from "./cadastros/supabase-cadastros.js";
+import { criarFontesConferencia } from "./conferencia/supabase-conferencia.js";
 import { criarArmazenamentoSupabase, criarRepositorioPostgrest } from "./empresa/supabase-empresa.js";
 
 const porta = Number(process.env.PORTA ?? "3000");
@@ -28,7 +29,7 @@ if (!auth && process.env.PERMITIR_SEM_LOGIN !== "1") {
 }
 const banco = criarBancoSqlite(caminhoBanco);
 const provedorIA = provedorDoAmbiente(process.env, (e) => console.log(JSON.stringify({ evento: "uso_ia", ...e })), criarContadorSqlite(caminhoBanco));
-const app = criarApp(banco, true, auth, empresa, gestao, envio, acomp, criarServicoDados(provedorIA, { enviarDocumentos: process.env.IA_DOCUMENTOS === "1" }), cadastros);
+const app = criarApp(banco, true, auth, empresa, gestao, envio, acomp, criarServicoDados(provedorIA, { enviarDocumentos: process.env.IA_DOCUMENTOS === "1" }), cadastros, cfgSupabase ? criarFontesConferencia(cfgSupabase) : undefined);
 app.log.info({ ia: provedorIA.nome }, "IA do contrato");
 if (!auth) app.log.warn("Login desligado (PERMITIR_SEM_LOGIN=1).");
 
