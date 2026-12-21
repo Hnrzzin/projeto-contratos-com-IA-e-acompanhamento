@@ -68,6 +68,7 @@ export function Pendencias() {
       ) : (
         <Tabela
           titulo="Contratos com etapas atribuídas a você"
+        vazio="Nenhuma etapa foi atribuída a você ainda."
           contagem={`${porContrato.length} ${porContrato.length === 1 ? "contrato" : "contratos"}`}
           linhas={porContrato}
           colunas={[
@@ -102,6 +103,7 @@ export function EtapasDoContrato() {
       <h1 className="text-[28px] leading-[40px] font-semibold text-nv-ink">{codigo}</h1>
       <Tabela
         titulo="Suas etapas"
+        vazio="Você não tem etapas em aberto."
         contagem={`${lista.length}`}
         linhas={lista}
         colunas={[

@@ -34,6 +34,7 @@ export function EmAndamento() {
       )}
       <Tabela
         titulo="Elaborações atuais"
+        vazio="Nenhuma elaboração em andamento."
         contagem={rotulo(atual.length)}
         linhas={atual}
         aoClicar={(c) => ir(detalhes(c))}
@@ -60,6 +61,7 @@ export function Historico() {
       <CabecalhoPagina trilha={TRILHA} titulo="Histórico" subtitulo="Consulte os contratos em qualquer estado e localize suas elaborações anteriores." />
       <Tabela
         titulo="Todos os contratos"
+        vazio="Nenhum contrato cadastrado."
         contagem={rotulo(contratos.length)}
         linhas={contratos}
         aoClicar={(c) => ir(detalhes(c))}
@@ -91,6 +93,7 @@ export function Finalizados() {
       />
       <Tabela
         titulo="Contratos concluídos"
+        vazio="Nenhum contrato concluído ainda."
         contagem={rotulo(lista.length)}
         linhas={lista}
         aoClicar={(c) => ir(detalhes(c))}

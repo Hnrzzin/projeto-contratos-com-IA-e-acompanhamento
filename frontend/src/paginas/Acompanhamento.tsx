@@ -57,6 +57,7 @@ export function Acompanhamento() {
       <Avisos adm />
       <Tabela
         titulo="Demandas"
+        vazio="Nenhuma demanda em aberto."
         contagem={`${dados.etapas.length} etapas`}
         linhas={dados.etapas}
         colunas={[
@@ -87,6 +88,7 @@ export function Acompanhamento() {
       {concluidas && (
         <Tabela
           titulo="Etapas concluídas"
+        vazio="Nenhuma etapa concluída ainda."
           contagem={`${concluidas.etapas.length} etapas`}
           linhas={concluidas.etapas}
           colunas={[
@@ -112,6 +114,7 @@ export function Acompanhamento() {
       )}
       <Tabela
         titulo="Aceite dos módulos"
+        vazio="Nenhum módulo aguardando aceite."
         contagem={`${dados.modulos.length} módulos`}
         linhas={dados.modulos}
         colunas={[

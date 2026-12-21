@@ -82,6 +82,7 @@ export function Contratos() {
       </div>
       <Tabela
         titulo="Contratos"
+        vazio="Nenhum contrato ainda. Comece por Nova elaboração."
         contagem={lista.length === contratos.length ? `${contratos.length} no total` : `${lista.length} de ${contratos.length}`}
         linhas={lista}
         aoClicar={(c) => ir(`/contratos/${encodeURIComponent(c.codigo)}`)}

@@ -43,6 +43,7 @@ export function Formalizacao() {
       />
       <Tabela
         titulo="Documentos em formalização"
+        vazio="Nenhum documento em formalização."
         contagem={rotulo(lista.length)}
         linhas={lista}
         colunas={[
@@ -88,6 +89,7 @@ export function Operacao() {
       />
       <Tabela
         titulo="Contratos assinados"
+        vazio="Nenhum contrato assinado ainda."
         contagem={rotulo(lista.length)}
         linhas={lista}
         colunas={[

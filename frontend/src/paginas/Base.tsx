@@ -93,6 +93,7 @@ export function Empresas() {
       )}
       <Tabela
         titulo="Empresas cadastradas"
+        vazio="Nenhuma empresa cadastrada.."
         contagem={`${dados.length} ${dados.length === 1 ? "registro" : "registros"}`}
         linhas={dados}
         colunas={[
@@ -148,6 +149,7 @@ export function Funcionarios() {
       )}
       <Tabela
         titulo="Funcionários cadastrados"
+        vazio="Nenhum funcionário cadastrado.."
         contagem={`${dados.length} ${dados.length === 1 ? "registro" : "registros"}`}
         linhas={dados}
         colunas={[
@@ -213,6 +215,7 @@ export function Configuracoes() {
       )}
       <Tabela
         titulo="Perfis da Novale (contratada)"
+        vazio="Nenhum perfil da Novale cadastrado."
         contagem={`${dados.length} ${dados.length === 1 ? "perfil" : "perfis"}`}
         linhas={dados}
         colunas={[
