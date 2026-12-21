@@ -16,6 +16,8 @@ Somente Postgres/Supabase (usam `auth.users`, RLS e funções do Supabase). Sepa
 
 11. `20261221000012_observacao_do_funcionario.sql` (tabela `etapa_observacao_funcionario`, T-078: observação única do funcionário, sem leitura por tela; **só Contrato-Testes; produção aguarda autorização**; reversão em `reverter/20261221000012_reverter.sql`, que apaga as observações)
 
+12. `20261221000013_excluir_etapa_concluida.sql` (função `excluir_etapa_concluida`, C1/T-077: apaga a etapa concluída com histórico e observações numa transação; **só Contrato-Testes; produção aguarda autorização**; reversão em `reverter/20261221000013_reverter.sql`; teste em `testes/exclusao-concluida.sql`)
+
 Testes SQL (só no projeto de testes): `testes/isolamento.sql` (termina em ROLLBACK; exige tabelas vazias) e `testes/isolamento-etapas.sql` (migrações 8 e 9; termina em ROLLBACK; banco populado).
 
 ## Reversão

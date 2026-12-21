@@ -119,11 +119,12 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
       }));
     },
     async excluirConcluida(etapaId) {
-      // O filtro `concluida=eq.true` vai na própria exclusão: etapa aberta nunca é apagada, nem numa corrida com a conclusão.
-      const r = await rest(`/etapas?id=eq.${q(etapaId)}&concluida=eq.true`, { method: "DELETE", headers: { Prefer: "return=representation" } });
+      // Função do banco (migração 13): numa transação, recusa etapa aberta e apaga a concluída com histórico e observações.
+      const r = await rest("/rpc/excluir_etapa_concluida", { method: "POST", body: JSON.stringify({ p_etapa: etapaId }) });
       if (!r.ok) throw new Error(`Falha ao excluir a etapa (HTTP ${r.status}).`);
-      if (((await r.json()) as unknown[]).length === 1) return "ok";
-      return (await ler<unknown[]>(`/etapas?id=eq.${q(etapaId)}&select=id`)).length === 1 ? "nao_concluida" : "nao_encontrada";
+      const res = (await r.json()) as unknown;
+      if (res === "ok" || res === "nao_concluida" || res === "nao_encontrada") return res;
+      throw new Error("Resposta inesperada ao excluir a etapa.");
     },
     async contratos() {
       const l = await ler<Array<{ id: string; codigo: string; titulo: string; empresas: { nome: string } }>>(

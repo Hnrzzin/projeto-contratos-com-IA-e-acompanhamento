@@ -23,6 +23,7 @@ export function Acompanhamento() {
   const { dados, erro } = useDados<{ etapas: Etapa[]; modulos: Modulo[] }>("/adm/acompanhamento", versao);
   const { dados: concluidas } = useDados<{ etapas: Concluida[] }>("/adm/etapas-concluidas", versao);
   const [falha, setFalha] = useState("");
+  const [confirmando, setConfirmando] = useState<string | null>(null); // etapa concluída à espera da confirmação (em validação)
   if (!dados) return <Carregando erro={erro?.message ?? null} />;
 
   const tentar = async (f: () => Promise<void>) => {
@@ -36,7 +37,7 @@ export function Acompanhamento() {
   const aceitar = (id: string) => tentar(async () => { await chamar(`/adm/modulos/${id}/aceite`, { metodo: "POST" }); setVersao((v) => v + 1); });
 
   // D-112: exclusão definitiva de etapa concluída, uma a uma. O backend recusa qualquer etapa que não esteja concluída.
-  const excluir = (id: string) => tentar(async () => { await chamar(`/adm/etapas-concluidas/${id}`, { metodo: "DELETE" }); setVersao((v) => v + 1); });
+  const excluir = (id: string) => tentar(async () => { await chamar(`/adm/etapas-concluidas/${id}`, { metodo: "DELETE" }); setConfirmando(null); setVersao((v) => v + 1); });
 
   return (
     <Pagina>
@@ -65,7 +66,18 @@ export function Acompanhamento() {
             { rotulo: "RESPONSÁVEL", largura: 150, celula: (l) => <Texto>{l.responsavel ?? "—"}</Texto> },
             { rotulo: "CONCLUÍDA EM", largura: 130, celula: (l) => <Texto>{new Date(l.concluidaEm).toLocaleDateString("pt-BR")}</Texto> },
             { rotulo: "FUNCIONÁRIO VÊ", largura: 130, celula: (l) => (l.oculta ? <Status tom="arquivado">Oculta (3 dias)</Status> : <Status tom="aprovada">Visível</Status>) },
-            { rotulo: "AÇÃO", largura: 190, celula: (l) => <Botao2 onClick={() => void excluir(l.id)}>Excluir definitivamente</Botao2> },
+            {
+              rotulo: "AÇÃO", largura: 260,
+              celula: (l) => confirmando !== l.id ? <Botao2 onClick={() => setConfirmando(l.id)}>Excluir definitivamente</Botao2> : (
+                <div className="flex flex-col gap-2">
+                  <p className="text-[12px] text-nv-ink">Excluir definitivamente? Isso apaga também o histórico e as observações da etapa. Não pode ser desfeito.</p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => void excluir(l.id)} className="rounded-[7px] bg-nv-rej-fg px-3 py-2 text-[12px] font-semibold text-white">Confirmar</button>
+                    <Botao2 onClick={() => setConfirmando(null)}>Cancelar</Botao2>
+                  </div>
+                </div>
+              ),
+            },
           ]}
         />
       )}
