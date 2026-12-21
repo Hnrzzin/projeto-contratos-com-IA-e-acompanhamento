@@ -9,7 +9,7 @@ import { ErroDominio, type Contrato } from "../tipos.js";
 import { interpretarMensagem } from "./interpretar-mensagem.js";
 import { validarAlteracaoSerie, validarEdicaoEtapa, validarEtapaPontual, validarMotivo, validarNovaSerie, dataValida, validarObservacao } from "./series.js";
 import { montarDosDados, sugerirFimDaVigencia } from "./sugestao.js";
-import { calcularAvisos, repeticaoJaAparece, type Autor, type DependenciasAcomp, type ResultadoEtapa } from "./tipos-acomp.js";
+import { calcularAvisos, calcularAvisosVigencia, repeticaoJaAparece, type Autor, type DependenciasAcomp, type ResultadoEtapa } from "./tipos-acomp.js";
 
 const RECUSAS: Record<Exclude<ResultadoEtapa, "ok">, [404 | 409 | 422, string]> = {
   etapa_inexistente: [404, "Etapa não encontrada."],
@@ -204,6 +204,12 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
   app.get("/adm/avisos", async (req) => {
     await exigir(req, "adm");
     return calcularAvisos(await repo.abertas(), agora());
+  });
+
+  // Melhoria 6: aviso do sino para contrato perto do fim da vigência (só ADM).
+  app.get("/adm/avisos-vigencia", async (req) => {
+    await exigir(req, "adm");
+    return calcularAvisosVigencia(await repo.vigencias(), agora());
   });
 
   app.get("/funcionario/avisos", async (req) => {

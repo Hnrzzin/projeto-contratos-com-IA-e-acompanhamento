@@ -87,6 +87,12 @@ export function criarRepositorioAcomp(cfg: Config, f: typeof fetch = fetch): Rep
     async definirFimDaVigencia(id, data) {
       await gravar(`/contratos?id=eq.${q(id)}`, "PATCH", { vigencia_fim: data });
     },
+    async vigencias() {
+      const l = await lerTudo<{ codigo: string; origem_codigo: string | null; titulo: string; vigencia_fim: string; empresas: { nome: string } }>(
+        ler, `/contratos?ativo=eq.true&vigencia_fim=not.is.null&select=codigo,origem_codigo,titulo,vigencia_fim,empresas!contratos_empresa_id_fkey(nome)&order=id`,
+      );
+      return l.map((c) => ({ contrato: c.origem_codigo ?? c.codigo, titulo: c.titulo, empresa: c.empresas.nome, fim: c.vigencia_fim }));
+    },
     async temModulos(id) {
       return (await ler<unknown[]>(`/modulos?contrato_id=eq.${q(id)}&select=id&limit=1`)).length > 0;
     },

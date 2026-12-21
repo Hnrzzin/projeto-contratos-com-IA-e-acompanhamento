@@ -8,7 +8,7 @@ import type { RepositorioLinks, Armazenamento } from "../empresa/tipos-empresa.j
 import { montarDosDados, prazosDaEtapa, sugerirFimDaVigencia } from "./sugestao.js";
 import { simularIA, textoDoContrato } from "../pdf/ia-simulada.js";
 import type { ServicoDados } from "../ia/servico.js";
-import { calcularAvisos, type EtapaAberta, type LinhaEtapa, type ModuloNovo, type RepositorioAcomp } from "./tipos-acomp.js";
+import { calcularAvisos, calcularAvisosVigencia, type ContratoVigencia, type EtapaAberta, type LinhaEtapa, type ModuloNovo, type RepositorioAcomp } from "./tipos-acomp.js";
 
 const CID = "11111111-1111-4111-8111-111111111111";
 const HOJE = Date.parse("2026-12-16T12:00:00Z");
@@ -20,6 +20,7 @@ const lidoPorIA: ServicoDados = { async dadosDoContrato(c) { return { dados: sim
 function montar(perfil: { id: string; nome: string } | null = null) {
   let assinado = false;
   let fim: string | null = null;
+  const vigencias: ContratoVigencia[] = [];
   let confirmada: string | null = null;
   let estrutura: ModuloNovo[] = [];
   const etapas: LinhaEtapa[] = [];
@@ -36,6 +37,7 @@ function montar(perfil: { id: string; nome: string } | null = null) {
     async temModulos() { return estrutura.length > 0; },
     async fimDaVigencia() { return fim; },
     async definirFimDaVigencia(_i, d) { fim = d; },
+    async vigencias() { return vigencias; },
     async criarEstrutura(_i, m) {
       estrutura = m;
       let n = 0;
@@ -97,7 +99,7 @@ function montar(perfil: { id: string; nome: string } | null = null) {
   const app = criarApp(banco, false, { gateway, cadastro }, { repositorio: vazio, armazenamento: {} as Armazenamento }, undefined, { repositorio: envio }, { repositorio: repo, agora: () => HOJE }, lidoPorIA);
   const adm = { authorization: "Bearer tok-adm" };
   const func = { authorization: "Bearer tok-func" };
-  return { app, adm, func, etapas, cobrancas, receber: () => { assinado = true; }, banco };
+  return { vigencias, app, adm, func, etapas, cobrancas, receber: () => { assinado = true; }, banco };
 }
 
 test("sem login 401 e funcionário 403 nas rotas do ADM; ADM 403 nos avisos do funcionário", async () => {
@@ -321,4 +323,19 @@ test("T-079 (D-114): recorrente futura sai das listas e da próxima etapa, mas o
   assert.ok(quadro.etapas.filter((e) => e.recorrencia === "nenhuma").every((e) => e.visivel), "pontuais sempre visíveis");
   const prox = (await app.inject({ method: "GET", url: "/adm/proximas-etapas", headers: adm })).json() as Array<{ etapa: string; prazo: string }>;
   assert.deepEqual(prox.filter((e) => e.etapa.startsWith("Emitir")).map((e) => e.prazo), ["2026-12-18"]);
+});
+
+test("fim de vigência: aparece 30 dias antes e até 3 dias depois; fora disso não; só o ADM vê", async () => {
+  const c = (contrato: string, fim: string): ContratoVigencia => ({ contrato, titulo: "T", empresa: "Empresa ficticia", fim });
+  // HOJE = 2026-12-16
+  const a = calcularAvisosVigencia([c("A", "2027-01-15"), c("B", "2027-01-16"), c("C", "2026-12-13"), c("D", "2026-12-12"), c("E", "2026-12-16"), c("F", "2026-12-17")], HOJE);
+  assert.deepEqual(a.map((x) => x.contrato), ["C", "E", "F", "A"], "A (30 dias) entra, B (31) não, C (-3) entra, D (-4) não");
+  assert.match(a[0]!.mensagem, /terminou há 3 dias/);
+  assert.match(a[1]!.mensagem, /termina hoje/);
+  assert.match(a[2]!.mensagem, /termina em 1 dia\./);
+  const { app, adm, func, vigencias } = montar();
+  vigencias.push(c("A", "2026-12-20"));
+  assert.equal((await app.inject({ method: "GET", url: "/adm/avisos-vigencia" })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/avisos-vigencia", headers: func })).statusCode, 403);
+  assert.deepEqual((await app.inject({ method: "GET", url: "/adm/avisos-vigencia", headers: adm })).json().map((x: { contrato: string; dias: number }) => [x.contrato, x.dias]), [["A", 4]]);
 });

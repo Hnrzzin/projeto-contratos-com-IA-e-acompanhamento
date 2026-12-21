@@ -59,6 +59,8 @@ export interface RepositorioAcomp {
   temModulos(contratoId: string): Promise<boolean>;
   fimDaVigencia(contratoId: string): Promise<string | null>;
   definirFimDaVigencia(contratoId: string, data: string): Promise<void>;
+  /** Contratos ativos com fim de vigência preenchido (aviso de fim de vigência). */
+  vigencias(): Promise<ContratoVigencia[]>;
   criarEstrutura(contratoId: string, modulos: ModuloNovo[]): Promise<void>;
   listar(contratoId: string): Promise<LinhaEtapa[]>;
   funcionarios(): Promise<{ id: string; nome: string }[]>;
@@ -106,6 +108,24 @@ export interface Aviso {
 export const DIAS_ANTECEDENCIA = 3;
 /** Melhoria 4 (decisão do usuário, 21/12/2026): a atrasada fica no sino até 3 dias depois do prazo; depois segue visível em Acompanhamento. */
 export const DIAS_APOS_PRAZO = 3;
+/** Melhoria 6 (escolha minha, a confirmar): o aviso de fim de vigência aparece 30 dias antes e fica até 3 dias depois do fim. */
+export const DIAS_AVISO_VIGENCIA = 30;
+export interface ContratoVigencia { contrato: string; titulo: string; empresa: string; fim: string }
+export interface AvisoVigencia { contrato: string; titulo: string; fim: string; dias: number; mensagem: string }
+
+export function calcularAvisosVigencia(contratos: ContratoVigencia[], agoraMs: number): AvisoVigencia[] {
+  const hoje = Date.parse(diaDeNegocio(agoraMs));
+  return contratos
+    .map((c) => ({ ...c, dias: Math.round((Date.parse(c.fim) - hoje) / 86_400_000) }))
+    .filter((c) => c.dias <= DIAS_AVISO_VIGENCIA && c.dias >= -DIAS_APOS_PRAZO)
+    .sort((a, b) => a.fim.localeCompare(b.fim))
+    .map((c) => ({
+      contrato: c.contrato, titulo: c.titulo, fim: c.fim, dias: c.dias,
+      mensagem: c.dias < 0 ? `A vigência com ${c.empresa} terminou há ${-c.dias} dia${c.dias === -1 ? "" : "s"}. Renove ou encerre o contrato.`
+        : c.dias === 0 ? `A vigência com ${c.empresa} termina hoje.`
+        : `A vigência com ${c.empresa} termina em ${c.dias} dia${c.dias === 1 ? "" : "s"}.`,
+    }));
+}
 const DIA = 86_400_000;
 const soData = diaDeNegocio;
 

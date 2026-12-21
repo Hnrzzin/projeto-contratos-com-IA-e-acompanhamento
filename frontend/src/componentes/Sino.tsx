@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, Clock, FileCheck, Megaphone, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Bell, CalendarClock, Clock, CalendarX, FileCheck, Megaphone, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { chamar } from "../api/backend";
@@ -20,12 +20,13 @@ export type AvisoSino = {
 };
 
 /** Item do sino: o aviso de prazo mais o de assinatura recebida (só ADM; não entra na tela "Hoje"). */
-type ItemSino = Omit<AvisoSino, "tipo"> & { tipo: AvisoSino["tipo"] | "assinatura" };
+type ItemSino = Omit<AvisoSino, "tipo"> & { tipo: AvisoSino["tipo"] | "assinatura" | "vigencia" };
 
 const MAXIMO = 8;
 const INTERVALO_MS = 60_000;
 
 const VISUAL: Record<ItemSino["tipo"], { icone: LucideIcon; rotulo: string; classe: string }> = {
+  vigencia: { icone: CalendarX, rotulo: "Fim de vigência", classe: "bg-nv-pend-bg text-nv-pend-fg" },
   assinatura: { icone: FileCheck, rotulo: "Assinatura recebida", classe: "bg-nv-ok-bg text-nv-ok-fg" },
   atrasada: { icone: TriangleAlert, rotulo: "Atrasada", classe: "bg-nv-rej-bg text-nv-rej-fg" },
   hoje: { icone: Clock, rotulo: "Vence hoje", classe: "bg-nv-pend-bg text-nv-pend-fg" },
@@ -37,7 +38,7 @@ export const rotuloBolinha = (n: number) => (n > 99 ? "99+" : String(n));
 
 /** Atrasadas, vencem hoje, faltam N dias; dentro de cada grupo, pelo prazo mais próximo. */
 export function ordenarAvisos<T extends ItemSino>(lista: T[]): T[] {
-  const ordem = { assinatura: -1, atrasada: 0, hoje: 1, proxima: 2 } as const;
+  const ordem = { assinatura: -1, vigencia: -1, atrasada: 0, hoje: 1, proxima: 2 } as const;
   return [...lista].sort((a, b) => ordem[a.tipo] - ordem[b.tipo] || a.prazo.localeCompare(b.prazo));
 }
 
@@ -56,10 +57,14 @@ export function Sino({ adm }: { adm: boolean }) {
     const assinaturas = adm
       ? chamar<{ contrato: string; titulo: string; mensagem: string }[]>("/adm/avisos-assinatura").catch(() => [])
       : Promise.resolve([]);
-    Promise.all([chamar<AvisoSino[]>(rota), assinaturas])
-      .then(([d, ass]) => {
+    const vigencias = adm
+      ? chamar<{ contrato: string; titulo: string; mensagem: string }[]>("/adm/avisos-vigencia").catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([chamar<AvisoSino[]>(rota), assinaturas, vigencias])
+      .then(([d, ass, vig]) => {
+        const deVigencia: ItemSino[] = vig.map((a) => ({ etapaId: `vigencia-${a.contrato}`, contrato: a.contrato, titulo: a.titulo, tipo: "vigencia", dias: 0, prazo: "", etapaTipo: "externa", mensagem: a.mensagem }));
         const deAssinatura: ItemSino[] = ass.map((a) => ({ etapaId: `assinatura-${a.contrato}`, contrato: a.contrato, titulo: a.titulo, tipo: "assinatura", dias: 0, prazo: "", etapaTipo: "externa", mensagem: a.mensagem }));
-        setAvisos(ordenarAvisos([...deAssinatura, ...d]));
+        setAvisos(ordenarAvisos([...deAssinatura, ...deVigencia, ...d]));
         setFalhou(false);
       })
       .catch(() => setFalhou(true));
@@ -97,7 +102,7 @@ export function Sino({ adm }: { adm: boolean }) {
   };
   const abrirItem = (a: ItemSino) => {
     fechar(false);
-    if (a.tipo === "assinatura") return ir(`/contratos/${encodeURIComponent(a.contrato)}`);
+    if (a.tipo === "assinatura" || a.tipo === "vigencia") return ir(`/contratos/${encodeURIComponent(a.contrato)}`);
     ir(adm ? `/contratos/${encodeURIComponent(a.contrato)}?etapa=${encodeURIComponent(a.etapaId)}` : `/funcionario/etapa/${encodeURIComponent(a.etapaId)}`);
   };
   const verTodos = () => {
