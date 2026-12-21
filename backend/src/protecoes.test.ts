@@ -69,3 +69,14 @@ test("contrato arquivado enquanto a IA responde: a mensagem não é gravada", as
   assert.equal((await app.inject({ method: "POST", url: `/contratos/${c.codigo}/mensagens`, payload: { mensagem: "oi" } })).statusCode, 409);
   assert.equal((await banco.buscarContrato(c.codigo))!.mensagens.length, 0);
 });
+
+test("toda resposta leva cabeçalhos de segurança; rotas de sessão e de dados não ficam em cache; /health e erros também", async () => {
+  const app = criarApp(criarBancoSimulado());
+  for (const [url, cache] of [["/contratos", true], ["/health", false], ["/rota-que-nao-existe", false]] as const) {
+    const r = await app.inject({ method: "GET", url });
+    assert.equal(r.headers["x-content-type-options"], "nosniff", url);
+    assert.equal(r.headers["x-frame-options"], "DENY", url);
+    assert.equal(r.headers["referrer-policy"], "no-referrer", url);
+    assert.equal(r.headers["cache-control"] === "no-store", cache, url);
+  }
+});

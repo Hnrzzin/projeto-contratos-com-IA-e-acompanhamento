@@ -85,6 +85,15 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origem)) throw new ErroDominio("Origem não permitida.", 403);
   });
 
+  // Cabeçalhos de segurança em toda resposta (os das rotas da empresa, mais específicos, não são trocados).
+  app.addHook("onSend", async (req, resposta) => {
+    const define = (n: string, v: string) => { if (!resposta.hasHeader(n)) resposta.header(n, v); };
+    define("X-Content-Type-Options", "nosniff");
+    define("X-Frame-Options", "DENY");
+    define("Referrer-Policy", "no-referrer");
+    if (/^\/(auth|adm|funcionario|contratos|elaboracoes)(\/|$)/.test(req.url)) define("Cache-Control", "no-store"); // dado de sessão não fica em cache
+  });
+
   const documentoParaIa = (anexo: AnexoLido | null | undefined, corpo: unknown): string | undefined =>
     anexo && servicoDados?.enviaDocumentos && (corpo as { confirmaEnvioIA?: unknown }).confirmaEnvioIA === true ? anexo.texto : undefined;
 
