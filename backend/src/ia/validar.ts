@@ -78,6 +78,21 @@ const curto = (v: unknown, max: number): string | undefined => {
   return t && t.length <= max ? t : undefined;
 };
 
+const ANOS_VIGENCIA_LONGA = 10;
+/** Datas que não batem entre si. Só avisa (nunca recusa nem corrige): o texto traz só contagens e rótulos fixos. */
+function avisosDeCoerencia(d: DadosImportacao): string[] {
+  const a: string[] = [];
+  const { assinadoEm, vigenciaInicio, vigenciaFim } = d;
+  if (assinadoEm && vigenciaInicio && assinadoEm > vigenciaInicio) a.push("A data de assinatura é depois do início da vigência. Confira as duas datas.");
+  if (vigenciaInicio && vigenciaFim) {
+    if (vigenciaFim === vigenciaInicio) a.push("O início e o fim da vigência são o mesmo dia. Confira.");
+    else if (Number(vigenciaFim.slice(0, 4)) - Number(vigenciaInicio.slice(0, 4)) > ANOS_VIGENCIA_LONGA) a.push(`A vigência passa de ${ANOS_VIGENCIA_LONGA} anos. Confira o fim da vigência.`);
+    const fora = (d.etapasPontuais ?? []).filter((e) => e.data < vigenciaInicio || e.data > vigenciaFim).length;
+    if (fora > 0) a.push(`${fora === 1 ? "1 etapa com data está" : `${fora} etapas com data estão`} fora da vigência. Confira as datas.`);
+  }
+  return a;
+}
+
 /** Valida os dados básicos sugeridos: campo inválido é descartado (fica em branco para a administradora), nunca inventado. */
 export function validarImportacao(v: unknown): DadosImportacao {
   const o = obj(v, "dados básicos");
@@ -124,7 +139,11 @@ export function validarImportacao(v: unknown): DadosImportacao {
     if (pontuais.length > 0) saida.etapasPontuais = pontuais;
   }
   if (Object.keys(saida).length === 0) falha("nenhum dado básico reconhecido");
-  if (convertidos > 0) saida.avisos = [`${convertidos === 1 ? "1 item teve data ou tipo convertido" : `${convertidos} itens tiveram data ou tipo convertidos`}. Confira antes de cadastrar.`];
+  const avisos = [
+    ...(convertidos > 0 ? [`${convertidos === 1 ? "1 item teve data ou tipo convertido" : `${convertidos} itens tiveram data ou tipo convertidos`}. Confira antes de cadastrar.`] : []),
+    ...avisosDeCoerencia(saida),
+  ];
+  if (avisos.length > 0) saida.avisos = avisos;
   return saida;
 }
 

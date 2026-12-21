@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { criarProvedorAnthropic } from "./anthropic.js";
 import { criarProvedorSimulado, criarServicoDados, provedorDoAmbiente } from "./servico.js";
 import { ErroIA, type EntradaExtracao, type EventoUso, type ProvedorIA } from "./tipos-ia.js";
-import { validarDados } from "./validar.js";
+import { validarDados, validarImportacao } from "./validar.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 
 const CHAVE_FALSA = "chave-de-teste-nao-real";
@@ -118,4 +118,15 @@ test("dados já extraídos: não chama a IA; depois de uma falha entrega os dado
   await s.dadosDoContrato(contrato());
   assert.equal((await s.dadosJaExtraidos!(contrato()))!.fonte, "local");
   assert.equal(chamadas, 1);
+});
+
+test("importação: datas incoerentes geram aviso (sem recusar nem corrigir); datas coerentes não geram", () => {
+  const base = { titulo: "T", empresa: "E", assinadoEm: "2026-01-10", vigenciaInicio: "2026-02-01", vigenciaFim: "2027-02-01", etapasPontuais: [{ nome: "A", data: "2026-06-01", tipo: "interna" }] };
+  assert.equal(validarImportacao(base).avisos, undefined);
+  const r = validarImportacao({ ...base, assinadoEm: "2026-03-01", vigenciaFim: "2040-01-01", etapasPontuais: [{ nome: "A", data: "2026-01-01", tipo: "interna" }, { nome: "B", data: "2026-06-01", tipo: "interna" }] });
+  assert.equal(r.vigenciaFim, "2040-01-01"); // não corrige
+  assert.equal(r.etapasPontuais?.length, 2); // não descarta
+  assert.equal(r.avisos?.length, 3);
+  assert.ok(r.avisos!.some((x) => /depois do início/.test(x)) && r.avisos!.some((x) => /passa de 10 anos/.test(x)) && r.avisos!.some((x) => /1 etapa com data está fora/.test(x)));
+  assert.ok(validarImportacao({ ...base, vigenciaFim: "2026-02-01" }).avisos!.some((x) => /mesmo dia/.test(x)));
 });
