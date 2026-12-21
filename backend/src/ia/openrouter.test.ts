@@ -306,3 +306,13 @@ test("uso_ia: cada falha leva o motivo, sem conteúdo; resposta cortada é marca
   await ia.extrairDados(ENTRADA);
   assert.deepEqual([eventos[0]!.motivo, eventos[0]!.cortada, eventos[1]!.cortada], ["cortada_por_limite", true, undefined]);
 });
+
+test("importação por IA: contrato maior que o limite avisa que a IA leu só o começo; contrato curto não avisa", async () => {
+  const cab = { titulo: "T", cabecalhoEsquerda: "N", cabecalhoDireita: "D", subcabecalho: "C" };
+  const longo = gerarPdf(Array.from({ length: 90 }, (_, i) => ({ t: "paragrafo" as const, texto: `Cláusula fictícia ${i}. ` + "texto de teste ".repeat(60) })), cab);
+  const r = await criarServicoDados(montar([comTool(BASICOS)]).ia, { enviarDocumentos: true }).sugerirImportacao!(longo);
+  assert.ok(r.avisos?.some((a) => /leu só o começo \(60\.000 caracteres\)/.test(a)), JSON.stringify(r.avisos));
+  const curto = gerarPdf([{ t: "paragrafo", texto: "Contrato fictício curto com vigência de doze meses e partes identificadas." }], cab);
+  const c = await criarServicoDados(montar([comTool(BASICOS)]).ia, { enviarDocumentos: true }).sugerirImportacao!(curto);
+  assert.ok(!c.avisos?.some((a) => /leu só o começo/.test(a)));
+});

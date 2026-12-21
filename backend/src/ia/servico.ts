@@ -10,6 +10,8 @@ import { criarProvedorOpenRouter, MODELOS_OPENROUTER_PADRAO } from "./openrouter
 import { ErroIA, type EntradaConversa, type MinutaIA, type RespostaConversa, type DadosImportacao, type EventoUso, type ProvedorIA, type ContadorDiario } from "./tipos-ia.js";
 
 /** Guarda no cache sem crescer para sempre: sai o mais antigo. */
+/** Texto do PDF que segue para a IA (o resto é cortado, com aviso). */
+const LIMITE_TEXTO_IA = 60_000;
 const LIMITE_CACHE = 100;
 function guardar<V>(cache: Map<string, V>, chave: string, valor: V): void {
   cache.set(chave, valor);
@@ -125,7 +127,13 @@ export function criarServicoDados(provedor: ProvedorIA, { enviarDocumentos = fal
       if (!p) {
         // Lê o texto no computador e manda só o texto (até 60 mil caracteres) à IA.
         const ler = provedor.extrairImportacao.bind(provedor);
-        p = extrairTexto(pdf, "contrato.pdf").then((t) => ler(t.texto.slice(0, 60_000)));
+        p = extrairTexto(pdf, "contrato.pdf").then(async (t) => {
+          const r = await ler(t.texto.slice(0, LIMITE_TEXTO_IA));
+          // O corte vale para o que a IA viu; sem este aviso, cronograma ou anexo no fim do contrato some em silêncio.
+          if (!t.truncado && t.texto.length <= LIMITE_TEXTO_IA) return r;
+          const visto = Math.min(t.texto.length, LIMITE_TEXTO_IA).toLocaleString("pt-BR");
+          return { ...r, avisos: [`O contrato é longo: a IA leu só o começo (${visto} caracteres). Etapas e datas do final podem estar faltando; confira o documento.`, ...(r.avisos ?? [])] };
+        });
         guardar(cacheImportacao, chave, p);
         p.catch(() => cacheImportacao.delete(chave));
       }
