@@ -5,6 +5,7 @@ import { lerDoPedido } from "../pdf/ia-simulada.js";
 import { dadosComClausulasDoContrato, type DadosContrato } from "../pdf/modelo-contrato.js";
 import { ErroDominio, type Contrato } from "../tipos.js";
 import { criarProvedorAnthropic } from "./anthropic.js";
+import { avisoDeAncoragem } from "./ancoragem.js";
 import { extrairTexto } from "../documentos/extrair-texto.js";
 import { criarProvedorOpenRouter, MODELOS_OPENROUTER_PADRAO } from "./openrouter.js";
 import { ErroIA, type EntradaConversa, type MinutaIA, type RespostaConversa, type DadosImportacao, type EventoUso, type ProvedorIA, type ContadorDiario } from "./tipos-ia.js";
@@ -128,11 +129,15 @@ export function criarServicoDados(provedor: ProvedorIA, { enviarDocumentos = fal
         // Lê o texto no computador e manda só o texto (até 60 mil caracteres) à IA.
         const ler = provedor.extrairImportacao.bind(provedor);
         p = extrairTexto(pdf, "contrato.pdf").then(async (t) => {
-          const r = await ler(t.texto.slice(0, LIMITE_TEXTO_IA));
+          const lido = t.texto.slice(0, LIMITE_TEXTO_IA);
+          const r = await ler(lido);
           // O corte vale para o que a IA viu; sem este aviso, cronograma ou anexo no fim do contrato some em silêncio.
-          if (!t.truncado && t.texto.length <= LIMITE_TEXTO_IA) return r;
-          const visto = Math.min(t.texto.length, LIMITE_TEXTO_IA).toLocaleString("pt-BR");
-          return { ...r, avisos: [`O contrato é longo: a IA leu só o começo (${visto} caracteres). Etapas e datas do final podem estar faltando; confira o documento.`, ...(r.avisos ?? [])] };
+          const corte = t.truncado || t.texto.length > LIMITE_TEXTO_IA
+            ? [`O contrato é longo: a IA leu só o começo (${lido.length.toLocaleString("pt-BR")} caracteres). Etapas e datas do final podem estar faltando; confira o documento.`]
+            : [];
+          // Ancoragem: dado sugerido que não aparece no texto lido (aviso, nunca descarte).
+          const avisos = [...corte, ...avisoDeAncoragem(lido, r), ...(r.avisos ?? [])];
+          return avisos.length > 0 ? { ...r, avisos } : r;
         });
         guardar(cacheImportacao, chave, p);
         p.catch(() => cacheImportacao.delete(chave));

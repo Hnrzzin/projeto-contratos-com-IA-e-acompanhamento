@@ -81,7 +81,9 @@ test("T3: DD/MM/AAAA e tipo em qualquer caixa são convertidos; 2026-13-01 não 
   const r = await t.sugerir();
   assert.equal(r.titulo, "Fictício");
   assert.deepEqual(r.etapasPontuais, [{ nome: "A", data: "2026-10-09", tipo: "interna" }, { nome: "B", data: "2026-10-23", tipo: "externa" }]);
-  assert.deepEqual(r.avisos, ["1 item da IA foi descartado por formato inválido.", "2 itens tiveram data ou tipo convertidos. Confira antes de cadastrar."]);
+  assert.deepEqual(r.avisos, [
+    "Não achei no texto lido: as datas de 2 etapas. Pode estar escrito de outra forma ou ter sido calculado pela IA; confira no documento.", // o PDF do teste não traz essas datas
+    "1 item da IA foi descartado por formato inválido.", "2 itens tiveram data ou tipo convertidos. Confira antes de cadastrar."]);
   assert.equal(t.chamadasIa(), 1);
 });
 
