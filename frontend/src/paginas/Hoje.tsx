@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { ordenarAvisos, type AvisoSino } from "../componentes/Sino";
 import { Carregando } from "../componentes/estados";
-import { CabecalhoPagina, Pagina } from "../componentes/ui";
+import { CabecalhoPagina, Pagina, BOTAO } from "../componentes/ui";
 import { formatarData } from "../fixtures/perfis";
 import { PainelObservacao } from "../componentes/PainelObservacao";
 
@@ -83,7 +83,7 @@ function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (
         {confirmar ? (
           <PainelObservacao confirmar={`Confirmar${a.responsavel ? ` em nome de ${a.responsavel}` : ""}`} ocupado={ocupado} aoConfirmar={(obs) => { setConfirmar(false); aoConcluir(a.etapaId, obs); }} aoCancelar={() => setConfirmar(false)} />
         ) : (
-          <button type="button" disabled={ocupado} onClick={() => setConfirmar(true)} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50">
+          <button type="button" disabled={ocupado} onClick={() => setConfirmar(true)} className={BOTAO.contornoIconeOff}>
             <CheckCircle2 size={14} aria-hidden="true" />
             {a.responsavel ? `Concluir em nome de ${a.responsavel}` : "Marcar como concluída"}
           </button>

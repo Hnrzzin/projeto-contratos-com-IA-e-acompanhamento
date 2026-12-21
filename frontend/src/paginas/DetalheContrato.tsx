@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { useContrato } from "../api/contratos";
 import { Carregando, ChipElaboracao, signatarios } from "../componentes/estados";
-import { Botao, Pagina, Status } from "../componentes/ui";
+import { Botao, Pagina, Status, BOTAO } from "../componentes/ui";
 import { Delegacao } from "./Delegacao";
 import { PainelEtapa, type EtapaPainelDados } from "./EtapaPainel";
 import { EnvioAssinatura } from "./EnvioAssinatura";
@@ -152,7 +152,7 @@ function Cronograma({ etapas, aoConcluir, abrir, ocupado }: { etapas: EtapaAdm[]
                         {diasDeAtraso(e.prazo, e.concluida) >= DIAS_MUITO_ATRASADA ? `Muito atrasada · ${diasDeAtraso(e.prazo, e.concluida)} dias` : "Atrasada"}
                       </span>
                     )}
-                    <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className="text-[11px] font-semibold text-nv-link hover:underline">Abrir</button>
+                    <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className={BOTAO.linkPequeno}>Abrir</button>
                     {confirmar === e.id ? (
                       <PainelObservacao confirmar={`Confirmar: concluir em nome de ${n}`} ocupado={ocupado} aoConfirmar={(obs) => { setConfirmar(null); aoConcluir(e.id, obs); }} aoCancelar={() => setConfirmar(null)} />
                     ) : (
@@ -178,7 +178,7 @@ function Cronograma({ etapas, aoConcluir, abrir, ocupado }: { etapas: EtapaAdm[]
             {feitas.slice(0, 5).map((e) => (
               <li key={e.id} className="text-[12px] text-nv-ink">
                 {`${e.etapa} · prazo ${formatarData(e.prazo)} · ${e.funcionario} `}
-                <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className="text-[11px] font-semibold text-nv-link hover:underline">Abrir</button>
+                <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className={BOTAO.linkPequeno}>Abrir</button>
                 <span className="block text-[11px] text-nv-muted">
                   {e.concluidaEm
                     ? e.concluidaPor === "adm"

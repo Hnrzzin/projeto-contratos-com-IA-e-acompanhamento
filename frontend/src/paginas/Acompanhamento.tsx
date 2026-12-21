@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Info } from "lucide-react";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Carregando } from "../componentes/estados";
-import { CabecalhoPagina, CelulaPrincipal, NotaContexto, Pagina, Status, Tabela, Texto } from "../componentes/ui";
+import { CabecalhoPagina, CelulaPrincipal, NotaContexto, Pagina, Status, Tabela, Texto, BOTAO } from "../componentes/ui";
 import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData, prioridadeDoPrazo } from "../fixtures/perfis";
 import { Avisos } from "./Avisos";
 import { BotaoCalendario } from "../componentes/BotaoCalendario";
@@ -78,7 +78,7 @@ export function Acompanhamento() {
           {confirmandoLote && (
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-[12px] text-nv-ink">{`Excluir ${lote.length} etapa${lote.length === 1 ? "" : "s"} definitivamente? Apaga também o histórico e as observações delas. Não pode ser desfeito.`}</span>
-              <button type="button" onClick={() => void excluirLote()} className="rounded-[7px] bg-nv-rej-fg px-3 py-2 text-[12px] font-semibold text-white">Confirmar</button>
+              <button type="button" onClick={() => void excluirLote()} className={BOTAO.perigo}>Confirmar</button>
               <Botao2 onClick={() => setConfirmandoLote(false)}>Cancelar</Botao2>
             </span>
           )}
@@ -101,7 +101,7 @@ export function Acompanhamento() {
                 <div className="flex flex-col gap-2">
                   <p className="text-[12px] text-nv-ink">Excluir definitivamente? Isso apaga também o histórico e as observações da etapa. Não pode ser desfeito.</p>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => void excluir(l.id)} className="rounded-[7px] bg-nv-rej-fg px-3 py-2 text-[12px] font-semibold text-white">Confirmar</button>
+                    <button type="button" onClick={() => void excluir(l.id)} className={BOTAO.perigo}>Confirmar</button>
                     <Botao2 onClick={() => setConfirmando(null)}>Cancelar</Botao2>
                   </div>
                 </div>

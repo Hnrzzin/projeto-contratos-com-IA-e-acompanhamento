@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { useContratos } from "../api/contratos";
-import { CabecalhoPagina, Pagina } from "../componentes/ui";
+import { CabecalhoPagina, Pagina, BOTAO } from "../componentes/ui";
 
 /** Cadastro guiado de um contrato que já foi assinado: dados básicos, PDF assinado e etapas (mensais e com data), que a IA pode sugerir e a administradora revisa. Sem valores. */
 
@@ -205,7 +205,7 @@ export function ImportarContrato() {
           <p className="text-[12px] text-nv-muted">Fica guardado em área privada, que só a administradora abre. Até 20 MB. Só vai a uma IA se você pedir, na opção abaixo.</p>
           <div className="flex flex-wrap items-center gap-3">
             <input ref={entrada} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => escolher(e.target.files?.[0])} />
-            <button type="button" onClick={() => entrada.current?.click()} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">
+            <button type="button" onClick={() => entrada.current?.click()} className={BOTAO.contornoIcone}>
               <FileUp size={14} aria-hidden="true" />
               {arquivo ? "Trocar PDF" : "Escolher PDF"}
             </button>
@@ -251,10 +251,10 @@ export function ImportarContrato() {
                 <select aria-label="Tipo da etapa" className={`${campo} w-[110px]`} value={e.tipo} onChange={(ev) => setMensais((l) => l.map((x, j) => (j === i ? { ...x, tipo: ev.target.value as Tipo } : x)))}>
                   <option value="interna">interna</option><option value="externa">externa</option>
                 </select>
-                <button type="button" onClick={() => setMensais((l) => l.filter((_, j) => j !== i))} className="text-[12px] font-semibold text-nv-rej-fg">Remover</button>
+                <button type="button" onClick={() => setMensais((l) => l.filter((_, j) => j !== i))} className={BOTAO.linkPerigo}>Remover</button>
               </div>
             ))}
-            <div><button type="button" onClick={() => setMensais((l) => [...l, { nome: "", dia: 10, tipo: "interna" }])} className="text-[12px] font-semibold text-nv-link">+ Adicionar etapa mensal</button></div>
+            <div><button type="button" onClick={() => setMensais((l) => [...l, { nome: "", dia: 10, tipo: "interna" }])} className={BOTAO.link}>+ Adicionar etapa mensal</button></div>
           </div>
 
           <div className="flex flex-col gap-2">
@@ -271,11 +271,11 @@ export function ImportarContrato() {
                 <label className="flex items-center gap-1 text-[12px] text-nv-ink">
                   <input type="checkbox" checked={e.concluida} onChange={(ev) => setPontuais((l) => l.map((x, j) => (j === i ? { ...x, concluida: ev.target.checked } : x)))} />já concluída
                 </label>
-                <button type="button" onClick={() => setPontuais((l) => l.filter((_, j) => j !== i))} className="text-[12px] font-semibold text-nv-rej-fg">Remover</button>
+                <button type="button" onClick={() => setPontuais((l) => l.filter((_, j) => j !== i))} className={BOTAO.linkPerigo}>Remover</button>
               </div>
             ))}
             <div className="flex flex-wrap gap-4">
-              <button type="button" onClick={() => setPontuais((l) => [...l, { nome: "", data: "", tipo: "interna", modulo: "", concluida: false }])} className="text-[12px] font-semibold text-nv-link">+ Adicionar etapa com data</button>
+              <button type="button" onClick={() => setPontuais((l) => [...l, { nome: "", data: "", tipo: "interna", modulo: "", concluida: false }])} className={BOTAO.link}>+ Adicionar etapa com data</button>
             </div>
             <div>
               <button

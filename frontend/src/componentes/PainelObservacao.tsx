@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BOTAO } from "./ui";
 
 /** Janelinha de confirmação do ADM com observação opcional (até 1000 caracteres). Confirmar envia o texto aparado, ou nada se estiver em branco. */
 export function PainelObservacao({ confirmar, ocupado, aoConfirmar, aoCancelar }: { confirmar: string; ocupado: boolean; aoConfirmar: (observacao: string | undefined) => void; aoCancelar: () => void }) {
@@ -17,7 +18,7 @@ export function PainelObservacao({ confirmar, ocupado, aoConfirmar, aoCancelar }
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={ocupado} onClick={() => aoConfirmar(texto.trim() || undefined)} className="rounded-[7px] bg-nv-primary px-3 py-[6px] text-[12px] font-semibold text-white disabled:opacity-50">{confirmar}</button>
-        <button type="button" disabled={ocupado} onClick={aoCancelar} className="text-[12px] font-semibold text-nv-link">Cancelar</button>
+        <button type="button" disabled={ocupado} onClick={aoCancelar} className={BOTAO.link}>Cancelar</button>
       </div>
     </div>
   );

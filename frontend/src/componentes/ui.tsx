@@ -12,6 +12,18 @@ type BotaoProps = {
   className?: string;
 };
 
+/** Estilos de botão em um só lugar (V6). Textos iguais aos que estavam espalhados; mudar aqui muda a tela toda. */
+export const BOTAO = {
+  cheio: "rounded-[7px] bg-nv-primary px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110",
+  contorno: "rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off",
+  contornoIcone: "inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off",
+  contornoIconeOff: "inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50",
+  perigo: "rounded-[7px] bg-nv-rej-fg px-3 py-2 text-[12px] font-semibold text-white",
+  link: "text-[12px] font-semibold text-nv-link",
+  linkPequeno: "text-[11px] font-semibold text-nv-link hover:underline",
+  linkPerigo: "text-[12px] font-semibold text-nv-rej-fg",
+} as const;
+
 export function Botao({ children, variante = "primario", para, onClick, desabilitado, className = "" }: BotaoProps) {
   const base = "inline-flex shrink-0 items-center rounded-[7px] px-3 py-2 text-[12px] font-semibold leading-[17px] whitespace-nowrap";
   const estilo =

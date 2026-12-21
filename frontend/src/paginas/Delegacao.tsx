@@ -2,7 +2,7 @@ import { Plus, Trash2, User } from "lucide-react";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
-import { Etiqueta } from "../componentes/ui";
+import { Etiqueta, BOTAO } from "../componentes/ui";
 import { NovaEtapa } from "./EtapaPainel";
 
 type Etapa = {
@@ -197,7 +197,7 @@ function LinhaSerie({ c, funcionarios, mover, ocupado, salvar, remover, abrir, d
         {confirmar ? (
           <span className="inline-flex flex-wrap items-center gap-2">
             <button type="button" disabled={ocupado} onClick={() => { setConfirmar(false); remover(e.serieId!); }} className="rounded-[7px] bg-nv-rej-fg px-3 py-[6px] text-[12px] font-semibold text-white disabled:opacity-50">{`Confirmar: remover ${c.abertas} repetição${c.abertas === 1 ? "" : "ões"} em aberto`}</button>
-            <button type="button" onClick={() => setConfirmar(false)} className="text-[12px] font-semibold text-nv-link">Cancelar</button>
+            <button type="button" onClick={() => setConfirmar(false)} className={BOTAO.link}>Cancelar</button>
           </span>
         ) : (
           <button type="button" disabled={ocupado || c.abertas === 0} onClick={() => setConfirmar(true)} className="inline-flex items-center gap-1 rounded-[7px] border border-nv-btn-line bg-white px-3 py-[6px] text-[12px] font-semibold text-nv-rej-fg hover:bg-nv-step-off disabled:opacity-50">
@@ -343,11 +343,11 @@ function EtapasRecorrentes({ lista, funcionarios, mover, ocupado, agir, base, vi
           {avisosLeitura.length > 0 && <ul className="m-0 list-disc pl-5 text-[11px] text-nv-muted">{avisosLeitura.map((a, i) => <li key={i}>{a}</li>)}</ul>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={rascunho.length >= 20} onClick={() => setRascunho((l) => [...l, { nome: "", dia: "10", tipo: "interna" }])} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50">
+          <button type="button" disabled={rascunho.length >= 20} onClick={() => setRascunho((l) => [...l, { nome: "", dia: "10", tipo: "interna" }])} className={BOTAO.contornoIconeOff}>
             <Plus size={14} aria-hidden="true" />
             Acrescentar etapa recorrente
           </button>
-          <button type="button" onClick={() => setRascunho((l) => [...l, ...MODELO_MENSAL].slice(0, 20))} className="rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">Usar o modelo de fluxo mensal</button>
+          <button type="button" onClick={() => setRascunho((l) => [...l, ...MODELO_MENSAL].slice(0, 20))} className={BOTAO.contorno}>Usar o modelo de fluxo mensal</button>
           <button type="button" disabled={ocupado || rascunho.length === 0 || semTipo} onClick={criar} className="rounded-[7px] bg-nv-primary px-3 py-2 text-[12px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Criar etapas recorrentes</button>
         </div>
         {semTipo && <p role="status" className="text-[12px] text-nv-pend-fg">Escolha o tipo (interna ou externa) das etapas em branco para poder criar.</p>}
@@ -445,7 +445,7 @@ export function Delegacao({ codigo, vigenciaAte, aoMudar, abrir, revisao = 0 }: 
             {dados.arquivadas.map((e) => (
               <li key={e.id} className="flex flex-wrap items-center gap-2 text-[12px] text-nv-ink">
                 <span>{`${e.nome} · prazo ${dia(e.prazo)}`}</span>
-                <button type="button" onClick={() => abrir(e.id)} className="text-[11px] font-semibold text-nv-link hover:underline">Ver ou recuperar</button>
+                <button type="button" onClick={() => abrir(e.id)} className={BOTAO.linkPequeno}>Ver ou recuperar</button>
               </li>
             ))}
           </ul>

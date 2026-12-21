@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { chamar, ErroApi, sessao } from "../api/backend";
 import { Logo } from "../componentes/Logo";
+import { BOTAO } from "../componentes/ui";
 
 type Entrada = { accessToken: string };
 const msg = (e: unknown) => (e instanceof ErroApi ? e.message : "Não foi possível concluir. Tente de novo.");
@@ -76,7 +77,7 @@ export function EntrarAdm({ aoEntrar }: { aoEntrar?: () => void } = {}) {
         <Campo rotulo="E-mail" valor={email} aoMudar={setEmail} tipo="email" />
         <Campo rotulo="Senha" valor={senha} aoMudar={setSenha} tipo="password" />
         {erro && <Aviso>{erro}</Aviso>}
-        <button type="submit" className="rounded-[7px] bg-nv-primary px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110">
+        <button type="submit" className={BOTAO.cheio}>
           Entrar
         </button>
       </form>
@@ -123,7 +124,7 @@ export function EntrarFuncionario({ aoEntrar }: { aoEntrar?: () => void } = {}) 
         <form onSubmit={pedir} className="flex flex-col gap-4">
           <Campo rotulo="E-mail" valor={email} aoMudar={setEmail} tipo="email" />
           {erro && <Aviso>{erro}</Aviso>}
-          <button type="submit" className="rounded-[7px] bg-nv-primary px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110">
+          <button type="submit" className={BOTAO.cheio}>
             Receber código
           </button>
         </form>
@@ -132,7 +133,7 @@ export function EntrarFuncionario({ aoEntrar }: { aoEntrar?: () => void } = {}) 
           <Aviso>Se o e-mail estiver cadastrado e ativo, o código foi enviado.</Aviso>
           <Campo rotulo="Código de 6 dígitos" valor={codigo} aoMudar={(v) => setCodigo(v.replace(/\D/g, "").slice(0, 6))} dica="codigo" />
           {erro && <Aviso>{erro}</Aviso>}
-          <button type="submit" className="rounded-[7px] bg-nv-primary px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110">
+          <button type="submit" className={BOTAO.cheio}>
             Entrar
           </button>
         </form>

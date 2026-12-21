@@ -1,7 +1,7 @@
 import { BellRing } from "lucide-react";
 import { useState } from "react";
 import { chamar, ErroApi, useDados } from "../api/backend";
-import { Etiqueta } from "../componentes/ui";
+import { Etiqueta, BOTAO } from "../componentes/ui";
 
 type Aviso = { etapaId: string; contrato: string; titulo: string; tipo: "atrasada" | "hoje" | "proxima"; prazo: string; etapaTipo: "interna" | "externa"; cobrar?: boolean; mensagem: string; ultimaCobranca?: string | null };
 
@@ -41,7 +41,7 @@ export function Avisos({ adm }: { adm: boolean }) {
             <p className="text-[12px] text-nv-muted">{`${a.mensagem} Prazo ${dia(a.prazo)}.${a.ultimaCobranca ? ` Última cobrança em ${new Date(a.ultimaCobranca).toLocaleDateString("pt-BR")}.` : ""}`}</p>
           </div>
           {adm && a.cobrar && (
-            <button type="button" onClick={() => void cobrar(a.etapaId)} className="rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">
+            <button type="button" onClick={() => void cobrar(a.etapaId)} className={BOTAO.contorno}>
               Registrar cobrança
             </button>
           )}
