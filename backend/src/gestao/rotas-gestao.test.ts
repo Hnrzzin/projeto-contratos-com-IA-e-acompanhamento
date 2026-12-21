@@ -34,7 +34,7 @@ function montar() {
     },
     async acompanhamento() { return [...etapas.values()].map((e): LinhaAcompanhamento => ({ ...e, funcionario: dono[e.id] === "fA" ? "Funcionária A" : "Funcionário B" })); },
     async modulos() { return modulos; },
-    async registrarAceite(id) { const m = modulos.find((x) => x.id === id); if (m) m.aceito = true; return !!m; },
+    async registrarAceite(id, _q, observacao) { const m = modulos.find((x) => x.id === id); if (m) { m.aceito = true; m.observacao = observacao ?? null; } return !!m; },
     async contratos() { return [{ id: "c1", codigo: "CTR-001", titulo: "Contrato ficticio", empresa: "Empresa ficticia" }]; },
     async concluidas(corte) {
       return [...etapas.values()].filter((e) => e.concluida).map((e): EtapaConcluidaAdm => ({
@@ -246,4 +246,22 @@ test("T-078: nenhuma rota do funcionário devolve observação, e ele não alcan
   // S-02 não aprovada: nem as rotas do ADM expõem a observação.
   const adm = await m.app.inject({ method: "GET", url: "/adm/etapas-concluidas", headers: m.h("tok-adm") });
   assert.ok(!JSON.stringify(adm.json()).includes("sigiloso"));
+});
+
+test("aceite do módulo: observação opcional (1000 no máximo, só espaços = nenhuma, tipo errado 422) e só o ADM grava", async () => {
+  const { app, h } = montar();
+  const url = `/adm/modulos/${M1}/aceite`;
+  const post = (payload: unknown, tok = "tok-adm") => app.inject({ method: "POST", url, headers: h(tok), payload: payload as object });
+  assert.equal((await post({ observacao: "x".repeat(1001) })).statusCode, 422);
+  assert.equal((await post({ observacao: 5 })).statusCode, 422);
+  assert.equal((await post({ observacao: "texto" }, "tok-a")).statusCode, 403);
+  assert.equal((await post({ observacao: "   " })).statusCode, 204);
+  assert.equal(((await app.inject({ method: "GET", url: "/adm/acompanhamento", headers: h("tok-adm") })).json() as { modulos: ModuloAceite[] }).modulos[0]!.observacao, null);
+});
+
+test("aceite do módulo: a observação escrita (aparada) fica registrada e aparece para o ADM", async () => {
+  const { app, h } = montar();
+  assert.equal((await app.inject({ method: "POST", url: `/adm/modulos/${M1}/aceite`, headers: h("tok-adm"), payload: { observacao: "  aceito por e-mail em 21/12  " } })).statusCode, 204);
+  const m = ((await app.inject({ method: "GET", url: "/adm/acompanhamento", headers: h("tok-adm") })).json() as { modulos: ModuloAceite[] }).modulos[0]!;
+  assert.equal(m.observacao, "aceito por e-mail em 21/12");
 });

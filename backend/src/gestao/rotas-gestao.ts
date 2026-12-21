@@ -55,7 +55,12 @@ export function registrarRotasGestao(app: FastifyInstance, dep: DependenciasGest
 
   app.post<{ Params: { id: string } }>("/adm/modulos/:id/aceite", async (req, resposta) => {
     await exigir(req, "adm");
-    if (!UUID.test(req.params.id) || !(await repo.registrarAceite(req.params.id, new Date(agora())))) throw new ErroDominio("Módulo não encontrado.", 404);
+    // Observação opcional (até 1000 caracteres), validada antes de gravar; só espaços = sem observação.
+    const bruta = (req.body as { observacao?: unknown } | null | undefined)?.observacao;
+    if (bruta !== undefined && bruta !== null && typeof bruta !== "string") throw new ErroDominio("Observação inválida.", 422);
+    const texto = (bruta ?? "").trim();
+    if (texto.length > MAX_OBSERVACAO) throw new ErroDominio(`A observação pode ter até ${MAX_OBSERVACAO} caracteres.`, 422);
+    if (!UUID.test(req.params.id) || !(await repo.registrarAceite(req.params.id, new Date(agora()), texto || undefined))) throw new ErroDominio("Módulo não encontrado.", 404);
     return resposta.status(204).send();
   });
 

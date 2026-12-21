@@ -237,12 +237,20 @@ export function criarRepositorioAcomp(cfg: Config, f: typeof fetch = fetch): Rep
       await gravar("/cobrancas", "POST", { etapa_id: etapaId, registrada_em: quando.toISOString() });
       return true;
     },
-    async concluirPeloAdm(etapaId, quando): Promise<ResultadoConclusao> {
+    async concluirPeloAdm(etapaId, quando, observacao): Promise<ResultadoConclusao> {
       if (!UUID.test(etapaId)) return "etapa_inexistente";
       const l = await ler<Linha[]>(`/etapas?id=eq.${q(etapaId)}&arquivada_em=is.null&select=${CAMPOS},modulos(numero,nome)`);
       if (!l[0]) return "etapa_inexistente";
       if (l[0].concluida) return "ja_concluida";
       const nome = paraLinha(l[0]).responsavel?.nome ?? null;
+      if (observacao) {
+        // Conclusão e observação numa transação só (migração 15): se a observação falhar, a etapa continua aberta.
+        const rpc = await transacao("concluir_etapa_pelo_adm", { p_etapa: etapaId, p_quando: quando.toISOString(), p_nome: nome, p_texto: observacao.texto, p_autor: observacao.autor.id, p_autor_nome: observacao.autor.nome });
+        if (rpc.ausente) throw new Error("A função concluir_etapa_pelo_adm não existe no banco (migração 15).");
+        if (rpc.erro) throw new Error(`Falha ao gravar no banco: ${rpc.erro}`);
+        if (rpc.dados === "ok" || rpc.dados === "ja_concluida" || rpc.dados === "etapa_inexistente") return rpc.dados;
+        throw new Error("Resposta inesperada ao concluir a etapa.");
+      }
       // Só conclui se ainda estiver aberta (evita concluir duas vezes ao mesmo tempo).
       const r = await rest(`/etapas?id=eq.${q(etapaId)}&concluida=eq.false&arquivada_em=is.null`, {
         method: "PATCH", headers: { Prefer: "return=representation" },

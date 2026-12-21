@@ -20,6 +20,8 @@ Somente Postgres/Supabase (usam `auth.users`, RLS e funções do Supabase). Sepa
 
 13. `20261221000014_concluir_etapa_com_observacao.sql` (função `concluir_etapa` e política de INSERT do funcionário, C2/T-078: conclusão e observação numa transação, com a sessão do funcionário; **só Contrato-Testes; produção aguarda autorização**; reversão em `reverter/20261221000014_reverter.sql`; teste em `testes/concluir-com-observacao.sql`)
 
+14. `20261221000015_observacao_do_adm.sql` (coluna `modulos.aceite_observacao` e função `concluir_etapa_pelo_adm`, melhoria 2: observação opcional do ADM; **só Contrato-Testes; produção aguarda autorização**; reversão em `reverter/20261221000015_reverter.sql`; teste em `testes/observacao-do-adm.sql`)
+
 Testes SQL (só no projeto de testes): `testes/isolamento.sql` (termina em ROLLBACK; exige tabelas vazias) e `testes/isolamento-etapas.sql` (migrações 8 e 9; termina em ROLLBACK; banco populado).
 
 ## Reversão

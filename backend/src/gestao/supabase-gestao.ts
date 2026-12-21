@@ -87,17 +87,17 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
       return [...delegadas, ...importadas];
     },
     async modulos() {
-      const l = await ler<Array<{ id: string; numero: number; nome: string; aceite_em: string | null; contratos: { codigo: string; origem_codigo: string | null } }>>(
-        `/modulos?select=id,numero,nome,aceite_em,contratos!inner(codigo,origem_codigo,origem)&contratos.origem=eq.elaboracao&contratos.ativo=eq.true&order=numero`,
+      const l = await ler<Array<{ id: string; numero: number; nome: string; aceite_em: string | null; aceite_observacao: string | null; contratos: { codigo: string; origem_codigo: string | null } }>>(
+        `/modulos?select=id,numero,nome,aceite_em,aceite_observacao,contratos!inner(codigo,origem_codigo,origem)&contratos.origem=eq.elaboracao&contratos.ativo=eq.true&order=numero`,
       );
-      return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.origem_codigo ?? m.contratos.codigo, modulo: m.nome, aceito: m.aceite_em !== null }));
+      return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.origem_codigo ?? m.contratos.codigo, modulo: m.nome, aceito: m.aceite_em !== null, observacao: m.aceite_observacao }));
     },
-    async registrarAceite(moduloId, quando) {
+    async registrarAceite(moduloId, quando, observacao) {
       // Só o primeiro aceite grava: repetir não troca a data.
       const r = await rest(`/modulos?id=eq.${q(moduloId)}&aceite_em=is.null`, {
         method: "PATCH",
         headers: { Prefer: "return=representation" },
-        body: JSON.stringify({ aceite_em: quando.toISOString() }),
+        body: JSON.stringify({ aceite_em: quando.toISOString(), ...(observacao ? { aceite_observacao: observacao } : {}) }),
       });
       if (!r.ok) throw new Error(`Falha ao registrar o aceite (HTTP ${r.status}).`);
       if (((await r.json()) as unknown[]).length === 1) return true;

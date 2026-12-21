@@ -41,6 +41,7 @@ function montar() {
   let confirmada: string | null = null;
   let estrutura: ModuloNovo[] = [];
   const etapas: Array<LinhaEtapa & { concluidaPor?: "adm" | "funcionario"; emNomeDe?: string }> = [];
+  const observacoesAdm = new Map<string, string>();
   const assinados: Array<{ versao: number; caminho: string; nome: string; hash: string }> = [];
   const arquivos = new Map<string, Buffer>();
   const envio = {
@@ -64,11 +65,11 @@ function montar() {
       for (const e of m[0]!.etapas) for (const prazo of prazosDaEtapa(e))
         etapas.push({ id: `e${etapas.length + 1}`, moduloNumero: 1, moduloNome: "Rotina mensal", nome: e.nome, tipo: e.tipo, recorrencia: "mensal", serieId: "s", prazo, concluida: false, responsavel: e.responsavelNome ? { id: "", nome: e.responsavelNome } : null, ultimaCobranca: null });
     },
-    async concluirPeloAdm(id: string) {
+    async concluirPeloAdm(id: string, _q: Date, obs?: { texto: string; autor: { id: string; nome: string } }) {
       const e = etapas.find((x) => x.id === id);
       if (!e) return "etapa_inexistente";
       if (e.concluida) return "ja_concluida";
-      e.concluida = true; e.concluidaPor = "adm"; e.emNomeDe = e.responsavel?.nome;
+      e.concluida = true; e.concluidaPor = "adm"; e.emNomeDe = e.responsavel?.nome; if (obs) observacoesAdm.set(id, `${obs.texto}|${obs.autor.nome}`);
       return "ok";
     },
     async abertas() { return etapas.filter((x) => !x.concluida).map((x) => ({ ...x, contrato: "CTR-X" })); },
@@ -88,7 +89,7 @@ function montar() {
   } as unknown as CadastroAcesso;
   const banco = criarBancoSimulado();
   const app = criarApp(banco, false, { gateway, cadastro }, { repositorio: links, armazenamento }, undefined, { repositorio: envio }, { repositorio: acomp, agora: () => HOJE });
-  return { falhas, espelhar: (c: string) => { espelhos.set(c, { contratoId: "existente", empresaId: "e1" }); }, app, banco, etapas, marcados, perfis, assinados, arquivos, estrutura: () => estrutura, confirmada: () => confirmada, adm: { authorization: "Bearer tok-adm" }, func: { authorization: "Bearer tok-func" } };
+  return { observacoesAdm, falhas, espelhar: (c: string) => { espelhos.set(c, { contratoId: "existente", empresaId: "e1" }); }, app, banco, etapas, marcados, perfis, assinados, arquivos, estrutura: () => estrutura, confirmada: () => confirmada, adm: { authorization: "Bearer tok-adm" }, func: { authorization: "Bearer tok-func" } };
 }
 
 test("rotas de importação: sem login 401, funcionário 403", async () => {
@@ -323,4 +324,18 @@ test("montagem usa a função transacional quando existe; sem ela, falha nas eta
   pedidos.splice(0);
   await assert.rejects(() => repo(() => Response.json({ code: "PGRST202" }, { status: 404 })).criarEstrutura("c1", modulos));
   assert.deepEqual(pedidos, ["POST /rpc/criar_estrutura", "POST /modulos", "POST /etapas", "DELETE /modulos"]);
+});
+
+test("conclusão pelo ADM com observação: grava texto aparado e autor; só espaços = sem observação; inválida 422 sem concluir", async () => {
+  const t = montar();
+  await t.app.inject({ method: "POST", url: "/adm/importacoes", headers: t.adm, payload: PEDIDO });
+  const post = (id: string, payload: unknown) => t.app.inject({ method: "POST", url: `/adm/etapas/${id}/concluir`, headers: t.adm, payload: payload as object });
+  assert.equal((await post("e1", { observacao: "x".repeat(1001) })).statusCode, 422);
+  assert.equal((await post("e1", { observacao: 7 })).statusCode, 422);
+  assert.equal(t.etapas[0]!.concluida, false, "recusa antes de concluir");
+  assert.equal((await post("e1", { observacao: "  entregue por e-mail  " })).statusCode, 204);
+  assert.match(t.observacoesAdm.get("e1") ?? "", /^entregue por e-mail\|/);
+  assert.equal((await post("e2", { observacao: "   " })).statusCode, 204);
+  assert.equal(t.observacoesAdm.has("e2"), false);
+  assert.equal((await t.app.inject({ method: "POST", url: "/adm/etapas/e3/concluir", headers: t.func, payload: { observacao: "x" } })).statusCode, 403);
 });

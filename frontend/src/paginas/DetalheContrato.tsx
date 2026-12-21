@@ -10,6 +10,7 @@ import { PainelEtapa, type EtapaPainelDados } from "./EtapaPainel";
 import { EnvioAssinatura } from "./EnvioAssinatura";
 import { atrasada, formatarData } from "../fixtures/perfis";
 import { estadoGeral } from "./Contratos";
+import { PainelObservacao } from "../componentes/PainelObservacao";
 
 /** Contrato importado não passa pelo bloco de envio: o perfil da Novale é escolhido aqui. */
 function PerfilNovaleImportado({ codigo }: { codigo: string }) {
@@ -119,7 +120,7 @@ function Janela({ titulo, aoFechar, children }: { titulo: string; aoFechar: () =
   );
 }
 
-function Cronograma({ etapas, aoConcluir, abrir, ocupado }: { etapas: EtapaAdm[]; aoConcluir: (id: string) => void; abrir: (id: string) => void; ocupado: boolean }) {
+function Cronograma({ etapas, aoConcluir, abrir, ocupado }: { etapas: EtapaAdm[]; aoConcluir: (id: string, observacao?: string) => void; abrir: (id: string) => void; ocupado: boolean }) {
   const [confirmar, setConfirmar] = useState<string | null>(null);
   const abertas = etapas.filter((e) => !e.concluida).sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"));
   const feitas = etapas.filter((e) => e.concluida).sort((a, b) => (b.prazo ?? "").localeCompare(a.prazo ?? ""));
@@ -151,10 +152,7 @@ function Cronograma({ etapas, aoConcluir, abrir, ocupado }: { etapas: EtapaAdm[]
                     )}
                     <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className="text-[11px] font-semibold text-nv-link hover:underline">Abrir</button>
                     {confirmar === e.id ? (
-                      <span className="inline-flex flex-wrap items-center gap-2">
-                        <button type="button" disabled={ocupado} onClick={() => { setConfirmar(null); aoConcluir(e.id); }} className="rounded-[6px] bg-nv-primary px-2 py-[3px] text-[11px] font-semibold text-white disabled:opacity-50">{`Confirmar: concluir em nome de ${n}`}</button>
-                        <button type="button" onClick={() => setConfirmar(null)} className="text-[11px] font-semibold text-nv-link">Cancelar</button>
-                      </span>
+                      <PainelObservacao confirmar={`Confirmar: concluir em nome de ${n}`} ocupado={ocupado} aoConfirmar={(obs) => { setConfirmar(null); aoConcluir(e.id, obs); }} aoCancelar={() => setConfirmar(null)} />
                     ) : (
                       <button type="button" disabled={ocupado} onClick={() => setConfirmar(e.id)} className="rounded-[6px] border border-nv-btn-line bg-white px-2 py-[2px] text-[11px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50">{`Concluir em nome de ${n}`}</button>
                     )}
@@ -229,7 +227,7 @@ export function DetalheContrato() {
       setOcupado(false);
     }
   };
-  const concluir = (id: string) => void agir(() => chamar(`/adm/etapas/${encodeURIComponent(id)}/concluir`, { metodo: "POST" }), "Etapa concluída em nome do responsável.");
+  const concluir = (id: string, observacao?: string) => void agir(() => chamar(`/adm/etapas/${encodeURIComponent(id)}/concluir`, { metodo: "POST", ...(observacao ? { corpo: { observacao } } : {}) }), "Etapa concluída em nome do responsável.");
   const abrirPdf = () =>
     void agir(async () => {
       const r = await chamar<{ url: string }>(`/adm/contratos/${encodeURIComponent(c.codigo)}/assinado`);

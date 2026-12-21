@@ -6,6 +6,7 @@ import { ordenarAvisos, type AvisoSino } from "../componentes/Sino";
 import { Carregando } from "../componentes/estados";
 import { CabecalhoPagina, Pagina } from "../componentes/ui";
 import { formatarData } from "../fixtures/perfis";
+import { PainelObservacao } from "../componentes/PainelObservacao";
 
 /** Visão inicial do ADM: o que cobrar hoje e nos próximos dias, de quem e em qual contrato (usa os mesmos avisos do sino). */
 
@@ -37,7 +38,7 @@ function Resumo({ icone: Icone, n, rotulo, classe, alvo }: { icone: LucideIcon; 
   );
 }
 
-function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (id: string) => void; aoConcluir: (id: string) => void; ocupado: boolean }) {
+function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (id: string) => void; aoConcluir: (id: string, observacao?: string) => void; ocupado: boolean }) {
   const [confirmar, setConfirmar] = useState(false);
   const u = URGENCIA[a.tipo];
   const Icone = u.icone;
@@ -78,13 +79,7 @@ function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (
           </button>
         )}
         {confirmar ? (
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <button type="button" disabled={ocupado} onClick={() => { setConfirmar(false); aoConcluir(a.etapaId); }} className="inline-flex items-center gap-2 rounded-[7px] bg-nv-ok-fg px-3 py-2 text-[12px] font-semibold text-white disabled:opacity-50">
-              <CheckCircle2 size={14} aria-hidden="true" />
-              {`Confirmar${a.responsavel ? ` em nome de ${a.responsavel}` : ""}`}
-            </button>
-            <button type="button" onClick={() => setConfirmar(false)} className="text-[12px] font-semibold text-nv-link">Cancelar</button>
-          </span>
+          <PainelObservacao confirmar={`Confirmar${a.responsavel ? ` em nome de ${a.responsavel}` : ""}`} ocupado={ocupado} aoConfirmar={(obs) => { setConfirmar(false); aoConcluir(a.etapaId, obs); }} aoCancelar={() => setConfirmar(false)} />
         ) : (
           <button type="button" disabled={ocupado} onClick={() => setConfirmar(true)} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off disabled:opacity-50">
             <CheckCircle2 size={14} aria-hidden="true" />
@@ -103,7 +98,7 @@ function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (
   );
 }
 
-function Secao({ id, titulo, dica, lista, aoCobrar, aoConcluir, ocupado }: { id: string; titulo: string; dica: string; lista: AvisoSino[]; aoCobrar: (id: string) => void; aoConcluir: (id: string) => void; ocupado: boolean }) {
+function Secao({ id, titulo, dica, lista, aoCobrar, aoConcluir, ocupado }: { id: string; titulo: string; dica: string; lista: AvisoSino[]; aoCobrar: (id: string) => void; aoConcluir: (id: string, observacao?: string) => void; ocupado: boolean }) {
   if (lista.length === 0) return null;
   return (
     <section id={id} aria-labelledby={`${id}-t`} className="scroll-mt-4 overflow-hidden rounded-[10px] border border-nv-line bg-white">
@@ -143,12 +138,12 @@ export function Hoje() {
     }
   };
 
-  const concluir = async (id: string) => {
+  const concluir = async (id: string, observacao?: string) => {
     setFalha("");
     setOk("");
     setOcupado(true);
     try {
-      await chamar(`/adm/etapas/${encodeURIComponent(id)}/concluir`, { metodo: "POST" });
+      await chamar(`/adm/etapas/${encodeURIComponent(id)}/concluir`, { metodo: "POST", ...(observacao ? { corpo: { observacao } } : {}) });
       setOk("Etapa concluída em nome do responsável.");
       setVersao((v) => v + 1);
     } catch (e) {
@@ -165,7 +160,7 @@ export function Hoje() {
   const hoje = resto.filter((a) => a.tipo === "hoje");
   const proximas = resto.filter((a) => a.tipo === "proxima");
   const dataHoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-  const p = { aoCobrar: (id: string) => void cobrar(id), aoConcluir: (id: string) => void concluir(id), ocupado };
+  const p = { aoCobrar: (id: string) => void cobrar(id), aoConcluir: (id: string, obs?: string) => void concluir(id, obs), ocupado };
 
   return (
     <Pagina>

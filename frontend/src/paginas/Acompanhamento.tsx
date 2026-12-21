@@ -5,10 +5,11 @@ import { Carregando } from "../componentes/estados";
 import { CabecalhoPagina, CelulaPrincipal, NotaContexto, Pagina, Status, Tabela, Texto } from "../componentes/ui";
 import { atrasada, formatarData, prioridadeDoPrazo } from "../fixtures/perfis";
 import { Avisos } from "./Avisos";
+import { PainelObservacao } from "../componentes/PainelObservacao";
 
 const TOM = { Alta: "rejeitada", Média: "pendente", Baixa: "arquivado" } as const;
 type Etapa = { id: string; contrato: string; modulo: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string };
-type Modulo = { id: string; contrato: string; modulo: string; aceito: boolean };
+type Modulo = { id: string; contrato: string; modulo: string; aceito: boolean; observacao?: string | null };
 type Concluida = { id: string; contrato: string; modulo: string; etapa: string; responsavel: string | null; concluidaEm: string; oculta: boolean };
 
 const Botao2 = ({ onClick, children }: { onClick: () => void; children: string }) => (
@@ -23,6 +24,7 @@ export function Acompanhamento() {
   const { dados, erro } = useDados<{ etapas: Etapa[]; modulos: Modulo[] }>("/adm/acompanhamento", versao);
   const { dados: concluidas } = useDados<{ etapas: Concluida[] }>("/adm/etapas-concluidas", versao);
   const [falha, setFalha] = useState("");
+  const [aceitando, setAceitando] = useState<string | null>(null); // módulo com a janelinha de observação aberta
   const [confirmando, setConfirmando] = useState<string | null>(null); // etapa concluída à espera da confirmação (em validação)
   if (!dados) return <Carregando erro={erro?.message ?? null} />;
 
@@ -34,7 +36,7 @@ export function Acompanhamento() {
       setFalha((e as ErroApi).message);
     }
   };
-  const aceitar = (id: string) => tentar(async () => { await chamar(`/adm/modulos/${id}/aceite`, { metodo: "POST" }); setVersao((v) => v + 1); });
+  const aceitar = (id: string, observacao?: string) => tentar(async () => { await chamar(`/adm/modulos/${id}/aceite`, { metodo: "POST", ...(observacao ? { corpo: { observacao } } : {}) }); setAceitando(null); setVersao((v) => v + 1); });
 
   // D-112: exclusão definitiva de etapa concluída, uma a uma. O backend recusa qualquer etapa que não esteja concluída.
   const excluir = (id: string) => tentar(async () => { await chamar(`/adm/etapas-concluidas/${id}`, { metodo: "DELETE" }); setConfirmando(null); setVersao((v) => v + 1); });
@@ -88,7 +90,7 @@ export function Acompanhamento() {
         colunas={[
           { rotulo: "MÓDULO", celula: (m) => <CelulaPrincipal titulo={m.modulo} codigo={m.contrato} /> },
           { rotulo: "ACEITE", largura: 150, celula: (m) => (m.aceito ? <Status tom="aprovada">Aceito</Status> : <Status tom="pendente">Sem aceite</Status>) },
-          { rotulo: "AÇÃO", largura: 190, celula: (m) => (m.aceito ? <Texto>Registrado</Texto> : <Botao2 onClick={() => void aceitar(m.id)}>Registrar aceite</Botao2>) },
+          { rotulo: "AÇÃO", largura: 190, celula: (m) => (m.aceito ? <Texto>{m.observacao ? `Registrado · ${m.observacao}` : "Registrado"}</Texto> : aceitando === m.id ? <PainelObservacao confirmar="Registrar aceite" ocupado={false} aoConfirmar={(obs) => void aceitar(m.id, obs)} aoCancelar={() => setAceitando(null)} /> : <Botao2 onClick={() => setAceitando(m.id)}>Registrar aceite</Botao2>) },
         ]}
       />
       <NotaContexto icone={Info} titulo="Aceite manual" texto="O ADM registra o aceite quando a empresa responde por fora do sistema (D-72)." />

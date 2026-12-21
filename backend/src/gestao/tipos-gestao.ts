@@ -20,6 +20,8 @@ export interface ModuloAceite {
   contrato: string;
   modulo: string;
   aceito: boolean;
+  /** Observação opcional que o ADM escreveu ao registrar o aceite. */
+  observacao?: string | null;
 }
 
 export interface ContratoResumo {
@@ -61,7 +63,7 @@ export interface RepositorioGestao {
   acompanhamento(agoraMs?: number): Promise<LinhaAcompanhamento[]>;
   modulos(): Promise<ModuloAceite[]>;
   /** D-72: aceite manual pelo ADM. false se o módulo não existe. */
-  registrarAceite(moduloId: string, quando: Date): Promise<boolean>;
+  registrarAceite(moduloId: string, quando: Date, observacao?: string): Promise<boolean>;
   contratos(): Promise<ContratoResumo[]>;
   /** D-112: todas as concluídas (ADM). `oculta` = concluída antes de `ocultarAntesDe`. */
   concluidas(ocultarAntesDe: Date): Promise<EtapaConcluidaAdm[]>;

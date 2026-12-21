@@ -147,6 +147,7 @@ export function registrarRotasImportacao(
     const q = await identificar(req);
     if (!q) throw new ErroDominio("Sessão inválida ou expirada.", 401);
     if (q.papel !== "adm") throw new ErroDominio("Acesso restrito ao administrador.", 403);
+    return q;
   }
 
   const emAndamento = new Set<string>();
@@ -248,8 +249,13 @@ export function registrarRotasImportacao(
 
   // 3) O ADM conclui a etapa em nome do responsável; fica registrado quem concluiu, em nome de quem e quando.
   app.post<{ Params: { id: string } }>("/adm/etapas/:id/concluir", async (req, resposta) => {
-    await exigirAdm(req);
-    const r = await acomp.concluirPeloAdm(req.params.id, new Date(agora()));
+    const q = await exigirAdm(req);
+    // Observação opcional (até 1000 caracteres), validada antes de concluir; só espaços = sem observação.
+    const bruta = (req.body as { observacao?: unknown } | null | undefined)?.observacao;
+    if (bruta !== undefined && bruta !== null && typeof bruta !== "string") throw new ErroDominio("Observação inválida.", 422);
+    const texto = (bruta ?? "").trim();
+    if (texto.length > 1000) throw new ErroDominio("A observação pode ter até 1000 caracteres.", 422);
+    const r = await acomp.concluirPeloAdm(req.params.id, new Date(agora()), texto ? { texto, autor: { id: q.id, nome: q.email } } : undefined);
     if (r === "etapa_inexistente") throw new ErroDominio("Etapa não encontrada.", 404);
     if (r === "ja_concluida") throw new ErroDominio("Esta etapa já foi concluída.", 409);
     return resposta.status(204).send();

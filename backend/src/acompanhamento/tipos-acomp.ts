@@ -75,7 +75,7 @@ export interface RepositorioAcomp {
   modulos(contratoId: string): Promise<{ id: string; numero: number; nome: string }[]>;
   registrarCobranca(etapaId: string, quando: Date): Promise<boolean>;
   /** O ADM conclui a etapa em nome do responsável; registra quem concluiu, em nome de quem e quando. */
-  concluirPeloAdm(etapaId: string, quando: Date): Promise<ResultadoConclusao>;
+  concluirPeloAdm(etapaId: string, quando: Date, observacao?: { texto: string; autor: Autor }): Promise<ResultadoConclusao>;
   /** Cria uma série recorrente num contrato que já tem acompanhamento; devolve o id da série. */
   criarSerie(contratoId: string, etapa: EtapaNova, autor: Autor): Promise<string>;
   /** Altera as repetições ainda abertas da série (as concluídas ficam como estão). */
