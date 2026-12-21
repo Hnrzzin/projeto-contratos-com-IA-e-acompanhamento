@@ -203,9 +203,10 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
     return resposta.status(204).send();
   });
 
-  app.get("/adm/avisos", async (req) => {
+  // Sino: atrasada até 3 dias depois do prazo. "Hoje" do ADM: `?atrasadas=todas`, sem corte (D-139).
+  app.get<{ Querystring: { atrasadas?: string } }>("/adm/avisos", async (req) => {
     await exigir(req, "adm");
-    return calcularAvisos(await repo.abertas(), agora());
+    return calcularAvisos(await repo.abertas(), agora(), req.query.atrasadas === "todas");
   });
 
   // Melhoria 7: prazos em .ics. ADM: todos, ou só de um contrato (?contrato=) ou de um funcionário (?funcionario=). Funcionário: só os dele.

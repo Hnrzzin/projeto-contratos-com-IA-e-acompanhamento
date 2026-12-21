@@ -8,7 +8,7 @@ import { Botao, Pagina, Status, BOTAO } from "../componentes/ui";
 import { Delegacao } from "./Delegacao";
 import { PainelEtapa, type EtapaPainelDados } from "./EtapaPainel";
 import { EnvioAssinatura } from "./EnvioAssinatura";
-import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData, dataCurta } from "../util/prazos";
+import { atrasada, rotuloAtraso, diasDeAtraso, formatarData, dataCurta } from "../util/prazos";
 import { estadoGeral } from "./Contratos";
 import { fasesDoContrato, LinhaDoTempo } from "../componentes/LinhaDoTempo";
 import { BotaoCalendario } from "../componentes/BotaoCalendario";
@@ -150,7 +150,7 @@ function Cronograma({ carregando = false, etapas, aoConcluir, abrir, ocupado }: 
                     {atrasada(e.prazo, e.concluida) && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-nv-rej-bg px-2 py-[1px] text-[11px] font-semibold text-nv-rej-fg">
                         <TriangleAlert size={11} aria-hidden="true" />
-                        {diasDeAtraso(e.prazo, e.concluida) >= DIAS_MUITO_ATRASADA ? `Muito atrasada · ${diasDeAtraso(e.prazo, e.concluida)} dias` : "Atrasada"}
+                        {rotuloAtraso(diasDeAtraso(e.prazo, e.concluida))}
                       </span>
                     )}
                     <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.etapa}`} className={BOTAO.linkPequeno}>Abrir</button>

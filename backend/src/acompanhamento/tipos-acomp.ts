@@ -106,7 +106,7 @@ export interface Aviso {
 }
 
 export const DIAS_ANTECEDENCIA = 3;
-/** Melhoria 4 (decisão do usuário, 21/12/2026): a atrasada fica no sino até 3 dias depois do prazo; depois segue visível em Acompanhamento. */
+/** Melhoria 4 (decisão do usuário, 21/12/2026) e D-139: a atrasada fica no SINO até 3 dias depois do prazo; o "Hoje" do ADM lista todas (`todasAtrasadas`). */
 export const DIAS_APOS_PRAZO = 3;
 /** Melhoria 6 (escolha minha, a confirmar): o aviso de fim de vigência aparece 30 dias antes e fica até 3 dias depois do fim. */
 export const DIAS_AVISO_VIGENCIA = 30;
@@ -130,13 +130,13 @@ const DIA = 86_400_000;
 const soData = diaDeNegocio;
 
 /** Dias corridos (decisão do usuário). `prazo` e hoje em AAAA-MM-DD, sem hora, para não depender de fuso. */
-export function calcularAvisos(abertas: EtapaAberta[], agoraMs: number): Aviso[] {
+export function calcularAvisos(abertas: EtapaAberta[], agoraMs: number, todasAtrasadas = false): Aviso[] {
   const hoje = Date.parse(soData(agoraMs));
   const lista: Aviso[] = [];
   for (const e of abertas) {
     if (e.concluida || !e.prazo) continue;
     const dias = Math.round((Date.parse(e.prazo) - hoje) / DIA);
-    if (dias > DIAS_ANTECEDENCIA || dias < -DIAS_APOS_PRAZO) continue;
+    if (dias > DIAS_ANTECEDENCIA || (dias < -DIAS_APOS_PRAZO && !todasAtrasadas)) continue;
     const tipo: TipoAviso = dias < 0 ? "atrasada" : dias === 0 ? "hoje" : "proxima";
     const cobrar = e.tipo === "externa";
     const quem = e.responsavel?.nome ? ` (${e.responsavel.nome})` : "";

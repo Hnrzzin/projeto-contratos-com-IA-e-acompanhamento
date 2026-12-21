@@ -20,8 +20,11 @@ export const formatarData = (p: string | null) => (p ? p.split("-").reverse().jo
 export const diasDeAtraso = (prazo: string | null, concluida: boolean, hoje: Date = new Date()) =>
   atrasada(prazo, concluida, hoje) ? Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime() - new Date(`${prazo}T00:00:00`).getTime()) / 86_400_000) : 0;
 
-/** Melhoria 4: a partir de quantos dias o atraso é destacado como "muito atrasada" (escolha minha, 7 dias; ajustável aqui). */
+/** Melhoria 4: a partir de quantos dias o atraso é destacado como "muito atrasada" (7 dias, aprovado em D-140). */
 export const DIAS_MUITO_ATRASADA = 7;
+
+/** Rótulo do atraso: "Atrasada · N dias" e, a partir de DIAS_MUITO_ATRASADA, "Muito atrasada · N dias" (D-140). */
+export const rotuloAtraso = (dias: number) => (dias >= DIAS_MUITO_ATRASADA ? `Muito atrasada · ${dias} dias` : `Atrasada · ${dias} dia${dias === 1 ? "" : "s"}`);
 
 export const atrasada = (prazo: string | null, concluida: boolean, hoje: Date = new Date()) =>
   !concluida && !!prazo && new Date(`${prazo}T00:00:00`) < new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());

@@ -5,10 +5,10 @@ import { chamar, ErroApi, useDados } from "../api/backend";
 import { ordenarAvisos, type AvisoSino } from "../componentes/Sino";
 import { Carregando } from "../componentes/estados";
 import { CabecalhoPagina, Pagina, BOTAO } from "../componentes/ui";
-import { formatarData, dataCurta } from "../util/prazos";
+import { formatarData, dataCurta, rotuloAtraso } from "../util/prazos";
 import { PainelObservacao } from "../componentes/PainelObservacao";
 
-/** Visão inicial do ADM: o que cobrar hoje e nos próximos dias, de quem e em qual contrato (usa os mesmos avisos do sino). */
+/** Visão inicial do ADM: o que cobrar hoje e nos próximos dias, de quem e em qual contrato. Mesmos avisos do sino, mas com TODAS as atrasadas (D-139). */
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -19,7 +19,7 @@ const URGENCIA: Record<AvisoSino["tipo"], { icone: LucideIcon; rotulo: string; c
 };
 
 function quandoFalar(a: AvisoSino): string {
-  if (a.tipo === "atrasada") return `Atrasada há ${plural(a.dias, "dia", "dias")}`;
+  if (a.tipo === "atrasada") return rotuloAtraso(a.dias);
   if (a.tipo === "hoje") return "Vence hoje";
   return `Faltam ${plural(a.dias, "dia", "dias")}`;
 }
@@ -122,7 +122,7 @@ export function Hoje() {
   const [ocupado, setOcupado] = useState(false);
   const [falha, setFalha] = useState("");
   const [ok, setOk] = useState("");
-  const { dados, erro } = useDados<AvisoSino[]>("/adm/avisos", versao);
+  const { dados, erro } = useDados<AvisoSino[]>("/adm/avisos?atrasadas=todas", versao);
   // Caixa única: além das etapas, contratos com assinatura recebida e perto do fim da vigência. Se esses pedidos falharem, a lista de etapas segue valendo.
   const assinaturas = useDados<AvisoContrato[]>("/adm/avisos-assinatura", versao).dados ?? [];
   const vigencias = useDados<AvisoContrato[]>("/adm/avisos-vigencia", versao).dados ?? [];

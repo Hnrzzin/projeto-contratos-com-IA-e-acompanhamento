@@ -40,7 +40,11 @@ test("a cadência de avisos não muda: filtrar as repetições não altera nenhu
   const completo = calcularAvisos(todas, HOJE);
   const filtrado = calcularAvisos(todas.filter((e) => repeticaoJaAparece(e, HOJE)), HOJE);
   assert.deepEqual(filtrado, completo);
-  assert.deepEqual(completo.map((a) => a.prazo), ["2026-12-24"]); // 28/11 está há 23 dias: passou dos 3 dias de sino (melhoria 4)
+  assert.deepEqual(completo.map((a) => a.prazo), ["2026-12-24"]); // sino: 28/11 está há 23 dias e passou dos 3 dias (melhoria 4; D-139 mantém)
+  // "Hoje" do ADM (D-139): sem corte, volta a expectativa original, e filtrar as repetições continua sem mudar nada.
+  const hojeCompleto = calcularAvisos(todas, HOJE, true);
+  assert.deepEqual(calcularAvisos(todas.filter((e) => repeticaoJaAparece(e, HOJE)), HOJE, true), hojeCompleto);
+  assert.deepEqual(hojeCompleto.map((a) => a.prazo), ["2026-11-28", "2026-12-24"]);
 });
 
 // Repositório do Postgres com `fetch` simulado: a lista do funcionário e a do ADM escondem repetição que não chegou, sem apagar nada.
