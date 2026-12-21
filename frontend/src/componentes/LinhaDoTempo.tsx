@@ -1,21 +1,10 @@
-import { ArrowRight, CheckCircle2, Circle, CircleDot } from "lucide-react";
+import { CheckCircle2, Circle, CircleDot } from "lucide-react";
 
 export type Fase = { nome: string; situacao: "feita" | "atual" | "futura" | "naoSeAplica"; texto: string; proxima?: string };
 
 /** Três fases do contrato (Elaboração → Formalização → Operação), cada uma com seu estado e a próxima ação. Só mostra; não muda a regra de nenhum estado. */
 export function LinhaDoTempo({ fases }: { fases: Fase[] }) {
-  // V4: a única coisa a fazer agora, no topo; sai da fase atual que tem próximo passo (nenhuma regra nova).
-  const agora = fases.find((f) => f.situacao === "atual" && f.proxima);
   return (
-    <>
-      {agora && (
-        <p role="status" className="m-0 mb-3 flex flex-wrap items-center gap-2 rounded-[10px] border border-nv-primary bg-nv-prog-bg px-4 py-3 text-[13px] text-nv-ink">
-          <ArrowRight size={15} aria-hidden="true" className="shrink-0 text-nv-primary" />
-          <span className="font-bold text-nv-primary">Próxima ação</span>
-          <span className="font-semibold">{agora.proxima!.charAt(0).toUpperCase() + agora.proxima!.slice(1)}</span>
-          <span className="text-nv-muted">({agora.nome})</span>
-        </p>
-      )}
     <ol aria-label="Fases do contrato" className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3">
       {fases.map((f, i) => {
         const Icone = f.situacao === "feita" ? CheckCircle2 : f.situacao === "atual" ? CircleDot : Circle;
@@ -32,7 +21,6 @@ export function LinhaDoTempo({ fases }: { fases: Fase[] }) {
         );
       })}
     </ol>
-    </>
   );
 }
 
