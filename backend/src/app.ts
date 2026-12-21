@@ -125,6 +125,14 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
       admDaRequisicao.set(req, q.email);
     });
   }
+  // Trilha da elaboração: quem (e-mail da sessão do ADM) fez o quê. Registrada depois da ação; se falhar, a ação vale e o erro vai ao log.
+  const auditar = async (req: FastifyRequest, codigo: string, acao: string, detalhe?: string) => {
+    try {
+      await banco.registrarEvento(codigo, admDaRequisicao.get(req) ?? "sem login (uso local)", acao, detalhe);
+    } catch (e) {
+      req.log.error({ err: e }, "evento da elaboração não registrado");
+    }
+  };
   if (empresa && identificar) registrarRotasEmpresa(app, empresa, identificar);
   if (cadastros && identificar) registrarRotasCadastros(app, cadastros, identificar);
   if (gestao && identificar && auth) registrarRotasGestao(app, gestao, identificar, auth.cadastro);
@@ -210,6 +218,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
       mensagens,
       ...(simulada ? { minutaSimulada: true } : {}),
     });
+    await auditar(req, c.codigo, "criou_contrato", simulada ? "minuta simulada" : "minuta da IA");
     return resposta.status(201).send(c);
   }
 
@@ -239,6 +248,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
           try {
             await banco.reescreverRascunho(atual.codigo, a.numero, a.texto);
             aplicadas.push(a.numero);
+            await auditar(req, atual.codigo, "ia_reescreveu_rascunho", `cláusula ${a.numero}`);
           } catch {
             // texto igual ao atual ou cláusula não editável: ignora esta edição
           }
@@ -270,7 +280,9 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
         await envio.repositorio.arquivarEspelho(espelho.contratoId, autor);
       }
     }
-    return banco.arquivar(req.params.codigo);
+    const arquivado = await banco.arquivar(req.params.codigo);
+    await auditar(req, req.params.codigo, "arquivou");
+    return arquivado;
   });
   /** A tela manda o estado que estava vendo (`de`); se o contrato já mudou, nada avança. */
   async function conferirEstado(codigo: string, corpo: unknown, atual: (c: Contrato) => string | undefined) {
@@ -281,7 +293,9 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
   }
   app.post<{ Params: { codigo: string } }>("/contratos/:codigo/avancar-etapa", async (req) => {
     await conferirEstado(req.params.codigo, req.body, (c) => c.etapa);
-    return banco.avancarEtapa(req.params.codigo);
+    const novo = await banco.avancarEtapa(req.params.codigo);
+    await auditar(req, novo.codigo, "avancou_etapa", `para ${novo.etapa}`);
+    return novo;
   });
   app.post<{ Params: { codigo: string } }>("/contratos/:codigo/avancar-situacao", async (req) => {
     const c = await conferirEstado(req.params.codigo, req.body, (x) => (x.etapa === "gestao" ? x.operacao : x.assinatura));
@@ -289,20 +303,33 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     if (envio && c?.etapa === "formalizacao" && c.assinatura === "Parcialmente assinada") {
       throw new ErroDominio("Para marcar como assinada, anexe o PDF assinado em Envio para assinatura.", 409);
     }
-    return banco.avancarSituacao(req.params.codigo);
+    const novo = await banco.avancarSituacao(req.params.codigo);
+    await auditar(req, novo.codigo, "avancou_situacao", `para ${(novo.etapa === "gestao" ? novo.operacao : novo.assinatura) ?? "—"}`);
+    return novo;
   });
-  app.post<{ Params: { codigo: string; numero: string } }>("/contratos/:codigo/clausulas/:numero/aprovar", async (req) =>
-    banco.aprovarClausula(req.params.codigo, req.params.numero),
-  );
+  app.post<{ Params: { codigo: string; numero: string } }>("/contratos/:codigo/clausulas/:numero/aprovar", async (req) => {
+    const novo = await banco.aprovarClausula(req.params.codigo, req.params.numero);
+    await auditar(req, novo.codigo, "aprovou_clausula", `cláusula ${req.params.numero}`);
+    return novo;
+  });
 
   app.post<{ Params: { codigo: string; numero: string }; Body: { motivo?: unknown } }>("/contratos/:codigo/clausulas/:numero/rejeitar", async (req) => {
     const m = req.body?.motivo;
     if (m !== undefined && (typeof m !== "string" || m.length > 500)) throw new ErroDominio("Motivo inválido (até 500 caracteres).", 422);
-    return banco.rejeitarClausula(req.params.codigo, req.params.numero, m?.trim() || undefined);
+    const novo = await banco.rejeitarClausula(req.params.codigo, req.params.numero, m?.trim() || undefined);
+    await auditar(req, novo.codigo, "rejeitou_clausula", `cláusula ${req.params.numero}${m?.trim() ? " (com motivo)" : ""}`);
+    return novo;
   });
-  app.post<{ Params: { codigo: string; numero: string }; Body: { texto?: unknown } }>("/contratos/:codigo/clausulas/:numero/alterar", async (req) =>
-    banco.alterarClausula(req.params.codigo, req.params.numero, textoValido(req.body?.texto)),
-  );
+  app.post<{ Params: { codigo: string; numero: string }; Body: { texto?: unknown } }>("/contratos/:codigo/clausulas/:numero/alterar", async (req) => {
+    const novo = await banco.alterarClausula(req.params.codigo, req.params.numero, textoValido(req.body?.texto));
+    await auditar(req, novo.codigo, "alterou_clausula", `cláusula ${req.params.numero}`); // o texto não vai para a trilha
+    return novo;
+  });
+  // Só o ADM lê (o filtro de /contratos vale para esta rota).
+  app.get<{ Params: { codigo: string } }>("/contratos/:codigo/eventos", async (req) => {
+    if (!(await banco.buscarContrato(req.params.codigo))) throw new ErroDominio("Contrato não encontrado.", 404);
+    return banco.listarEventos(req.params.codigo);
+  });
 
   return app;
 }

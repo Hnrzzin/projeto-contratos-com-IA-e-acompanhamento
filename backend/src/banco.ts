@@ -1,7 +1,12 @@
 import type { Contrato, Mensagem } from "./tipos.js";
 
 /** Interface de acesso aos dados. Trocar para o Supabase depois muda só a implementação desta interface. */
+export interface EventoContrato { quando: string; autor: string; acao: string; detalhe?: string }
+
 export interface BancoContratos {
+  /** Trilha da elaboração: só inclusão. Falha aqui nunca desfaz a ação já feita (a rota registra no log). */
+  registrarEvento(codigo: string, autor: string, acao: string, detalhe?: string): Promise<void>;
+  listarEventos(codigo: string): Promise<EventoContrato[]>;
   criarContrato(dados: Omit<Contrato, "codigo" | "criadoEm" | "atualizadoEm">): Promise<Contrato>;
   /** Não traz importações que não terminaram. */
   listarContratos(): Promise<Contrato[]>;

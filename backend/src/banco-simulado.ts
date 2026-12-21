@@ -90,7 +90,16 @@ export function criarBancoSimulado(): BancoContratos {
   };
   const copia = <T,>(v: T): T => structuredClone(v);
 
+  const eventos: { codigo: string; quando: string; autor: string; acao: string; detalhe?: string }[] = [];
+
   return {
+    async registrarEvento(codigo, autor, acao, detalhe) {
+      obter(codigo);
+      eventos.push({ codigo, quando: new Date().toISOString(), autor, acao, ...(detalhe !== undefined ? { detalhe } : {}) });
+    },
+    async listarEventos(codigo) {
+      return eventos.filter((e) => e.codigo === codigo).map(({ codigo: _c, ...e }) => e);
+    },
     async criarContrato(dados) {
       const codigo = `CTR-${String(proximo++).padStart(3, "0")}`;
       const c: Contrato = { ...copia(dados), codigo, criadoEm: hoje(), atualizadoEm: hoje() };

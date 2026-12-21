@@ -157,6 +157,12 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
 
   return {
     fechar: () => db.close(),
+    async registrarEvento(codigo, autor, acao, detalhe) {
+      db.prepare("INSERT INTO eventos_contrato (contrato_codigo, quando, autor, acao, detalhe) VALUES (?, ?, ?, ?, ?)").run(codigo, new Date().toISOString(), autor, acao, detalhe ?? null);
+    },
+    async listarEventos(codigo) {
+      return (db.prepare("SELECT quando, autor, acao, detalhe FROM eventos_contrato WHERE contrato_codigo = ? ORDER BY id").all(codigo) as Linha[]).map((l) => ({ quando: String(l.quando), autor: String(l.autor), acao: String(l.acao), ...(l.detalhe !== null ? { detalhe: String(l.detalhe) } : {}) }));
+    },
     async criarContrato(dados) {
       return transacao(() => {
         const numero = proximoNumero();

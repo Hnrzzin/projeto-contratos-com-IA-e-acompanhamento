@@ -68,7 +68,7 @@ test("reiniciar o processo mantém os dados (reabrir o arquivo)", async () => {
     b.fechar();
 
     const bd = new DatabaseSync(t.caminho);
-    assert.equal((bd.prepare("SELECT COUNT(*) AS n FROM migracoes_aplicadas").get() as { n: number }).n, 3, "cada migração aplicada uma vez (001 a 003)");
+    assert.equal((bd.prepare("SELECT COUNT(*) AS n FROM migracoes_aplicadas").get() as { n: number }).n, 4, "cada migração aplicada uma vez (001 a 004)");
     bd.close();
   } finally {
     t.limpar();
@@ -166,5 +166,37 @@ test("arquivo em disco usa WAL e espera por trava; o banco e o contador de IA es
     contador.fechar();
     banco.fechar();
     rmSync(pasta, { recursive: true, force: true });
+  }
+});
+
+test("trilha da elaboração: quem/o quê/quando por ação, na ordem; evento de contrato inexistente é recusado; texto da cláusula fora da trilha", async () => {
+  const db = criarBancoSqlite(":memory:", { semDadosIniciais: true });
+  const app = criarApp(db);
+  const c = await db.criarContrato({ titulo: "T", empresa: "E", responsavel: "R", etapa: "revisao", elaboracao: "Em revisão", clausulas: [{ numero: "01", titulo: "Objeto", texto: "TEXTO-SECRETO-DA-CLAUSULA", estado: "Pendente" }], mensagens: [] });
+  const base = `/contratos/${c.codigo}`;
+  assert.equal((await app.inject({ method: "POST", url: `${base}/clausulas/01/alterar`, payload: { texto: "Novo TEXTO-SECRETO" } })).statusCode, 200);
+  assert.equal((await app.inject({ method: "POST", url: `${base}/clausulas/01/aprovar` })).statusCode, 200);
+  const ev = (await app.inject({ method: "GET", url: `${base}/eventos` })).json() as { acao: string; autor: string; quando: string; detalhe?: string }[];
+  assert.deepEqual(ev.map((e) => e.acao), ["alterou_clausula", "aprovou_clausula"]);
+  assert.ok(ev.every((e) => e.autor === "sem login (uso local)" && !Number.isNaN(Date.parse(e.quando))));
+  assert.ok(!JSON.stringify(ev).includes("SECRETO"));
+  await assert.rejects(async () => (db as unknown as { registrarEvento: (a: string, b: string, c: string) => Promise<void> }).registrarEvento("CTR-999", "x", "y"), /FOREIGN KEY|constraint/i);
+  assert.equal((await app.inject({ method: "GET", url: "/contratos/CTR-999/eventos" })).statusCode, 404);
+});
+
+test("trilha da elaboração é só inclusão: UPDATE e DELETE direto no arquivo são abortados", async () => {
+  const t = pastaTemp();
+  const b = criarBancoSqlite(t.caminho, { semDadosIniciais: true });
+  const raw = new DatabaseSync(t.caminho);
+  try {
+    const c = await b.criarContrato({ titulo: "T", empresa: "E", responsavel: "R", etapa: "contexto", elaboracao: "Em andamento", clausulas: [], mensagens: [] });
+    await b.registrarEvento(c.codigo, "ana@exemplo", "arquivou");
+    assert.throws(() => raw.exec("UPDATE eventos_contrato SET autor = 'outro'"), /só aceita inclusão/);
+    assert.throws(() => raw.exec("DELETE FROM eventos_contrato"), /só aceita inclusão/);
+    assert.equal((await b.listarEventos(c.codigo))[0]?.autor, "ana@exemplo");
+  } finally {
+    raw.close();
+    b.fechar();
+    t.limpar();
   }
 });
