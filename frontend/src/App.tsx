@@ -1,21 +1,32 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { Shell } from "./layout/Shell";
-import { Configuracoes, Empresas, Funcionarios } from "./paginas/Base";
-import { DetalheContrato } from "./paginas/DetalheContrato";
-import { Contratos } from "./paginas/Contratos";
-import { Hoje } from "./paginas/Hoje";
-import { ImportarContrato } from "./paginas/ImportarContrato";
-import { Operacao } from "./paginas/Operacao";
-import { EmAndamento, Finalizados, Historico } from "./paginas/Listas";
-import { NovaElaboracao } from "./paginas/NovaElaboracao";
-import { Contrato } from "./paginas/Contrato";
-import { Acompanhamento } from "./paginas/Acompanhamento";
-import { Empresa } from "./paginas/Empresa";
 import { EntrarAdm, EntrarFuncionario } from "./paginas/Entrar";
 import { Protegido } from "./componentes/Protegido";
-import { DetalheEtapa, EtapasDoContrato, MoldeFuncionario, Pendencias } from "./paginas/Funcionario";
-import { Placeholder } from "./paginas/Placeholder";
+import { Carregando } from "./componentes/estados";
+import { LimiteDeErro } from "./componentes/LimiteDeErro";
+
+// Cada tela carrega só quando é aberta (divide o pacote; a entrada e o Shell ficam fora para o login abrir logo).
+const Configuracoes = lazy(() => import("./paginas/Base").then((m) => ({ default: m.Configuracoes })));
+const Empresas = lazy(() => import("./paginas/Base").then((m) => ({ default: m.Empresas })));
+const Funcionarios = lazy(() => import("./paginas/Base").then((m) => ({ default: m.Funcionarios })));
+const DetalheContrato = lazy(() => import("./paginas/DetalheContrato").then((m) => ({ default: m.DetalheContrato })));
+const Contratos = lazy(() => import("./paginas/Contratos").then((m) => ({ default: m.Contratos })));
+const Hoje = lazy(() => import("./paginas/Hoje").then((m) => ({ default: m.Hoje })));
+const ImportarContrato = lazy(() => import("./paginas/ImportarContrato").then((m) => ({ default: m.ImportarContrato })));
+const Operacao = lazy(() => import("./paginas/Operacao").then((m) => ({ default: m.Operacao })));
+const EmAndamento = lazy(() => import("./paginas/Listas").then((m) => ({ default: m.EmAndamento })));
+const Finalizados = lazy(() => import("./paginas/Listas").then((m) => ({ default: m.Finalizados })));
+const Historico = lazy(() => import("./paginas/Listas").then((m) => ({ default: m.Historico })));
+const NovaElaboracao = lazy(() => import("./paginas/NovaElaboracao").then((m) => ({ default: m.NovaElaboracao })));
+const Contrato = lazy(() => import("./paginas/Contrato").then((m) => ({ default: m.Contrato })));
+const Acompanhamento = lazy(() => import("./paginas/Acompanhamento").then((m) => ({ default: m.Acompanhamento })));
+const Empresa = lazy(() => import("./paginas/Empresa").then((m) => ({ default: m.Empresa })));
+const DetalheEtapa = lazy(() => import("./paginas/Funcionario").then((m) => ({ default: m.DetalheEtapa })));
+const EtapasDoContrato = lazy(() => import("./paginas/Funcionario").then((m) => ({ default: m.EtapasDoContrato })));
+const MoldeFuncionario = lazy(() => import("./paginas/Funcionario").then((m) => ({ default: m.MoldeFuncionario })));
+const Pendencias = lazy(() => import("./paginas/Funcionario").then((m) => ({ default: m.Pendencias })));
+const Placeholder = lazy(() => import("./paginas/Placeholder").then((m) => ({ default: m.Placeholder })));
 
 // Telas principais (D-50): Nova elaboração, Formalização e assinaturas, Gestão operacional.
 // As demais rotas são placeholders até haver referência visual.
@@ -26,6 +37,8 @@ function PorCodigo({ children }: { children: ReactNode }) {
 
 export function App() {
   return (
+    <LimiteDeErro>
+    <Suspense fallback={<Carregando erro={null} />}>
     <Routes>
       <Route path="/entrar" element={<EntrarAdm />} />
       <Route path="/entrar/funcionario" element={<EntrarFuncionario />} />
@@ -61,5 +74,7 @@ export function App() {
       </Route>
       </Route>
     </Routes>
+    </Suspense>
+    </LimiteDeErro>
   );
 }
