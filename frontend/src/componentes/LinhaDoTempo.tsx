@@ -28,7 +28,7 @@ type C = { origem?: string; elaboracao: string; assinatura?: string | null; assi
 type E = { concluida: boolean; prazo: string | null; etapa: string };
 
 /** Deriva as três fases do que a tela já sabe do contrato (mesmas regras do rótulo geral). `atrasadas` = quantas etapas abertas estão atrasadas. */
-export function fasesDoContrato(c: C, recebido: boolean, etapas: E[], atrasadas: number): Fase[] {
+export function fasesDoContrato(c: C, recebido: boolean, etapas: E[], atrasadas: number, carregandoEtapas = false): Fase[] {
   const importado = c.origem === "importado";
   const assinado = importado || c.assinatura === "Assinada" || c.assinatura === "Formalizada";
   const aprovada = importado || c.elaboracao === "Aprovada internamente" || assinado;
@@ -54,7 +54,9 @@ export function fasesDoContrato(c: C, recebido: boolean, etapas: E[], atrasadas:
 
   const operacao: Fase = !assinado
     ? { nome: "Operação", situacao: "futura", texto: "Começa depois da assinatura" }
-    : etapas.length === 0
+    : carregandoEtapas
+      ? { nome: "Operação", situacao: "atual", texto: "Carregando etapas…" }
+      : etapas.length === 0
       ? { nome: "Operação", situacao: "atual", texto: "Sem etapas ainda", proxima: "gerar o acompanhamento e delegar as etapas" }
       : abertas.length === 0
         ? { nome: "Operação", situacao: "feita", texto: "Todas as etapas concluídas" }
