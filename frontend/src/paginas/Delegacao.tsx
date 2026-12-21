@@ -1,17 +1,17 @@
-import { Plus, Trash2, User } from "lucide-react";
+import { CalendarClock, GripVertical, Megaphone, Plus, Repeat, SquarePen, Trash2, User } from "lucide-react";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Etiqueta, BOTAO } from "../componentes/ui";
 import { NovaEtapa } from "./EtapaPainel";
-import { dataCurta } from "../util/prazos";
+import { atrasada, dataCurta, diasDeAtraso } from "../util/prazos";
 
 type Etapa = {
   id: string; moduloNumero: number; moduloNome: string; nome: string; tipo: "interna" | "externa"; recorrencia: "nenhuma" | "mensal" | "semanal";
   serieId: string | null; prazo: string | null; concluida: boolean; responsavel: { id: string; nome: string } | null; ultimaCobranca: string | null;
 };
 type Dados = { fimVigencia?: string | null; sugestaoFim?: string | null; importado?: boolean; assinadoRecebido: boolean; confirmadaEm: string | null; gerado: boolean; funcionarios: { id: string; nome: string }[]; etapas: Etapa[]; modulos: { id: string; numero: number; nome: string }[]; arquivadas: Etapa[] };
-type Cartao = { chave: string; etapa: Etapa; total: number; abertas: number; ids: string[] };
+export type Cartao = { chave: string; etapa: Etapa; total: number; abertas: number; ids: string[] };
 
 const dia = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "sem prazo");
 const REC = { mensal: "mensal", semanal: "semanal", nenhuma: "" } as const;
@@ -89,35 +89,89 @@ function useSoltar(aoSoltar: (funcionarioId: string) => void) {
   };
 }
 
+const iniciais = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
+
+/** Prazo como selo: vermelho se atrasada, âmbar se vence em até 3 dias, neutro nos demais casos. */
+function SeloPrazo({ e }: { e: Etapa }) {
+  const atraso = diasDeAtraso(e.prazo, e.concluida);
+  const faltam = e.prazo && !e.concluida ? Math.round((new Date(`${e.prazo}T00:00:00`).getTime() - new Date(new Date().toDateString()).getTime()) / 86_400_000) : null;
+  const [classe, texto] = e.concluida ? ["bg-nv-ok-bg text-nv-ok-fg", "Concluída"]
+    : atraso > 0 ? ["bg-nv-rej-bg text-nv-rej-fg", `${dia(e.prazo)} · ${atraso} ${atraso === 1 ? "dia" : "dias"} de atraso`]
+    : faltam !== null && faltam <= 3 ? ["bg-nv-pend-bg text-nv-pend-fg", faltam === 0 ? "Vence hoje" : `${dia(e.prazo)} · em ${faltam} ${faltam === 1 ? "dia" : "dias"}`]
+    : ["bg-nv-chip text-nv-muted", dia(e.prazo)];
+  return (
+    <span className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-[2px] text-[11px] font-semibold ${classe}`}>
+      <CalendarClock size={12} aria-hidden="true" />
+      {texto}
+    </span>
+  );
+}
+
 function CartaoEtapa({ c, funcionarios, mover, cobrar, abrir, destaque }: { abrir: (etapaId: string) => void; c: Cartao; funcionarios: { id: string; nome: string }[]; mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void; destaque: string | null }) {
   const marcado = !!destaque && c.ids.includes(destaque);
+  const e = c.etapa;
   // O cartão aceita o nome de um funcionário solto sobre ele e também pode ser arrastado de uma coluna para outra.
-  const alvo = useSoltar((f) => mover(c.etapa.id, f));
+  const alvo = useSoltar((f) => mover(e.id, f));
+  const faixa = e.concluida ? "border-l-nv-ok-fg" : diasDeAtraso(e.prazo, e.concluida) > 0 ? "border-l-nv-rej-fg" : "border-l-nv-line";
   return (
-    <div id={`cartao-${c.etapa.id}`} data-destaque={marcado ? "sim" : undefined} {...alvo.props} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", c.etapa.id)}
-      className={`flex cursor-grab flex-col gap-1 rounded-[7px] border bg-white p-2 active:cursor-grabbing ${marcado ? "border-nv-primary ring-2 ring-nv-primary" : alvo.sobre ? "border-nv-primary bg-nv-tint" : "border-nv-line"}`}>
+    <div id={`cartao-${e.id}`} data-destaque={marcado ? "sim" : undefined} {...alvo.props} draggable onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
+      className={`group flex cursor-grab flex-col gap-2 rounded-[9px] border border-l-[4px] bg-white p-3 shadow-[0_1px_2px_rgba(20,26,59,0.06)] transition-shadow hover:shadow-[0_3px_10px_rgba(20,26,59,0.12)] active:cursor-grabbing ${faixa} ${marcado ? "border-nv-primary ring-2 ring-nv-primary" : alvo.sobre ? "border-nv-primary bg-nv-tint" : "border-nv-line"}`}>
       {marcado && <span className="w-fit rounded-full bg-nv-tint px-2 py-[2px] text-[11px] font-semibold text-nv-primary">Etapa do aviso</span>}
-      <p className="text-[12px] font-semibold text-nv-ink">{c.etapa.nome}</p>
-      <p className="text-[11px] text-nv-muted">{c.etapa.moduloNome}</p>
-      <p className="text-[11px] text-nv-muted">{`Prazo ${dia(c.etapa.prazo)}${c.etapa.concluida ? " · concluída" : ""}`}</p>
-      {c.etapa.responsavel && !c.etapa.responsavel.id && <p className="text-[11px] text-nv-muted">{`Responsável informado: ${c.etapa.responsavel.nome} (sem usuário no sistema)`}</p>}
-      <select aria-label={`Responsável por ${c.etapa.nome}`} value={idDe(c.etapa) ?? ""} onChange={(e) => mover(c.etapa.id, e.target.value || null)} className="rounded-[6px] border border-nv-btn-line bg-white px-2 py-1 text-[11px] text-nv-ink">
-        <option value="">Sem responsável</option>
-        {funcionarios.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-      </select>
-      <button type="button" onClick={() => abrir(c.etapa.id)} aria-label={`Abrir etapa ${c.etapa.nome}`} className="w-fit text-[11px] font-semibold text-nv-link hover:underline">Editar, observações e histórico</button>
-      {c.etapa.tipo === "externa" && !c.etapa.concluida && (
-        <button type="button" onClick={() => cobrar(c.etapa.id)} className="w-fit text-[11px] font-semibold text-nv-link hover:underline">
-          Registrar cobrança{c.etapa.ultimaCobranca ? ` (última ${dataCurta(c.etapa.ultimaCobranca)})` : ""}
+      <div className="flex items-start gap-1">
+        <GripVertical size={14} aria-hidden="true" className="mt-[2px] shrink-0 text-nv-muted opacity-40 group-hover:opacity-100" />
+        <p className="min-w-0 flex-1 text-[13px] leading-[18px] font-semibold text-nv-ink">{e.nome}</p>
+        <button type="button" onClick={() => abrir(e.id)} aria-label={`Abrir etapa ${e.nome}`} title="Editar, observações e histórico" className="shrink-0 cursor-pointer rounded-md p-[5px] text-nv-muted hover:bg-nv-step-off hover:text-nv-primary">
+          <SquarePen size={14} aria-hidden="true" />
         </button>
-      )}
+      </div>
+      <div className="flex flex-wrap items-center gap-[6px]">
+        <SeloPrazo e={e} />
+        {e.tipo === "externa" && <span className="rounded-full bg-nv-envio-bg px-2 py-[2px] text-[11px] font-semibold text-nv-envio-fg">Externa</span>}
+        {c.total > 1 && <span className="inline-flex items-center gap-1 rounded-full bg-nv-chip px-2 py-[2px] text-[11px] font-semibold text-nv-muted"><Repeat size={11} aria-hidden="true" />{REC[e.recorrencia] || "recorrente"}</span>}
+      </div>
+      <p className="truncate text-[11px] text-nv-muted" title={e.moduloNome}>{e.moduloNome}</p>
+      {e.responsavel && !e.responsavel.id && <p className="text-[11px] text-nv-pend-fg">{`Responsável informado: ${e.responsavel.nome} (sem usuário no sistema)`}</p>}
+      <div className="flex items-center gap-2 border-t border-nv-line pt-2">
+        <select aria-label={`Responsável por ${e.nome}`} value={idDe(e) ?? ""} onChange={(ev) => mover(e.id, ev.target.value || null)} className="min-w-0 flex-1 cursor-pointer rounded-[6px] border border-nv-btn-line bg-white px-2 py-[5px] text-[12px] text-nv-ink">
+          <option value="">Sem responsável</option>
+          {funcionarios.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+        </select>
+        {e.tipo === "externa" && !e.concluida && (
+          <button type="button" onClick={() => cobrar(e.id)} title={e.ultimaCobranca ? `Última cobrança em ${dataCurta(e.ultimaCobranca)}` : "Ainda não cobrada"} aria-label={`Registrar cobrança de ${e.nome}${e.ultimaCobranca ? ` (última ${dataCurta(e.ultimaCobranca)})` : ""}`}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-nv-btn-line bg-white px-2 py-[5px] text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">
+            <Megaphone size={13} aria-hidden="true" />
+            Cobrar
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
 const idDe = (e: Etapa) => e.responsavel?.id || null;
 
-function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, abrir, destaque }: {
+/** Uma coluna por pessoa: cabeçalho com iniciais, total e atrasadas; realça ao receber uma etapa arrastada. */
+function Coluna({ col, cartoes: lista, rotulo, aoSoltar, children }: { col: { id: string | null; nome: string }; cartoes: Cartao[]; rotulo: string; aoSoltar: (e: DragEvent, id: string | null) => void; children: ReactNode }) {
+  const [sobre, setSobre] = useState(false);
+  const atrasadas = lista.filter((c) => atrasada(c.etapa.prazo, c.etapa.concluida)).length;
+  const semDono = col.id === null;
+  return (
+    <div role="group" aria-label={rotulo} onDragOver={(e) => { e.preventDefault(); setSobre(true); }} onDragLeave={() => setSobre(false)} onDrop={(e) => { setSobre(false); aoSoltar(e, col.id); }}
+      className={`flex min-h-[120px] w-[256px] shrink-0 flex-col gap-2 rounded-[12px] border p-2 transition-colors ${sobre ? "border-nv-primary bg-nv-tint" : semDono ? "border-dashed border-nv-pend-fg/40 bg-nv-pend-bg/30" : "border-nv-line bg-nv-panel"}`}>
+      <div className="flex items-center gap-2 px-1 pt-1">
+        <span aria-hidden="true" className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${semDono ? "border border-dashed border-nv-pend-fg/60 text-nv-pend-fg" : "bg-nv-primary text-white"}`}>
+          {semDono ? <User size={13} /> : iniciais(col.nome)}
+        </span>
+        <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-nv-ink">{col.nome}</p>
+        {atrasadas > 0 && <span className="rounded-full bg-nv-rej-bg px-2 py-[1px] text-[11px] font-semibold text-nv-rej-fg">{`${atrasadas} ${atrasadas === 1 ? "atrasada" : "atrasadas"}`}</span>}
+        <span className="rounded-full bg-white px-2 py-[1px] text-[11px] font-semibold text-nv-muted ring-1 ring-nv-line">{lista.length}</span>
+      </div>
+      {lista.length === 0 ? <p className="rounded-[8px] border border-dashed border-nv-line px-2 py-5 text-center text-[11px] text-nv-muted">Solte uma etapa aqui</p> : children}
+    </div>
+  );
+}
+
+export function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, abrir, destaque }: {
   abrir: (etapaId: string) => void; destaque: string | null; titulo: string; dica: string; lista: Cartao[]; funcionarios: { id: string; nome: string }[];
   mover: (etapaId: string, funcionarioId: string | null) => void; cobrar: (etapaId: string) => void;
 }) {
@@ -130,19 +184,22 @@ function Quadro({ titulo, dica, lista, funcionarios, mover, cobrar, abrir, desta
   };
   return (
     <div className="flex flex-col gap-2 border-t border-nv-line px-[18px] py-[14px] first:border-t-0">
-      <p className="text-[11px] font-bold tracking-[1.2px] text-nv-muted">{`${titulo.toUpperCase()} · ${lista.length}`}</p>
-      <p className="text-[12px] text-nv-muted">{dica}</p>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 className="text-[14px] font-semibold text-nv-ink">{`${titulo} · ${lista.length}`}</h3>
+        <p className="text-[12px] text-nv-muted">{dica}</p>
+      </div>
       {lista.length === 0 ? (
         <p className="text-[12px] text-nv-muted">Nenhuma etapa neste grupo.</p>
       ) : (
-        <div className="flex gap-3 overflow-x-auto pb-1">
-          {colunas.map((col) => (
-            <div key={col.id ?? "nenhum"} onDragOver={(e) => e.preventDefault()} onDrop={(e) => soltar(e, col.id)} aria-label={`${titulo}: ${col.nome}`}
-              className="flex min-h-[90px] w-[230px] shrink-0 flex-col gap-2 rounded-[8px] border border-nv-line bg-nv-panel p-2">
-              <p className="text-[12px] font-semibold text-nv-ink">{col.nome}</p>
-              {lista.filter((c) => idDe(c.etapa) === col.id).map((c) => <CartaoEtapa key={c.chave} c={c} funcionarios={funcionarios} mover={mover} cobrar={cobrar} abrir={abrir} destaque={destaque} />)}
-            </div>
-          ))}
+        <div className="flex gap-3 overflow-x-auto pb-2">
+          {colunas.map((col) => {
+            const dela = lista.filter((c) => idDe(c.etapa) === col.id);
+            return (
+              <Coluna key={col.id ?? "nenhum"} col={col} cartoes={dela} rotulo={`${titulo}: ${col.nome}`} aoSoltar={soltar}>
+                {dela.map((c) => <CartaoEtapa key={c.chave} c={c} funcionarios={funcionarios} mover={mover} cobrar={cobrar} abrir={abrir} destaque={destaque} />)}
+              </Coluna>
+            );
+          })}
         </div>
       )}
     </div>
