@@ -5,6 +5,7 @@ import { Carregando } from "../componentes/estados";
 import { CabecalhoPagina, CelulaPrincipal, NotaContexto, Pagina, Status, Tabela, Texto } from "../componentes/ui";
 import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData, prioridadeDoPrazo } from "../fixtures/perfis";
 import { Avisos } from "./Avisos";
+import { BotaoCalendario } from "../componentes/BotaoCalendario";
 import { PainelObservacao } from "../componentes/PainelObservacao";
 
 const TOM = { Alta: "rejeitada", Média: "pendente", Baixa: "arquivado" } as const;
@@ -52,6 +53,7 @@ export function Acompanhamento() {
     <Pagina>
       <CabecalhoPagina trilha="03  /  ACOMPANHAMENTO" titulo="Acompanhamento" subtitulo="Demandas por funcionário, etapa, prazo e prioridade." />
       {falha && <p role="alert" className="rounded-[7px] bg-nv-rej-bg px-3 py-2 text-[12px] text-nv-rej-fg">{falha}</p>}
+      <div><BotaoCalendario caminho="/adm/calendario.ics" nome="prazos.ics" rotulo="Exportar todos os prazos (calendário)" /></div>
       <Avisos adm />
       <Tabela
         titulo="Demandas"

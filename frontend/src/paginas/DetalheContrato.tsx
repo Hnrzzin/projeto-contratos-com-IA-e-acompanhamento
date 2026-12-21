@@ -10,6 +10,7 @@ import { PainelEtapa, type EtapaPainelDados } from "./EtapaPainel";
 import { EnvioAssinatura } from "./EnvioAssinatura";
 import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData } from "../fixtures/perfis";
 import { estadoGeral } from "./Contratos";
+import { BotaoCalendario } from "../componentes/BotaoCalendario";
 import { PainelObservacao } from "../componentes/PainelObservacao";
 
 /** Contrato importado não passa pelo bloco de envio: o perfil da Novale é escolhido aqui. */
@@ -260,6 +261,7 @@ export function DetalheContrato() {
           </p>
         </div>
         <Status tom={estado.tom}>{estado.rotulo}</Status>
+        <BotaoCalendario caminho={`/adm/calendario.ics?contrato=${encodeURIComponent(c.codigo)}`} nome={`prazos-${c.codigo}.ics`} rotulo="Prazos no calendário" />
         {c.elaboracao !== "Arquivada" && !confirmarArquivo && (
           <Botao variante="secundario" onClick={() => setConfirmarArquivo(true)} desabilitado={ocupado}>
             <Archive size={14} className="mr-2" aria-hidden="true" />

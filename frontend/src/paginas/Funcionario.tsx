@@ -6,6 +6,7 @@ import { Etiqueta, Pagina, Status, Tabela, CelulaPrincipal, Texto, LinkAcao, Not
 import { formatarData, prioridadeDoPrazo, type Prioridade } from "../fixtures/perfis";
 import { Avisos } from "./Avisos";
 import { Sino } from "../componentes/Sino";
+import { BotaoCalendario } from "../componentes/BotaoCalendario";
 
 const TOM: Record<Prioridade, "rejeitada" | "pendente" | "arquivado"> = { Alta: "rejeitada", Média: "pendente", Baixa: "arquivado" };
 
@@ -20,6 +21,7 @@ export function MoldeFuncionario() {
         <button type="button" onClick={() => { void chamar("/auth/sair", { metodo: "POST" }).catch(() => undefined); sessao.limpar(); ir("/entrar/funcionario"); }} className="inline-flex items-center gap-2 text-[12px] font-semibold text-nv-side-text hover:text-white">
           <LogOut size={14} /> Sair
         </button>
+        <BotaoCalendario caminho="/funcionario/calendario.ics" nome="meus-prazos.ics" rotulo="Meus prazos no calendário" />
         <Sino adm={false} />
       </header>
       <main className="min-w-0 flex-1 overflow-auto">

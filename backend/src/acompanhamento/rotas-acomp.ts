@@ -1,6 +1,6 @@
 // Parte B: liberação do acompanhamento, delegação das etapas, cobrança e avisos.
 // O acompanhamento só nasce depois das duas assinaturas (assinado da empresa recebido + confirmação do ADM).
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { CadastroAcesso, Papel } from "../auth/tipos-auth.js";
 import type { BancoContratos } from "../banco.js";
 import type { RepositorioEnvio } from "../envio/tipos-envio.js";
@@ -9,7 +9,9 @@ import { ErroDominio, type Contrato } from "../tipos.js";
 import { interpretarMensagem } from "./interpretar-mensagem.js";
 import { validarAlteracaoSerie, validarEdicaoEtapa, validarEtapaPontual, validarMotivo, validarNovaSerie, dataValida, validarObservacao } from "./series.js";
 import { montarDosDados, sugerirFimDaVigencia } from "./sugestao.js";
+import { montarICS } from "./calendario.js";
 import { calcularAvisos, calcularAvisosVigencia, repeticaoJaAparece, type Autor, type DependenciasAcomp, type ResultadoEtapa } from "./tipos-acomp.js";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const RECUSAS: Record<Exclude<ResultadoEtapa, "ok">, [404 | 409 | 422, string]> = {
   etapa_inexistente: [404, "Etapa não encontrada."],
@@ -204,6 +206,24 @@ export function registrarRotasAcomp(app: FastifyInstance, dep: DependenciasAcomp
   app.get("/adm/avisos", async (req) => {
     await exigir(req, "adm");
     return calcularAvisos(await repo.abertas(), agora());
+  });
+
+  // Melhoria 7: prazos em .ics. ADM: todos, ou só de um contrato (?contrato=) ou de um funcionário (?funcionario=). Funcionário: só os dele.
+  const enviarIcs = (resposta: FastifyReply, ics: string, nome: string) =>
+    resposta.header("Content-Type", "text/calendar; charset=utf-8").header("Content-Disposition", `attachment; filename="${nome}"`).header("Cache-Control", "no-store").send(ics);
+  app.get<{ Querystring: { contrato?: string; funcionario?: string } }>("/adm/calendario.ics", async (req, resposta) => {
+    await exigir(req, "adm");
+    const { contrato, funcionario } = req.query;
+    if (funcionario !== undefined && !UUID.test(funcionario)) throw new ErroDominio("Funcionário inválido.", 422);
+    let abertas = await repo.abertas(funcionario);
+    if (contrato !== undefined) abertas = abertas.filter((e) => e.contrato === contrato);
+    return enviarIcs(resposta, montarICS(abertas, agora(), contrato ? `Prazos ${contrato}` : "Prazos dos contratos"), "prazos.ics");
+  });
+  app.get("/funcionario/calendario.ics", async (req, resposta) => {
+    const q = await exigir(req, "funcionario");
+    const f = await cadastro.funcionarioPorEmail(q.email.toLowerCase());
+    if (!f || !f.ativo || f.perfilId !== q.id) throw new ErroDominio("Sessão inválida ou expirada.", 401);
+    return enviarIcs(resposta, montarICS(await repo.abertas(f.id), agora(), "Meus prazos"), "meus-prazos.ics");
   });
 
   // Melhoria 6: aviso do sino para contrato perto do fim da vigência (só ADM).

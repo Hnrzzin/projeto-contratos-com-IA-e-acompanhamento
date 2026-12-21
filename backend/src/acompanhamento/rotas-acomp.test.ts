@@ -339,3 +339,22 @@ test("fim de vigência: aparece 30 dias antes e até 3 dias depois; fora disso n
   assert.equal((await app.inject({ method: "GET", url: "/adm/avisos-vigencia", headers: func })).statusCode, 403);
   assert.deepEqual((await app.inject({ method: "GET", url: "/adm/avisos-vigencia", headers: adm })).json().map((x: { contrato: string; dias: number }) => [x.contrato, x.dias]), [["A", 4]]);
 });
+
+test("calendário .ics: ADM filtra por contrato e por funcionário (UUID); funcionário só o dele; sem login 401", async () => {
+  const { app, adm, func, etapas, receber } = montar();
+  receber();
+  await app.inject({ method: "POST", url: "/adm/contratos/CTR-002/assinaturas-completas", headers: adm, payload: {} });
+  await app.inject({ method: "POST", url: "/adm/contratos/CTR-002/acompanhamento/gerar", headers: adm, payload: {} });
+  assert.ok(etapas.length > 0);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/calendario.ics" })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/calendario.ics", headers: func })).statusCode, 403);
+  assert.equal((await app.inject({ method: "GET", url: "/funcionario/calendario.ics", headers: adm })).statusCode, 403);
+  assert.equal((await app.inject({ method: "GET", url: "/adm/calendario.ics?funcionario=x", headers: adm })).statusCode, 422);
+  const todos = await app.inject({ method: "GET", url: "/adm/calendario.ics", headers: adm });
+  assert.equal(todos.statusCode, 200);
+  assert.match(String(todos.headers["content-type"]), /text\/calendar/);
+  assert.match(String(todos.headers["content-disposition"]), /attachment/);
+  assert.ok((todos.body.match(/BEGIN:VEVENT/g) ?? []).length > 0);
+  assert.equal(((await app.inject({ method: "GET", url: "/adm/calendario.ics?contrato=CTR-999", headers: adm })).body.match(/BEGIN:VEVENT/g) ?? []).length, 0);
+  assert.equal((await app.inject({ method: "GET", url: "/funcionario/calendario.ics", headers: func })).statusCode, 200);
+});
