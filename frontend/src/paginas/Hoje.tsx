@@ -38,6 +38,8 @@ function Resumo({ icone: Icone, n, rotulo, classe, alvo }: { icone: LucideIcon; 
   );
 }
 
+type AvisoContrato = { contrato: string; titulo: string; mensagem: string };
+
 function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (id: string) => void; aoConcluir: (id: string, observacao?: string) => void; ocupado: boolean }) {
   const [confirmar, setConfirmar] = useState(false);
   const u = URGENCIA[a.tipo];
@@ -121,6 +123,9 @@ export function Hoje() {
   const [falha, setFalha] = useState("");
   const [ok, setOk] = useState("");
   const { dados, erro } = useDados<AvisoSino[]>("/adm/avisos", versao);
+  // Caixa única: além das etapas, contratos com assinatura recebida e perto do fim da vigência. Se esses pedidos falharem, a lista de etapas segue valendo.
+  const assinaturas = useDados<AvisoContrato[]>("/adm/avisos-assinatura", versao).dados ?? [];
+  const vigencias = useDados<AvisoContrato[]>("/adm/avisos-vigencia", versao).dados ?? [];
   if (!dados) return <Carregando erro={erro?.message ?? null} />;
 
   const cobrar = async (id: string) => {
@@ -159,12 +164,13 @@ export function Hoje() {
   const atrasadas = resto.filter((a) => a.tipo === "atrasada");
   const hoje = resto.filter((a) => a.tipo === "hoje");
   const proximas = resto.filter((a) => a.tipo === "proxima");
+  const contratosAtencao = [...assinaturas.map((a) => ({ ...a, rotulo: "Assinatura recebida" })), ...vigencias.map((a) => ({ ...a, rotulo: "Fim de vigência" }))];
   const dataHoje = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const p = { aoCobrar: (id: string) => void cobrar(id), aoConcluir: (id: string, obs?: string) => void concluir(id, obs), ocupado };
 
   return (
     <Pagina>
-      <CabecalhoPagina trilha="GESTÃO  /  HOJE" titulo="O que fazer hoje" subtitulo={`${dataHoje.charAt(0).toUpperCase()}${dataHoje.slice(1)}. Atrasos, prazos de hoje e dos próximos 3 dias, e cobranças a fazer.`} />
+      <CabecalhoPagina trilha="GESTÃO  /  HOJE" titulo="O que fazer hoje" subtitulo={`${dataHoje.charAt(0).toUpperCase()}${dataHoje.slice(1)}. Contratos pedindo atenção, atrasos, prazos de hoje e dos próximos 3 dias, e cobranças a fazer.`} />
       <div role="status" aria-live="polite" className="empty:hidden">
         {ok && <p className="rounded-[7px] bg-nv-ok-bg px-3 py-2 text-[12px] font-semibold text-nv-ok-fg">{ok}</p>}
       </div>
@@ -178,7 +184,33 @@ export function Hoje() {
         <Resumo icone={CalendarClock} n={proximas.length} rotulo="Próximos 3 dias" classe="bg-nv-arq-bg text-nv-arq-fg" alvo="proximas" />
       </div>
 
-      {todos.length === 0 && (
+      {contratosAtencao.length > 0 && (
+        <section id="contratos" aria-labelledby="contratos-t" className="overflow-hidden rounded-[10px] border border-nv-line bg-white">
+          <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-[18px] py-[14px]">
+            <h2 id="contratos-t" className="text-[16px] font-semibold text-nv-ink">{`Contratos pedindo atenção · ${contratosAtencao.length}`}</h2>
+            <p className="text-[12px] text-nv-muted">Assinado recebido para confirmar e vigências perto do fim.</p>
+          </header>
+          <ul className="m-0 list-none border-t border-nv-line p-0">
+            {contratosAtencao.map((a) => (
+              <li key={`${a.rotulo}-${a.contrato}`} className="flex flex-col gap-2 border-t border-nv-line px-[18px] py-[14px] first:border-t-0 md:flex-row md:items-center">
+                <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-[12px] font-bold text-nv-link">{a.contrato}</span>
+                    <span className="rounded-full bg-nv-pend-bg px-2 py-[2px] text-[11px] font-semibold text-nv-pend-fg">{a.rotulo}</span>
+                  </span>
+                  <p className="text-[13px] text-nv-ink">{a.mensagem}</p>
+                </div>
+                <Link to={`/contratos/${encodeURIComponent(a.contrato)}`} className="inline-flex items-center gap-2 rounded-[7px] border border-nv-btn-line bg-white px-3 py-2 text-[12px] font-semibold text-nv-btn-ink hover:bg-nv-step-off">
+                  Abrir contrato
+                  <ArrowRight size={13} aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {todos.length === 0 && contratosAtencao.length === 0 && (
         <section className="flex items-center gap-3 rounded-[10px] border border-nv-line bg-white px-[18px] py-5">
           <CheckCircle2 size={22} className="text-nv-ok-fg" aria-hidden="true" />
           <div>

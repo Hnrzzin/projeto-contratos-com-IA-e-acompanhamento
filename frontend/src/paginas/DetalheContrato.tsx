@@ -10,6 +10,7 @@ import { PainelEtapa, type EtapaPainelDados } from "./EtapaPainel";
 import { EnvioAssinatura } from "./EnvioAssinatura";
 import { atrasada, DIAS_MUITO_ATRASADA, diasDeAtraso, formatarData } from "../fixtures/perfis";
 import { estadoGeral } from "./Contratos";
+import { fasesDoContrato, LinhaDoTempo } from "../componentes/LinhaDoTempo";
 import { BotaoCalendario } from "../componentes/BotaoCalendario";
 import { PainelObservacao } from "../componentes/PainelObservacao";
 
@@ -276,6 +277,8 @@ export function DetalheContrato() {
           <Botao variante="secundario" onClick={() => setConfirmarArquivo(false)}>Cancelar</Botao>
         </div>
       )}
+
+      <LinhaDoTempo fases={fasesDoContrato(c, !!recebidos?.includes(c.codigo), etapas, atrasadas.length)} />
 
       <div className="flex flex-wrap gap-3">
         <Cartao icone={FileText} rotulo="SITUAÇÃO" valor={estado.rotulo} detalhe={importado ? `Assinado em ${formatarData(c.assinadoEm ?? null)}` : c.assinatura ? `Assinaturas: ${signatarios(c)}` : undefined} />
