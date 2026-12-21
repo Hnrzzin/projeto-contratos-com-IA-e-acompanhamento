@@ -8,6 +8,8 @@ import type { ContadorDiario } from "./tipos-ia.js";
 export function criarContadorSqlite(caminho: string): ContadorDiario & { fechar(): void } {
   if (caminho !== ":memory:") mkdirSync(dirname(caminho), { recursive: true });
   const db = new DatabaseSync(caminho);
+  db.exec("PRAGMA busy_timeout = 5000");
+  db.exec("PRAGMA journal_mode = WAL");
   db.exec("CREATE TABLE IF NOT EXISTS uso_ia_diario (dia TEXT NOT NULL PRIMARY KEY, total INTEGER NOT NULL)");
   return {
     usados: (dia) => Number((db.prepare("SELECT total FROM uso_ia_diario WHERE dia = ?").get(dia) as { total: number } | undefined)?.total ?? 0),

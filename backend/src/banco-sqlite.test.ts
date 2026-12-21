@@ -141,3 +141,30 @@ test("sqlite: banco esvaziado com a marca nÃ£o recria os contratos de demonstraÃ
   assert.equal((await b.listarContratos()).length, 0);
   b.fechar();
 });
+
+test("arquivo em disco usa WAL e espera por trava; o banco e o contador de IA escrevem no mesmo arquivo sem 'locked'", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { DatabaseSync } = await import("node:sqlite");
+  const { criarContadorSqlite } = await import("./ia/contador-sqlite.js");
+  const pasta = mkdtempSync(join(tmpdir(), "wal-"));
+  const arq = join(pasta, "t.db");
+  const banco = criarBancoSqlite(arq);
+  const contador = criarContadorSqlite(arq);
+  try {
+    const v = new DatabaseSync(arq);
+    assert.equal((v.prepare("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode, "wal");
+    v.close();
+    for (let i = 0; i < 50; i++) {
+      contador.somar("2026-12-21");
+      await banco.criarContrato({ titulo: `T${i}`, empresa: "E", responsavel: "R", etapa: "contexto", elaboracao: "Em andamento", clausulas: [], mensagens: [] });
+    }
+    assert.equal(contador.usados("2026-12-21"), 50);
+    assert.equal((await banco.listarContratos()).length >= 50, true);
+  } finally {
+    contador.fechar();
+    banco.fechar();
+    rmSync(pasta, { recursive: true, force: true });
+  }
+});

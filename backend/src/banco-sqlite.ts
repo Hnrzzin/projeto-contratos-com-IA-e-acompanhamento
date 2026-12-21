@@ -41,6 +41,9 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
   if (caminho !== ":memory:") mkdirSync(dirname(caminho), { recursive: true });
   const db = new DatabaseSync(caminho);
   db.exec("PRAGMA foreign_keys = ON");
+  // WAL + espera: o banco e o contador de IA abrem o mesmo arquivo; sem isso, escrita simultânea falha com "database is locked".
+  db.exec("PRAGMA busy_timeout = 5000");
+  db.exec("PRAGMA journal_mode = WAL");
   aplicarMigracoes(db);
 
   const transacao = <T,>(f: () => T): T => {
