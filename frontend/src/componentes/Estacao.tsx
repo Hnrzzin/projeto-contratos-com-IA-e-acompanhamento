@@ -132,7 +132,7 @@ export function PainelConversa({
             </button>
           </div>
         </div>
-        {enviando && <p role="status" aria-live="polite" className="text-[11px] leading-4 font-semibold text-nv-primary">Enviando e aguardando o assistente… pode levar até 2 minutos. Não envie de novo.</p>}
+        {enviando && <p role="status" aria-live="polite" className="text-[11px] leading-4 font-semibold text-nv-primary">Enviando e aguardando o assistente… pode levar até 5 minutos. Não envie de novo.</p>}
         <p className="text-[10px] leading-[14px] text-nv-muted">Revise as informações sugeridas antes de confirmar o contrato.</p>
       </div>
     </section>

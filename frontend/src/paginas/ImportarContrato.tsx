@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { useContratos } from "../api/contratos";
+import { confirmar } from "../componentes/dialogo";
 import { CabecalhoPagina, Pagina, BOTAO } from "../componentes/ui";
 
 /** Cadastro guiado de um contrato que já foi assinado: dados básicos, PDF assinado e etapas (mensais e com data), que a IA pode sugerir e a administradora revisa. Sem valores. */
@@ -126,7 +127,7 @@ export function ImportarContrato() {
       // Etapa mensal repete no máximo 60 vezes: avisa antes de cadastrar, para nada sumir em silêncio.
       const [ai = 0, mi = 0] = (iniciarEm || vigenciaInicio).split("-").map(Number);
       const [af = 0, mf = 0] = vigenciaFim.split("-").map(Number);
-      if (!criado && mensais.length > 0 && vigenciaFim && (af - ai) * 12 + (mf - mi) + 1 > 60 && !window.confirm("A vigência passa de 60 meses: as etapas mensais serão criadas só para os primeiros 60. Continuar?")) return;
+      if (!criado && mensais.length > 0 && vigenciaFim && (af - ai) * 12 + (mf - mi) + 1 > 60 && !(await confirmar({ titulo: "A vigência passa de 60 meses", texto: "As etapas mensais serão criadas só para os primeiros 60.", sim: "Continuar", nao: "Voltar" }))) return;
       let codigo = criado;
       if (!codigo) {
         const r = await chamar<{ codigo: string }>("/adm/importacoes", {

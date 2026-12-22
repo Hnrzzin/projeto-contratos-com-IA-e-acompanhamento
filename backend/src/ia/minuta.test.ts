@@ -9,7 +9,7 @@ import type { ServicoDados } from "./servico.js";
 import { validarMinuta } from "./validar.js";
 
 // Sem rede: respostas simuladas. Dados fictícios.
-const MINUTA = { titulo: "Contrato de teste", empresa: "Empresa Teste Ltda.", clausulas: [{ titulo: "Objeto", texto: "Prestação de serviços [a definir]." }, { titulo: "Prazo", texto: "12 meses." }], resposta: "Montei a minuta." };
+const MINUTA = { titulo: "Contrato de teste", empresa: "Empresa Teste Ltda.", clausulas: [{ titulo: "Objeto", texto: "Prestação de serviços [a definir]." }, { titulo: "Prazo", texto: "12 meses; foro de Cidade Teste." }], resposta: "Montei a minuta." };
 const comTool = (input: unknown) => new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: { name: "x", arguments: JSON.stringify(input) } }] } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200 });
 
 test("validarMinuta: aceita minuta boa, recusa sem cláusulas ou título", () => {

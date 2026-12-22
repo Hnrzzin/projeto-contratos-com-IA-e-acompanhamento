@@ -1,6 +1,7 @@
 import { AlertTriangle, ExternalLink } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { erroPadrao, pedir, ErroApi, sessao, useDados } from "../api/backend";
+import { BOTAO } from "../componentes/ui";
 
 type Parte = { razaoSocial: string; cnpj?: string; representante?: string };
 type Resumo = {
@@ -28,25 +29,37 @@ const Par = ({ r, v }: { r: string; v: string }) => (
 function Previa({ codigo }: { codigo: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [erro, setErro] = useState("");
+  const [incompleto, setIncompleto] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   useEffect(() => {
     let vivo = true;
     let criada: string | null = null;
     setUrl(null);
     setErro("");
+    setIncompleto(false);
     const t = sessao.token();
     pedir(`/adm/contratos/${encodeURIComponent(codigo)}/pdf-gerado`, { headers: t ? { authorization: `Bearer ${t}` } : {} })
       .then(async (r) => {
         if (!r.ok) throw new ErroApi(r.status, ((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? erroPadrao(r.status));
+        if (vivo) setIncompleto(r.headers.get("x-fonte-dados") === "local");
         return r.blob();
       })
       .then((b) => { if (vivo) { criada = URL.createObjectURL(b); setUrl(criada); } })
       .catch((e: Error) => vivo && setErro(e.message));
     return () => { vivo = false; if (criada) URL.revokeObjectURL(criada); };
-  }, [codigo]);
-  if (erro) return <p role="alert" className="text-[12px] text-nv-pend-fg">{erro}</p>;
+  }, [codigo, tentativa]);
+  const deNovo = <button type="button" onClick={() => setTentativa((n) => n + 1)} className={BOTAO.contorno}>Tentar de novo</button>;
+  if (erro) return <div role="alert" className="flex flex-col items-start gap-2 text-[12px] text-nv-pend-fg"><p>{erro}</p>{deNovo}</div>;
   if (!url) return <p role="status" className="text-[12px] text-nv-muted">Gerando a pré-visualização…</p>;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
+      {incompleto && (
+        <div role="alert" className="flex shrink-0 flex-col items-start gap-2 rounded-[7px] bg-nv-pend-bg px-[10px] py-[8px] text-[11px] leading-4 text-nv-pend-fg">
+          <p className="inline-flex items-center gap-1 font-semibold"><AlertTriangle size={12} />PDF incompleto: a IA não conseguiu ler os dados</p>
+          <p>Saíram só as partes cadastradas e as cláusulas. Não envie para assinatura antes de tentar de novo.</p>
+          {deNovo}
+        </div>
+      )}
       <iframe title={`Pré-visualização do PDF de ${codigo}`} src={`${url}#view=FitH`} className="h-[480px] w-full shrink-0 rounded-[7px] border border-nv-line bg-white" />
       <a href={url} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 text-[11px] font-semibold text-nv-link hover:underline">
         <ExternalLink size={12} />Abrir em nova aba

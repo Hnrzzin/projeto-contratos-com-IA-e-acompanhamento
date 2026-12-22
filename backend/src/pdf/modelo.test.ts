@@ -69,3 +69,8 @@ test("tabela que passa de página repete o cabeçalho", () => {
   const t = textoDoPdf(gerarPdf(blocos, { titulo: "T", cabecalhoEsquerda: "A", cabecalhoDireita: "B", subcabecalho: "C" }));
   assert.ok(t.split("(COLUNA-X)").length - 1 >= 3);
 });
+
+test("primeira coluna só fica em destaque quando todas as células dela são rótulos curtos", () => {
+  const blocos: Bloco[] = [{ t: "tabela", colunas: ["Parcela"], larguras: [1], linhas: [["curta"], ["uma descrição bem longa de parcela que passa do limite de rótulo"]] }];
+  assert.match(textoDoPdf(gerarPdf(blocos, { titulo: "T", cabecalhoEsquerda: "A", cabecalhoDireita: "B", subcabecalho: "C" })), /\/F1 9 Tf [^\n]*\(curta\)/);
+});

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { erroPadrao, chamar as chamarApi, pedir, sessao } from "./backend";
+import { confirmar } from "../componentes/dialogo";
 
 // Cliente da API local. As chamadas passam pelo proxy do Vite (/api -> backend). Sem chaves no frontend.
 
@@ -41,7 +42,13 @@ const chamar = <T>(caminho: string, metodo = "GET", corpo?: unknown) => chamarAp
 async function confirmarEnvioIA(anexos?: { arquivo: string }[]): Promise<boolean> {
   if (!anexos?.length) return false;
   const saude = (await chamar("/health").catch(() => null)) as { iaDocumentos?: boolean } | null;
-  return !!saude?.iaDocumentos && window.confirm(`Enviar o texto de "${anexos.map((a) => a.arquivo).join('", "')}" a um provedor de IA externo? O texto fica guardado neste contrato e volta a ser enviado nas próximas mensagens e na geração do PDF. Use só documento fictício ou sem dados reais.`);
+  return !!saude?.iaDocumentos && confirmar({
+    titulo: "Enviar o anexo à IA externa?",
+    texto: "O texto fica guardado neste contrato e volta a ser enviado nas próximas mensagens e na geração do PDF. Use só documento fictício ou sem dados reais.",
+    itens: anexos.map((a) => a.arquivo),
+    sim: "Enviar",
+    nao: "Não enviar o texto",
+  });
 }
 
 export const api = {

@@ -45,3 +45,8 @@ export function respostaComPergunta(resposta: string, informados: string[] | und
   const pergunta = perguntaDoQueFalta([...informados, ...anteriores.flatMap(dispensados)]) || " Os dados essenciais já constam; pode aprovar as cláusulas e gerar o PDF.";
   return resposta.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ú])/).filter((f) => !/^ainda\s+(falta|precisa)/i.test(f)).join(" ") + pergunta;
 }
+
+/** A IA anuncia uma mudança que foi pedida e não veio. "Ainda não alterei" não é anúncio. */
+export const anunciouSemMudar = (resposta: string, pedido: string) =>
+  /reescrev|reescreva|altere|alterar|mude|mudar|troqu|trocar|preench|ajust|inclu[ia]|acrescent/i.test(pedido) &&
+  /(?<!não )\b(reescrevi|alterei|atualizei|ajustei|incluí)(?![a-zà-ú])/i.test(resposta);

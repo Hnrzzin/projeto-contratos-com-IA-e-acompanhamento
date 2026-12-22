@@ -124,6 +124,7 @@ export function registrarRotasEnvio(
     return resposta
       .header("Content-Type", "application/pdf")
       .header("Content-Disposition", `attachment; filename="${c.codigo}.pdf"`)
+      .header("X-Fonte-Dados", fonte) // "local": a IA não leu; a tela avisa que o PDF saiu incompleto
       .send(pdfDoContrato(dados, c.codigo, fonte === "simulada" || c.minutaSimulada === true));
   });
 

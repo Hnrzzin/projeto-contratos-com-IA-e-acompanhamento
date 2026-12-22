@@ -211,7 +211,8 @@ function paginar(blocos: Bloco[]): Pagina[] {
       case "tabela": {
         const larguras = b.larguras.map((f) => f * LARG_UTIL);
         // Primeira coluna em destaque só quando é rótulo curto (número, gravidade); frase longa fica normal.
-        const destaca = (c: string, i: number, forte: boolean) => forte || (i === 0 && c.length <= 40);
+        const rotulos = b.linhas.every((l) => l[0]!.length <= 40);
+        const destaca = (_c: string, i: number, forte: boolean) => forte || (i === 0 && rotulos);
         const desenhar = (celulas: string[], tipo: "cab" | "total" | "linha", n = 0) => {
           const forte = tipo !== "linha";
           const cs = celulas.map((c, i) => quebrar(c, larguras[i]! - 12, 9, destaca(c, i, forte)));

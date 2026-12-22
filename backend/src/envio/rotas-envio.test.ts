@@ -361,7 +361,9 @@ test("2.1: se a IA falhar nos dois modelos, resumo e PDF saem com dados locais, 
   assert.equal(r.statusCode, 200);
   assert.deepEqual([r.json().fonte, r.json().modulos.length, r.json().pagamentos.length], ["local", 0, 0]);
   assert.ok(r.json().clausulas.length > 0);
-  assert.equal((await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/pdf-gerado", headers: h })).statusCode, 200);
+  const pdf = await app.inject({ method: "GET", url: "/adm/contratos/CTR-002/pdf-gerado", headers: h });
+  assert.equal(pdf.statusCode, 200);
+  assert.equal(pdf.headers["x-fonte-dados"], "local");
 });
 
 test("2.2: contratante escolhida no cadastro vale no resumo; inválida é recusada; só ADM", async () => {

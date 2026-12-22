@@ -1,4 +1,4 @@
-import { respostaComPergunta } from "./ia/faltando.js";
+import { anunciouSemMudar, respostaComPergunta } from "./ia/faltando.js";
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import type { BancoContratos } from "./banco.js";
@@ -229,6 +229,9 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
         const enviado = documentoParaIa(anexo, req.body);
         const ia = await servicoDados.elaborarMinuta({ mensagem: texto, anexo: enviado });
         minuta = { titulo: ia.titulo, empresa: ia.empresa, clausulas: ia.clausulas.map((c, i) => ({ numero: String(i + 1).padStart(2, "0"), titulo: c.titulo, texto: c.texto, estado: "Pendente" as const })) };
+        // O modelo às vezes esquece o foro; contrato não sai sem ele, e o "[a definir]" é cobrado na aprovação.
+        if (!minuta.clausulas.some((c) => /\bforo\b/i.test(`${c.titulo} ${c.texto}`)))
+          minuta.clausulas.push({ numero: String(minuta.clausulas.length + 1).padStart(2, "0"), titulo: "Foro", texto: "Fica eleito o foro da Comarca de [a definir] para dirimir as controvérsias deste contrato, com renúncia de qualquer outro.", estado: "Pendente" });
         resp = respostaComPergunta(ia.resposta, ia.informados) + (anexo ? avisoAnexo(anexo, true, enviado === undefined) : "");
         simulada = false;
       } catch (e) {
@@ -292,7 +295,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
         }
         resp = respostaComPergunta(ia.resposta, ia.informados, atual.mensagens.filter((m) => m.papel === "assistente").map((m) => m.texto)) + (aplicadas.length > 0 ? ` (Reescrevi a cláusula ${aplicadas.join(", ")} no rascunho; confira o texto no painel.)` : "");
         // O modelo gratuito às vezes anuncia a mudança sem mandar o texto novo (ou o texto é recusado pelo tamanho).
-        if (aplicadas.length === 0 && /\b(reescrevi|alterei|atualizei|ajustei|inclu[íi])/i.test(ia.resposta)) resp += " Atenção: nenhuma cláusula foi alterada. Cláusulas aprovadas não mudam; nas pendentes, peça de novo, uma por vez e com texto mais curto.";
+        if (aplicadas.length === 0 && anunciouSemMudar(ia.resposta, texto)) resp += " Atenção: nenhuma cláusula foi alterada. Cláusulas aprovadas não mudam; nas pendentes, peça de novo, uma por vez e com texto mais curto.";
         usouIA = true;
       } catch (e) {
         req.log.warn({ motivo: e instanceof ErroDominio ? e.message : "falha" }, "IA indisponível na conversa; usei resposta pronta");

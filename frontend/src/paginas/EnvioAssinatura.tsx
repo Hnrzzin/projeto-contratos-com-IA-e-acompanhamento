@@ -1,6 +1,7 @@
 import { Copy, Download, FileUp, Link2, ShieldCheck } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { baixarArquivo, chamar, ErroApi, useDados } from "../api/backend";
+import { avisar } from "../componentes/dialogo";
 import { Etiqueta } from "../componentes/ui";
 
 type Envio = {
@@ -95,8 +96,12 @@ export function EnvioAssinatura({ codigo }: { codigo: string }) {
     });
   const copiar = async () => {
     if (!novoLink) return;
-    await navigator.clipboard.writeText(novoLink.url).catch(() => undefined);
-    setCopiado(true);
+    try {
+      await navigator.clipboard.writeText(novoLink.url);
+      setCopiado(true);
+    } catch {
+      void avisar("Não foi possível copiar", "Selecione o link na tela e copie com Ctrl+C.");
+    }
   };
 
   const est = dados.link ? ESTADO[dados.link.estado] : null;
@@ -136,7 +141,10 @@ export function EnvioAssinatura({ codigo }: { codigo: string }) {
         </label>
         {(contratantes.erro || contratante.erro) && <p role="alert" className="text-[12px] text-nv-rej-fg">Não foi possível carregar as empresas contratantes.</p>}
         {(perfis.erro || perfil.erro) && <p role="alert" className="text-[12px] text-nv-rej-fg">Não foi possível carregar os perfis da Novale.</p>}
-        <Botao2 onClick={() => void (async () => { setGerando(true); await agir(() => baixarArquivo(`${base}/pdf-gerado`, `${codigo}.pdf`)); setGerando(false); })()} desabilitado={ocupado || gerando}><Download size={14} />Baixar PDF do contrato</Botao2>
+        <Botao2 onClick={() => void (async () => { setGerando(true); await agir(async () => {
+          const cab = await baixarArquivo(`${base}/pdf-gerado`, `${codigo}.pdf`);
+          if (cab.get("x-fonte-dados") === "local") void avisar("O PDF saiu incompleto", "A IA não conseguiu ler os dados agora. O arquivo tem só as partes cadastradas e as cláusulas; o resto aparece como \"A definir\". Não envie para assinatura: baixe de novo em alguns minutos.");
+        }); setGerando(false); })()} desabilitado={ocupado || gerando}><Download size={14} />Baixar PDF do contrato</Botao2>
         {gerando && <span role="status" className="text-[11px] text-nv-muted">Gerando o PDF: pode levar alguns minutos, não clique de novo.</span>}
         <p className="text-[13px] font-semibold text-nv-ink">{dados.pdf ? `${dados.pdf.nome} · versão ${dados.pdf.versao} · ${data(dados.pdf.em)}` : "Nenhum PDF anexado"}</p>
         <input ref={entrada} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { anexar(e.target.files?.[0]); e.target.value = ""; }} />

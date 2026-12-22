@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useDados } from "../api/backend";
 import { useContratos, type Contrato } from "../api/contratos";
 import { Carregando } from "../componentes/estados";
-import { Botao, CabecalhoPagina, CelulaPrincipal, LinkAcao, Pagina, Status, Tabela, Texto, type TomStatus } from "../componentes/ui";
+import { AlternarArquivados, Botao, CabecalhoPagina, CelulaPrincipal, LinkAcao, Pagina, Status, Tabela, Texto, type TomStatus } from "../componentes/ui";
 import { formatarData } from "../util/prazos";
 
 type EtapaAdm = { contrato: string; etapa: string; prazo: string | null; concluida: boolean; funcionario: string };
@@ -22,7 +22,7 @@ export function estadoGeral(c: Contrato, recebidos: string[] = []): { rotulo: st
 }
 
 const AGUARDANDO_CONFIRMACAO = "Assinatura recebida, aguardando confirmação";
-const ESTADOS = [AGUARDANDO_CONFIRMACAO, "Importado (já assinado)", "Em elaboração", "Em revisão", "Aguardando informações", "Aprovada, falta enviar", "Enviada para assinatura", "Assinada", "Arquivada"];
+const ESTADOS = [AGUARDANDO_CONFIRMACAO, "Importado (já assinado)", "Em elaboração", "Em revisão", "Aguardando informações", "Aprovada, falta enviar", "Enviada para assinatura", "Assinada"];
 
 export function Contratos() {
   const ir = useNavigate();
@@ -31,6 +31,7 @@ export function Contratos() {
   const recebidos = useDados<{ codigos: string[] }>("/adm/assinaturas-recebidas").dados?.codigos;
   const [busca, setBusca] = useState("");
   const [estado, setEstado] = useState("");
+  const [verArquivados, setVerArquivados] = useState(false);
 
   const proxima = useMemo(() => {
     const mapa = new Map<string, NonNullable<typeof acomp>[number]>();
@@ -44,7 +45,9 @@ export function Contratos() {
 
   if (!contratos) return <Carregando erro={erro} />;
   const termo = busca.trim().toLowerCase();
-  const lista = contratos.filter(
+  const arquivados = contratos.filter((c) => c.elaboracao === "Arquivada").length;
+  const visiveis = contratos.filter((c) => (c.elaboracao === "Arquivada") === verArquivados);
+  const lista = visiveis.filter(
     (c) => (!estado || estadoGeral(c, recebidos).rotulo === estado) && (!termo || `${c.codigo} ${c.titulo} ${c.empresa}`.toLowerCase().includes(termo)),
   );
 
@@ -81,9 +84,9 @@ export function Contratos() {
         </label>
       </div>
       <Tabela
-        titulo="Contratos"
-        vazio="Nenhum contrato ainda. Comece por Nova elaboração."
-        contagem={lista.length === contratos.length ? `${contratos.length} no total` : `${lista.length} de ${contratos.length}`}
+        titulo={verArquivados ? "Contratos arquivados" : "Contratos"}
+        vazio={verArquivados ? "Nenhum contrato arquivado com esse filtro." : "Nenhum contrato ainda. Comece por Nova elaboração."}
+        contagem={lista.length === visiveis.length ? `${visiveis.length} no total` : `${lista.length} de ${visiveis.length}`}
         linhas={lista}
         aoClicar={(c) => ir(`/contratos/${encodeURIComponent(c.codigo)}`)}
         colunas={[
@@ -101,6 +104,7 @@ export function Contratos() {
           { rotulo: "ABRIR", largura: 80, celula: (c) => <LinkAcao para={`/contratos/${encodeURIComponent(c.codigo)}`}>Abrir</LinkAcao> },
         ]}
       />
+      <AlternarArquivados total={arquivados} aberto={verArquivados} aoAlternar={() => { setVerArquivados((v) => !v); setEstado(""); }} />
     </Pagina>
   );
 }

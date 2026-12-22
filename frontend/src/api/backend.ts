@@ -95,7 +95,7 @@ export function useDados<T>(caminho: string | null, versao = 0) {
 }
 
 /** Baixa um arquivo de rota protegida (com o token) e entrega ao navegador como download. */
-export async function baixarArquivo(caminho: string, nomeSugerido: string): Promise<void> {
+export async function baixarArquivo(caminho: string, nomeSugerido: string): Promise<Headers> {
   const t = sessao.token();
   const r = await pedir(caminho, { headers: t ? { authorization: `Bearer ${t}` } : {} });
   if (!r.ok) {
@@ -110,4 +110,5 @@ export async function baixarArquivo(caminho: string, nomeSugerido: string): Prom
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return r.headers;
 }

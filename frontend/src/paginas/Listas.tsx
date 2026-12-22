@@ -1,9 +1,10 @@
 import { Clock, FileText, PenLine, ShieldCheck } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Contrato } from "../api/contratos";
 import { useContratos } from "../api/contratos";
 import { Carregando, ChipElaboracao } from "../componentes/estados";
-import { Botao, CabecalhoPagina, CelulaPrincipal, Destaque, LinkAcao, NotaContexto, Pagina, Tabela, Texto } from "../componentes/ui";
+import { AlternarArquivados, Botao, CabecalhoPagina, CelulaPrincipal, Destaque, LinkAcao, NotaContexto, Pagina, Tabela, Texto } from "../componentes/ui";
 
 const TRILHA = "01  /  ELABORAÇÃO CONTRATUAL";
 const rotulo = (n: number) => (n === 1 ? "1 registro" : `${n} registros`);
@@ -55,15 +56,18 @@ export function EmAndamento() {
 export function Historico() {
   const ir = useNavigate();
   const { contratos, erro } = useContratos();
+  const [verArquivados, setVerArquivados] = useState(false);
   if (!contratos) return <Carregando erro={erro} />;
+  const arquivados = contratos.filter((c) => c.elaboracao === "Arquivada").length;
+  const lista = contratos.filter((c) => (c.elaboracao === "Arquivada") === verArquivados);
   return (
     <Pagina>
       <CabecalhoPagina trilha={TRILHA} titulo="Histórico" subtitulo="Consulte os contratos em qualquer estado e localize suas elaborações anteriores." />
       <Tabela
-        titulo="Todos os contratos"
+        titulo={verArquivados ? "Contratos arquivados" : "Todos os contratos"}
         vazio="Nenhum contrato cadastrado."
-        contagem={rotulo(contratos.length)}
-        linhas={contratos}
+        contagem={rotulo(lista.length)}
+        linhas={lista}
         aoClicar={(c) => ir(detalhes(c))}
         colunas={[
           { rotulo: "CONTRATO", celula: (c) => <CelulaPrincipal titulo={c.titulo} codigo={c.codigo} /> },
@@ -74,6 +78,7 @@ export function Historico() {
           { rotulo: "ACESSO", largura: 90, celula: (c) => <LinkAcao para={detalhes(c)}>Detalhes</LinkAcao> },
         ]}
       />
+      <AlternarArquivados total={arquivados} aberto={verArquivados} aoAlternar={() => setVerArquivados((v) => !v)} />
       <NotaContexto icone={Clock} titulo="Arquivar preserva o registro" texto="A versão arquivada e os registros anteriores permanecem no histórico contratual." />
     </Pagina>
   );

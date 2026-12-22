@@ -81,6 +81,16 @@ export function Etiqueta({ cor = "neutra", children }: { cor?: "neutra" | "roxa"
   );
 }
 
+/** Arquivados ficam fora das listas; este link discreto mostra e esconde. Nada é excluído. */
+export function AlternarArquivados({ total, aberto, aoAlternar }: { total: number; aberto: boolean; aoAlternar: () => void }) {
+  if (!total && !aberto) return null;
+  return (
+    <button type="button" onClick={aoAlternar} className="w-fit cursor-pointer self-end text-[11px] font-semibold text-nv-muted hover:text-nv-primary hover:underline">
+      {aberto ? "Voltar aos contratos ativos" : `Ver arquivados (${total})`}
+    </button>
+  );
+}
+
 export function CabecalhoPagina({ trilha, titulo, subtitulo, acao }: { trilha: string; titulo: string; subtitulo: string; acao?: ReactNode }) {
   return (
     <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-3">

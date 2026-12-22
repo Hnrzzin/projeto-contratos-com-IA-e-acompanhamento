@@ -42,16 +42,16 @@ export function validarDados(bruto: unknown): DadosContrato {
   const o = obj(bruto, "raiz");
   const modulos = lista(o.modulos, "modulos", 40).map((m, i) => {
     const x = obj(m, `modulos[${i}]`);
-    return { n: i + 1, frente: texto(x.frente, `modulos[${i}].frente`, 120, true)!, abrangencia: texto(x.abrangencia, `modulos[${i}].abrangencia`, 1200) ?? "" };
+    return { n: i + 1, frente: texto(x.frente, `modulos[${i}].frente`, 300, true)!, abrangencia: texto(x.abrangencia, `modulos[${i}].abrangencia`, 1200) ?? "" };
   });
   if (modulos.length === 0) falha("é preciso ao menos um módulo");
   const cronograma = lista(o.cronograma, "cronograma", 40).map((m, i) => {
     const x = obj(m, `cronograma[${i}]`);
-    return { n: i + 1, entrega: texto(x.entrega, `cronograma[${i}].entrega`, 120, true)!, data: texto(x.data, `cronograma[${i}].data`, 40) ?? "", validacao: texto(x.validacao, `cronograma[${i}].validacao`, 80) ?? "" };
+    return { n: i + 1, entrega: texto(x.entrega, `cronograma[${i}].entrega`, 300, true)!, data: texto(x.data, `cronograma[${i}].data`, 300) ?? "", validacao: texto(x.validacao, `cronograma[${i}].validacao`, 300) ?? "" };
   });
   const pagamentos = lista(o.pagamentos, "pagamentos", 24).map((p, i) => {
     const x = obj(p, `pagamentos[${i}]`);
-    return { descricao: texto(x.descricao, `pagamentos[${i}].descricao`, 120, true)!, data: texto(x.data, `pagamentos[${i}].data`, 40) ?? "", valor: texto(x.valor, `pagamentos[${i}].valor`, 40) ?? "" };
+    return { descricao: texto(x.descricao, `pagamentos[${i}].descricao`, 300, true)!, data: texto(x.data, `pagamentos[${i}].data`, 300) ?? "", valor: texto(x.valor, `pagamentos[${i}].valor`, 40) ?? "" };
   });
   const concorrentes = lista(o.concorrentes ?? [], "concorrentes", 10).map((c, i) => texto(c, `concorrentes[${i}]`, 120, true)!);
   return {
@@ -167,7 +167,7 @@ export function validarMinuta(v: unknown): MinutaIA {
   const o = obj(v, "minuta");
   const clausulas = lista(o.clausulas, "clausulas", 8).map((c, i) => {
     const x = obj(c, `clausulas[${i}]`);
-    return { titulo: texto(x.titulo, `clausulas[${i}].titulo`, 120, true)!, texto: texto(x.texto, `clausulas[${i}].texto`, 1500, true)! };
+    return { titulo: texto(x.titulo, `clausulas[${i}].titulo`, 120, true)!, texto: texto(x.texto, `clausulas[${i}].texto`, 4000, true)! };
   });
   if (clausulas.length === 0) falha("é preciso ao menos uma cláusula");
   return {
@@ -188,7 +188,7 @@ export function validarConversa(v: unknown): RespostaConversa {
     const x = a && typeof a === "object" ? (a as Record<string, unknown>) : {};
     const numero = typeof x.numero === "string" || typeof x.numero === "number" ? String(x.numero).trim().padStart(2, "0") : "";
     const t = typeof x.texto === "string" ? x.texto.replace(/\s+/g, " ").trim() : "";
-    return /^\d{2}$/.test(numero) && t && t.length <= 1500 ? [{ numero, texto: t }] : [];
+    return /^\d{2}$/.test(numero) && t && t.length <= 4000 ? [{ numero, texto: t }] : [];
   });
   return { resposta, alteracoes, informados: chaves(o.informados) };
 }
