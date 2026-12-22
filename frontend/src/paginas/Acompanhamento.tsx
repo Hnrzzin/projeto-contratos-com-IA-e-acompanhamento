@@ -58,7 +58,7 @@ export function Acompanhamento() {
       <Tabela
         titulo="Demandas"
         vazio="Nenhuma demanda em aberto."
-        contagem={`${dados.etapas.length} etapas`}
+        contagem={`${dados.etapas.length} ${dados.etapas.length === 1 ? "etapa" : "etapas"}`}
         linhas={dados.etapas}
         colunas={[
           { rotulo: "ETAPA", celula: (l) => <CelulaPrincipal titulo={l.etapa} codigo={`${l.contrato} · ${l.modulo}`} /> },
@@ -89,7 +89,7 @@ export function Acompanhamento() {
         <Tabela
           titulo="Etapas concluídas"
         vazio="Nenhuma etapa concluída ainda."
-          contagem={`${concluidas.etapas.length} etapas`}
+          contagem={`${concluidas.etapas.length} ${concluidas.etapas.length === 1 ? "etapa" : "etapas"}`}
           linhas={concluidas.etapas}
           colunas={[
             { rotulo: "", largura: 36, celula: (l) => <input type="checkbox" aria-label={`Selecionar ${l.etapa}`} checked={marcadas.includes(l.id)} onChange={() => { setConfirmandoLote(false); alternar(l.id); }} /> },
@@ -115,7 +115,7 @@ export function Acompanhamento() {
       <Tabela
         titulo="Aceite dos módulos"
         vazio="Nenhum módulo aguardando aceite."
-        contagem={`${dados.modulos.length} módulos`}
+        contagem={`${dados.modulos.length} ${dados.modulos.length === 1 ? "módulo" : "módulos"}`}
         linhas={dados.modulos}
         colunas={[
           { rotulo: "MÓDULO", celula: (m) => <CelulaPrincipal titulo={m.modulo} codigo={m.contrato} /> },

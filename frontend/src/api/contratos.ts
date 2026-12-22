@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { chamar as chamarApi, pedir, sessao } from "./backend";
+import { erroPadrao, chamar as chamarApi, pedir, sessao } from "./backend";
 
 // Cliente da API local. As chamadas passam pelo proxy do Vite (/api -> backend). Sem chaves no frontend.
 
@@ -52,7 +52,7 @@ export const api = {
   lerAnexo: async (arquivo: File): Promise<AnexoLido> => {
     const r = await pedir("/elaboracoes/anexo", { method: "POST", headers: { authorization: `Bearer ${sessao.token() ?? ""}`, "content-type": "application/octet-stream", "x-nome-arquivo": encodeURIComponent(arquivo.name) }, body: arquivo });
     const dados = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((dados as { erro?: string }).erro ?? `Erro ${r.status}`);
+    if (!r.ok) throw new Error((dados as { erro?: string }).erro ?? erroPadrao(r.status));
     return dados as AnexoLido;
   },
   enviarMensagem: async (codigo: string, mensagem: string, anexo?: AnexoLido) =>

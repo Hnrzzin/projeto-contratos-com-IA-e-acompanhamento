@@ -1,7 +1,7 @@
 import { Bell, CalendarClock, Clock, CalendarX, FileCheck, Megaphone, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { chamar } from "../api/backend";
+import { GRAVOU, chamar } from "../api/backend";
 
 // Sino de avisos: reaproveita GET /adm/avisos e GET /funcionario/avisos (calculados na hora).
 // Atualiza ao abrir a página (mudança de rota), a cada 60 s e quando a janela volta ao foco. Sem WebSocket, sem lido/não lido.
@@ -78,10 +78,12 @@ export function Sino({ adm }: { adm: boolean }) {
     const foco = () => carregar();
     const visivel = () => document.visibilityState === "visible" && carregar();
     window.addEventListener("focus", foco);
+    window.addEventListener(GRAVOU, foco);
     document.addEventListener("visibilitychange", visivel);
     return () => {
       clearInterval(t);
       window.removeEventListener("focus", foco);
+      window.removeEventListener(GRAVOU, foco);
       document.removeEventListener("visibilitychange", visivel);
     };
   }, [carregar]);

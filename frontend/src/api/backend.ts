@@ -50,11 +50,18 @@ export async function chamar<T>(caminho: string, opcoes: { metodo?: string; corp
     corpo = JSON.stringify(opcoes.corpo);
   }
   const r = await pedir(caminho, { method: opcoes.metodo ?? "GET", headers: cab, body: corpo });
+  if (r.ok && opcoes.metodo && opcoes.metodo !== "GET") window.dispatchEvent(new Event(GRAVOU));
   if (r.status === 204) return undefined as T;
   const dados = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ErroApi(r.status, (dados as { erro?: string }).erro ?? `Erro ${r.status}`);
+  if (!r.ok) throw new ErroApi(r.status, (dados as { erro?: string }).erro ?? erroPadrao(r.status));
   return dados as T;
 }
+
+/** Disparado depois de cada gravação bem-sucedida. */
+export const GRAVOU = "nv-gravou";
+
+/** Texto para quando a resposta não traz mensagem própria. */
+export const erroPadrao = (status: number) => (status >= 500 ? "Não foi possível falar com o servidor. Tente de novo em instantes." : `Erro ${status}`);
 
 /** Carrega dados de uma rota; sem dados de demonstração como alternativa (T-031). */
 /** Recarga que falhou com dados antigos na tela: o Shell avisa. */
@@ -93,7 +100,7 @@ export async function baixarArquivo(caminho: string, nomeSugerido: string): Prom
   const r = await pedir(caminho, { headers: t ? { authorization: `Bearer ${t}` } : {} });
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
-    throw new ErroApi(r.status, (j as { erro?: string }).erro ?? `Erro ${r.status}`);
+    throw new ErroApi(r.status, (j as { erro?: string }).erro ?? erroPadrao(r.status));
   }
   const url = URL.createObjectURL(await r.blob());
   const a = document.createElement("a");

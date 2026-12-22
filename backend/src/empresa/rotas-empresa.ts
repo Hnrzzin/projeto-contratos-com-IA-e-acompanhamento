@@ -135,6 +135,6 @@ export function registrarRotasEmpresa(app: FastifyInstance, dep: DependenciasEmp
     }
     // O arquivo já está guardado: falhar ao anotar o evento não desfaz o recebimento.
     await repo.registrarEvento(link.id, "assinado_recebido", req.ip).catch((e) => req.log.error({ err: e }, "evento de recebimento não registrado"));
-    return resposta.status(201).send({ recebido: true });
+    return resposta.status(201).send({ recebido: true, em: new Date().toISOString() });
   });
 }

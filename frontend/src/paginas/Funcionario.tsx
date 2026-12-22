@@ -15,14 +15,15 @@ export function MoldeFuncionario() {
   const ir = useNavigate();
   return (
     <div className="flex h-full flex-col bg-nv-bg">
-      <header className="relative z-30 flex items-center gap-3 bg-nv-navy px-6 py-3">
-        <Link to="/funcionario" className="text-[16px] font-bold text-white">novale <span className="text-[9px] tracking-[1.8px] text-nv-side-text">CONTRATOS</span></Link>
-        <span className="flex-1 text-[12px] text-nv-side-text">Minhas pendências · <Link to="/funcionario/hoje" className="font-semibold text-white hover:underline">Hoje</Link></span>
+      <header className="relative z-30 flex flex-wrap items-center gap-x-3 gap-y-2 bg-nv-navy px-4 py-3 sm:px-6">
+        <Link to="/funcionario" className="mr-auto text-[16px] font-bold text-white sm:mr-0">novale <span className="text-[9px] tracking-[1.8px] text-nv-side-text">CONTRATOS</span></Link>
+        <span className="order-last w-full text-[12px] text-nv-side-text sm:order-none sm:w-auto sm:flex-1">Minhas pendências · <Link to="/funcionario/hoje" className="font-semibold text-white hover:underline">Hoje</Link></span>
         <button type="button" onClick={() => { void chamar("/auth/sair", { metodo: "POST" }).catch(() => undefined); sessao.limpar(); ir("/entrar/funcionario"); }} className="inline-flex items-center gap-2 text-[12px] font-semibold text-nv-side-text hover:text-white">
           <LogOut size={14} /> Sair
         </button>
         <BotaoCalendario caminho="/funcionario/calendario.ics" nome="meus-prazos.ics" rotulo="Meus prazos no calendário" />
-        <Sino adm={false} />
+        {/* à direita: a lista do sino abre para a esquerda */}
+        <div className="ml-auto sm:ml-0"><Sino adm={false} /></div>
       </header>
       <main className="min-w-0 flex-1 overflow-auto">
         <Outlet />

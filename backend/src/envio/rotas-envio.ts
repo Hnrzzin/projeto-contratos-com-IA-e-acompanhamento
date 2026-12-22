@@ -184,7 +184,7 @@ export function registrarRotasEnvio(
     return aguardando.map((c) => ({
       contrato: c.codigo,
       titulo: c.titulo,
-      mensagem: `${c.empresa} enviou o contrato assinado. Confira e confirme; depois já pode delegar as etapas à equipe.`,
+      mensagem: `${c.empresa === "Empresa a definir" ? "A empresa" : c.empresa} enviou o contrato assinado. Confira e confirme; depois já pode delegar as etapas à equipe.`,
     }));
   });
 

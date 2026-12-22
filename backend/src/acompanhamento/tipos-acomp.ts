@@ -120,11 +120,12 @@ export function calcularAvisosVigencia(contratos: ContratoVigencia[], agoraMs: n
     .map((c) => ({ ...c, dias: Math.round((Date.parse(c.fim) - hoje) / 86_400_000) }))
     .filter((c) => c.dias <= DIAS_AVISO_VIGENCIA && c.dias >= -DIAS_APOS_PRAZO)
     .sort((a, b) => a.fim.localeCompare(b.fim))
+    .map((c) => ({ ...c, quem: c.empresa === "Empresa a definir" ? `do contrato ${c.contrato}` : `com ${c.empresa}` }))
     .map((c) => ({
       contrato: c.contrato, titulo: c.titulo, fim: c.fim, dias: c.dias,
-      mensagem: c.dias < 0 ? `A vigência com ${c.empresa} terminou há ${-c.dias} dia${c.dias === -1 ? "" : "s"}. Renove ou encerre o contrato.`
-        : c.dias === 0 ? `A vigência com ${c.empresa} termina hoje.`
-        : `A vigência com ${c.empresa} termina em ${c.dias} dia${c.dias === 1 ? "" : "s"}.`,
+      mensagem: c.dias < 0 ? `A vigência ${c.quem} terminou há ${-c.dias} dia${c.dias === -1 ? "" : "s"}. Renove ou encerre o contrato.`
+        : c.dias === 0 ? `A vigência ${c.quem} termina hoje.`
+        : `A vigência ${c.quem} termina em ${c.dias} dia${c.dias === 1 ? "" : "s"}.`,
     }));
 }
 const DIA = 86_400_000;

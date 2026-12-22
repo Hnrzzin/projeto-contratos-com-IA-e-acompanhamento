@@ -54,7 +54,7 @@ function Linha({ a, aoCobrar, aoConcluir, ocupado }: { a: AvisoSino; aoCobrar: (
           </Link>
           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-[2px] text-[11px] font-semibold ${u.classe}`}>
             <Icone size={12} aria-hidden="true" />
-            {u.rotulo}
+            {a.tipo === "atrasada" ? rotuloAtraso(a.dias).split(" · ")[0] : u.rotulo}
           </span>
           <span className="rounded-md bg-nv-chip px-2 py-[2px] text-[11px] font-semibold text-nv-muted">{a.etapaTipo === "externa" ? "Externa: depende da outra parte" : "Interna"}</span>
         </div>

@@ -88,7 +88,7 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
     },
     async modulos() {
       const l = await ler<Array<{ id: string; numero: number; nome: string; aceite_em: string | null; aceite_observacao: string | null; contratos: { codigo: string; origem_codigo: string | null } }>>(
-        `/modulos?select=id,numero,nome,aceite_em,aceite_observacao,contratos!inner(codigo,origem_codigo,origem)&contratos.origem=eq.elaboracao&contratos.ativo=eq.true&order=numero`,
+        `/modulos?select=id,numero,nome,aceite_em,aceite_observacao,contratos!inner(codigo,origem_codigo,origem),etapas!inner(id)&etapas.arquivada_em=is.null&contratos.origem=eq.elaboracao&contratos.ativo=eq.true&order=numero`,
       );
       return l.map((m): ModuloAceite => ({ id: m.id, contrato: m.contratos.origem_codigo ?? m.contratos.codigo, modulo: m.nome, aceito: m.aceite_em !== null, observacao: m.aceite_observacao }));
     },
@@ -106,7 +106,7 @@ export function criarRepositorioGestao(cfg: Config, f: typeof fetch = fetch): Re
     async concluidas(ocultarAntesDe) {
       const l = await lerTudo<{ id: string; nome: string; prazo: string | null; concluida_em: string; concluida_por: "funcionario" | "adm" | null; responsavel_nome: string | null;
         modulos: { nome: string; contratos: { codigo: string; origem_codigo: string | null } }; atribuicoes: Array<{ funcionarios: { nome: string } }> }>(
-        ler, `/etapas?concluida=eq.true&select=id,nome,prazo,concluida_em,concluida_por,responsavel_nome,modulos(nome,contratos(codigo,origem_codigo)),atribuicoes(funcionarios(nome))&order=concluida_em.desc,id`,
+        ler, `/etapas?concluida=eq.true&arquivada_em=is.null&select=id,nome,prazo,concluida_em,concluida_por,responsavel_nome,modulos(nome,contratos(codigo,origem_codigo)),atribuicoes(funcionarios(nome))&order=concluida_em.desc,id`,
       );
       return l.map((e): EtapaConcluidaAdm => ({
         id: e.id, contrato: e.modulos.contratos.origem_codigo ?? e.modulos.contratos.codigo, modulo: e.modulos.nome, etapa: e.nome, prazo: e.prazo,

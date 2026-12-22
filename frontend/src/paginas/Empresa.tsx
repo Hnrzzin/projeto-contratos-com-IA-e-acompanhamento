@@ -31,8 +31,8 @@ export function Empresa() {
     if (arquivo.size > 20 * 1024 * 1024) return setErro("O arquivo passa de 20 MB.");
     setOcupado(true);
     try {
-      await chamar(`${caminho}/assinado`, { metodo: "POST", bruto: arquivo, autenticado: false });
-      setRecebido(arquivo.name);
+      const r = await chamar<{ em: string }>(`${caminho}/assinado`, { metodo: "POST", bruto: arquivo, autenticado: false });
+      setRecebido(`${arquivo.name} · recebido em ${new Date(r.em).toLocaleString("pt-BR")}`);
     } catch (e) {
       setErro((e as ErroApi).message);
     } finally {

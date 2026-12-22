@@ -5,10 +5,10 @@ import { Etiqueta } from "./ui";
 
 export function TituloElaboracao({ trilha, titulo, status }: { trilha: string; titulo: string; status: ReactNode }) {
   return (
-    <div className="flex w-full shrink-0 items-center gap-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
+    <div className="flex w-full shrink-0 flex-wrap items-center gap-3">
+      <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-[3px]">
         <p className="text-[10px] leading-[14px] font-bold tracking-[1.3px] whitespace-pre text-nv-muted">{trilha}</p>
-        <h1 className="text-[29px] leading-[41px] font-semibold whitespace-nowrap text-nv-ink">{titulo}</h1>
+        <h1 className="text-[29px] leading-[41px] font-semibold text-nv-ink">{titulo}</h1>
       </div>
       {status}
     </div>
@@ -63,7 +63,7 @@ export function PainelConversa({
     }
   };
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-nv-line bg-white">
+    <section className="flex min-h-[560px] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-nv-line bg-white md:min-h-0">
       <div className="flex shrink-0 items-center gap-[10px] px-4 py-[13px]">
         <div className="rounded-[7px] bg-nv-tint p-2 text-nv-primary">
           <Sparkles size={16} />
@@ -138,7 +138,7 @@ export function PainelConversa({
 
 export function PainelDocumento({ subtitulo, etiqueta, children, rodape }: { subtitulo: string; etiqueta: string; children: ReactNode; rodape?: ReactNode }) {
   return (
-    <section className="flex min-h-0 w-[462px] shrink-0 flex-col overflow-hidden rounded-xl border border-nv-line bg-nv-panel">
+    <section className="flex min-h-[640px] w-full shrink-0 flex-col md:min-h-0 md:w-[462px] overflow-hidden rounded-xl border border-nv-line bg-nv-panel">
       <div className="flex shrink-0 items-center gap-[10px] bg-white px-[15px] py-[14px]">
         <div className="rounded-[7px] bg-nv-tint p-2 text-nv-primary">
           <FileText size={16} />
@@ -157,9 +157,9 @@ export function PainelDocumento({ subtitulo, etiqueta, children, rodape }: { sub
 }
 
 export function Estacao({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-0 w-full flex-1 gap-[14px]">{children}</div>;
+  return <div className="flex min-h-0 w-full flex-1 flex-col gap-[14px] md:flex-row">{children}</div>;
 }
 
 export function PaginaEstacao({ children }: { children: ReactNode }) {
-  return <div className="flex h-full min-h-[760px] flex-col gap-4 px-[26px] pt-[22px] pb-5">{children}</div>;
+  return <div className="flex flex-col gap-4 px-[14px] md:h-full md:min-h-[760px] md:px-[26px] pt-[22px] pb-5">{children}</div>;
 }

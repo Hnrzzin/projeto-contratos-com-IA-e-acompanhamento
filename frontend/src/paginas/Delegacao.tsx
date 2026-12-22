@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { chamar, ErroApi, useDados } from "../api/backend";
 import { Etiqueta, BOTAO } from "../componentes/ui";
 import { NovaEtapa } from "./EtapaPainel";
-import { atrasada, dataCurta, diasDeAtraso } from "../util/prazos";
+import { rotuloAtraso, atrasada, dataCurta, diasDeAtraso } from "../util/prazos";
 
 type Etapa = {
   id: string; moduloNumero: number; moduloNome: string; nome: string; tipo: "interna" | "externa"; recorrencia: "nenhuma" | "mensal" | "semanal";
@@ -96,7 +96,7 @@ function SeloPrazo({ e }: { e: Etapa }) {
   const atraso = diasDeAtraso(e.prazo, e.concluida);
   const faltam = e.prazo && !e.concluida ? Math.round((new Date(`${e.prazo}T00:00:00`).getTime() - new Date(new Date().toDateString()).getTime()) / 86_400_000) : null;
   const [classe, texto] = e.concluida ? ["bg-nv-ok-bg text-nv-ok-fg", "Concluída"]
-    : atraso > 0 ? ["bg-nv-rej-bg text-nv-rej-fg", `${dia(e.prazo)} · ${atraso} ${atraso === 1 ? "dia" : "dias"} de atraso`]
+    : atraso > 0 ? ["bg-nv-rej-bg text-nv-rej-fg", `${dia(e.prazo)} · ${rotuloAtraso(atraso)}`]
     : faltam !== null && faltam <= 3 ? ["bg-nv-pend-bg text-nv-pend-fg", faltam === 0 ? "Vence hoje" : `${dia(e.prazo)} · em ${faltam} ${faltam === 1 ? "dia" : "dias"}`]
     : ["bg-nv-chip text-nv-muted", dia(e.prazo)];
   return (

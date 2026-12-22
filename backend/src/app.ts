@@ -21,7 +21,7 @@ import { conferir } from "./conferencia/conferir.js";
 import type { FontesConferencia } from "./conferencia/supabase-conferencia.js";
 import { ErroDominio, type Mensagem, type Contrato } from "./tipos.js";
 
-const AUTOR_USUARIO = "Funcionário Exemplo";
+const AUTOR_USUARIO = "Administrador"; // quem elabora é o ADM; mesmo nome usado na importação
 const AUTOR_IA = "Assistente Novale";
 
 function hora(): string {

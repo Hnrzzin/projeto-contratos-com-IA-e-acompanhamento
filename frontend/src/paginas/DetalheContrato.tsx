@@ -122,13 +122,13 @@ function Janela({ titulo, aoFechar, children }: { titulo: string; aoFechar: () =
   );
 }
 
-function Cronograma({ carregando = false, etapas, aoConcluir, abrir, ocupado }: { carregando?: boolean; etapas: EtapaAdm[]; aoConcluir: (id: string, observacao?: string) => void; abrir: (id: string) => void; ocupado: boolean }) {
+function Cronograma({ carregando = false, semVisiveis, etapas, aoConcluir, abrir, ocupado }: { carregando?: boolean; semVisiveis?: string; etapas: EtapaAdm[]; aoConcluir: (id: string, observacao?: string) => void; abrir: (id: string) => void; ocupado: boolean }) {
   const [confirmar, setConfirmar] = useState<string | null>(null);
   const abertas = etapas.filter((e) => !e.concluida).sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"));
   const feitas = etapas.filter((e) => e.concluida).sort((a, b) => (b.prazo ?? "").localeCompare(a.prazo ?? ""));
   const nomes = [...new Set(abertas.map((e) => e.funcionario))];
   if (carregando) return <p className="px-[18px] py-[13px] text-[12px] text-nv-muted">Carregando etapas…</p>;
-  if (etapas.length === 0) return <p className="px-[18px] py-[13px] text-[12px] text-nv-muted">Ainda não há etapas para este contrato. Elas aparecem depois de montar o acompanhamento.</p>;
+  if (etapas.length === 0) return <p className="px-[18px] py-[13px] text-[12px] text-nv-muted">{semVisiveis ?? "Ainda não há etapas para este contrato. Elas aparecem depois de montar o acompanhamento."}</p>;
   return (
     <>
       <div className="grid gap-3 px-[18px] py-[14px] md:grid-cols-2">
@@ -209,7 +209,7 @@ export function DetalheContrato() {
   const ir = useNavigate();
   const [confirmarArquivo, setConfirmarArquivo] = useState(false);
   const [etapaAberta, setEtapaAberta] = useState<string | null>(null);
-  const { dados: acomp, erro: erroAcomp } = useDados<{ etapas: EtapaApi[]; arquivadas?: EtapaApi[]; funcionarios: { id: string; nome: string }[] }>(codigo ? `/adm/contratos/${encodeURIComponent(codigo)}/acompanhamento` : null, versao);
+  const { dados: acomp, erro: erroAcomp } = useDados<{ gerado?: boolean; etapas: EtapaApi[]; arquivadas?: EtapaApi[]; funcionarios: { id: string; nome: string }[] }>(codigo ? `/adm/contratos/${encodeURIComponent(codigo)}/acompanhamento` : null, versao);
   const recebidos = useDados<{ codigos: string[] }>("/adm/assinaturas-recebidas", versao).dados?.codigos;
   if (!c) return <Carregando erro={erro} />;
   const arquivada = acomp?.arquivadas?.find((e) => e.id === etapaAberta);
@@ -246,6 +246,13 @@ export function DetalheContrato() {
   const atrasadas = emAberto.filter((e) => atrasada(e.prazo, e.concluida));
   const proxima = [...emAberto].sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"))[0];
   const estado = estadoGeral(c, recebidos);
+  // Sem etapa visível não quer dizer sem etapa: pode haver repetições futuras (D-114) ou acompanhamento já montado.
+  const programadas = (acomp?.etapas ?? []).filter((e) => e.visivel === false && !e.concluida).sort((a, b) => (a.prazo ?? "9999").localeCompare(b.prazo ?? "9999"));
+  const vazio = programadas[0]
+    ? { texto: `${programadas.length} etapa${programadas.length === 1 ? " programada" : "s programadas"}`, proxima: `${programadas[0].nome} em ${formatarData(programadas[0].prazo)}` }
+    : acomp?.gerado
+      ? { texto: "Sem etapas ainda", proxima: "acrescentar as etapas em Etapas e delegação" }
+      : undefined;
 
   const aprovadas = c.clausulas.filter((x) => x.estado === "Aprovada").length;
 
@@ -254,8 +261,8 @@ export function DetalheContrato() {
       <Link to="/contratos" className="inline-flex w-fit items-center gap-2 text-[12px] font-semibold text-nv-link">
         <ArrowLeft size={14} aria-hidden="true" /> Voltar para contratos
       </Link>
-      <div className="flex w-full items-center gap-5">
-        <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
+      <div className="flex w-full flex-wrap items-center gap-x-5 gap-y-3">
+        <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-[5px]">
           <p className="text-[10px] leading-[14px] font-bold tracking-[1.45px] text-nv-primary">{c.codigo}</p>
           <h1 className="text-[30px] leading-[42px] font-semibold text-nv-ink">{c.titulo}</h1>
           <p className="text-[14px] leading-5 text-nv-muted">
@@ -279,7 +286,7 @@ export function DetalheContrato() {
         </div>
       )}
 
-      <LinhaDoTempo fases={fasesDoContrato(c, !!recebidos?.includes(c.codigo), etapas, atrasadas.length, !acomp && !erroAcomp)} />
+      <LinhaDoTempo fases={fasesDoContrato(c, !!recebidos?.includes(c.codigo), etapas, atrasadas.length, !acomp && !erroAcomp, vazio)} />
 
       <div className="flex flex-wrap gap-3">
         <Cartao icone={FileText} rotulo="SITUAÇÃO" valor={estado.rotulo} detalhe={importado ? `Assinado em ${formatarData(c.assinadoEm ?? null)}` : c.assinatura ? `Assinaturas: ${signatarios(c)}` : undefined} />
@@ -290,8 +297,8 @@ export function DetalheContrato() {
           detalhe={proxima ? `${formatarData(proxima.prazo)} · ${proxima.funcionario}` : undefined}
         />
         <Cartao
-          icone={atrasadas.length > 0 ? TriangleAlert : CheckCircle2}
-          classe={atrasadas.length > 0 ? "bg-nv-rej-bg text-nv-rej-fg" : "bg-nv-ok-bg text-nv-ok-fg"}
+          icone={!acomp && !erroAcomp ? CalendarClock : atrasadas.length > 0 ? TriangleAlert : CheckCircle2}
+          classe={!acomp && !erroAcomp ? undefined : atrasadas.length > 0 ? "bg-nv-rej-bg text-nv-rej-fg" : "bg-nv-ok-bg text-nv-ok-fg"}
           rotulo="ETAPAS EM ABERTO"
           valor={!acomp && !erroAcomp ? "…" : `${emAberto.length}`}
           detalhe={!acomp && !erroAcomp ? undefined : atrasadas.length > 0 ? `${atrasadas.length} atrasada${atrasadas.length === 1 ? "" : "s"}` : "Nenhuma atrasada"}
@@ -322,7 +329,7 @@ export function DetalheContrato() {
         <div className="flex flex-wrap items-center gap-3 px-[18px] py-[14px]">
           <Botao onClick={() => setJanelaEtapas(true)}>Etapas e delegação</Botao>
           <span className="text-[12px] text-nv-muted">
-            {!acomp && !erroAcomp ? "Carregando etapas…" : etapas.length === 0 ? "Ainda sem etapas. Abra para acrescentar as etapas recorrentes." : `${etapas.filter((e) => !e.concluida).length} em aberto · ${etapas.filter((e) => e.concluida).length} concluídas`}
+            {!acomp && !erroAcomp ? "Carregando etapas…" : etapas.length === 0 ? (programadas.length > 0 ? `${vazio!.texto} · próxima: ${vazio!.proxima}` : "Ainda sem etapas. Abra para acrescentar as etapas recorrentes.") : `${etapas.filter((e) => !e.concluida).length} em aberto · ${etapas.filter((e) => e.concluida).length} concluídas`}
           </span>
         </div>
       </Bloco>
@@ -331,7 +338,7 @@ export function DetalheContrato() {
           <Delegacao codigo={c.codigo} vigenciaAte={c.vigenciaAte} aoMudar={() => setVersao((v) => v + 1)} abrir={setEtapaAberta} revisao={versao} />
           <div className="border-t border-nv-line">
             <p className="px-[18px] pt-[14px] text-[11px] font-bold tracking-[1.2px] text-nv-muted">POR RESPONSÁVEL</p>
-            <Cronograma carregando={!acomp && !erroAcomp} etapas={etapas} aoConcluir={concluir} abrir={setEtapaAberta} ocupado={ocupado} />
+            <Cronograma carregando={!acomp && !erroAcomp} semVisiveis={programadas.length > 0 ? "Nenhuma etapa para agora. As repetições aparecem aqui 3 dias antes do prazo." : acomp?.gerado ? "Ainda não há etapas para este contrato." : undefined} etapas={etapas} aoConcluir={concluir} abrir={setEtapaAberta} ocupado={ocupado} />
           </div>
           {aberta && (
             <PainelEtapa key={aberta.id} etapa={aberta} arquivada={!!arquivada} funcionarios={acomp!.funcionarios} versao={versao}

@@ -1,6 +1,6 @@
 import { AlertTriangle, ExternalLink } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { pedir, ErroApi, sessao, useDados } from "../api/backend";
+import { erroPadrao, pedir, ErroApi, sessao, useDados } from "../api/backend";
 
 type Parte = { razaoSocial: string; cnpj?: string; representante?: string };
 type Resumo = {
@@ -36,7 +36,7 @@ function Previa({ codigo }: { codigo: string }) {
     const t = sessao.token();
     pedir(`/adm/contratos/${encodeURIComponent(codigo)}/pdf-gerado`, { headers: t ? { authorization: `Bearer ${t}` } : {} })
       .then(async (r) => {
-        if (!r.ok) throw new ErroApi(r.status, ((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? `Erro ${r.status}`);
+        if (!r.ok) throw new ErroApi(r.status, ((await r.json().catch(() => ({}))) as { erro?: string }).erro ?? erroPadrao(r.status));
         return r.blob();
       })
       .then((b) => { if (vivo) { criada = URL.createObjectURL(b); setUrl(criada); } })
