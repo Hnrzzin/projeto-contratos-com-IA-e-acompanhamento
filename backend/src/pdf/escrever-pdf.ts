@@ -9,7 +9,8 @@ export type Bloco =
   | { t: "paragrafo"; texto: string; negrito?: boolean }
   | { t: "item"; numero: string; texto: string; nivel?: 1 | 2 }
   | { t: "campos"; titulo: string; pares: [string, string][] }
-  | { t: "tabela"; colunas: string[]; larguras: number[]; linhas: string[][] }
+  | { t: "tabela"; colunas: string[]; larguras: number[]; linhas: string[][]; total?: string[] }
+  | { t: "testemunhas" }
   | { t: "assinatura"; rotulo: string; detalhe?: string }
   | { t: "espaco"; altura: number }
   | { t: "quebra" };
@@ -19,13 +20,14 @@ export interface OpcoesPdf {
   cabecalhoEsquerda: string;
   cabecalhoDireita: string; // antes de "Pág. n/N"
   subcabecalho: string;
+  marca?: string; // caixa cinza do cabeçalho (lugar do logotipo)
 }
 
 const LARG = 595.28;
 const ALT = 841.89;
-const MARGEM = 56;
+const MARGEM = 48;
 const TOPO_CORPO = 104;
-const BASE_CORPO = ALT - 56;
+const BASE_CORPO = ALT - 70;
 const LARG_UTIL = LARG - 2 * MARGEM;
 const TAM = 10;
 const ENTRELINHA = 14.2;
@@ -102,10 +104,19 @@ function codificar(s: string): string {
 const esc = (s: string) => codificar(s).replace(/[\\()]/g, (m) => `\\${m}`);
 const n2 = (v: number) => v.toFixed(2);
 
+// Cores do modelo de contrato (RGB de 0 a 1).
+const MARINHO = "0.055 0.165 0.373";
+const PRETO = "0.1 0.1 0.1";
+const CINZA = "0.36 0.36 0.36";
+const BRANCO = "1 1 1";
+const ZEBRA = "0.97 0.976 0.992";
+const BORDA = "0.84 0.86 0.91";
+const LOGO = "0.8 0.8 0.8";
+
 type Op =
-  | { k: "txt"; x: number; y: number; s: string; tam: number; neg: boolean; cinza?: number }
-  | { k: "linha"; x1: number; y1: number; x2: number; y2: number; esp: number; cinza: number }
-  | { k: "ret"; x: number; y: number; w: number; h: number; preenchimento?: number; borda?: boolean };
+  | { k: "txt"; x: number; y: number; s: string; tam: number; neg: boolean; cor: string; tw?: number }
+  | { k: "linha"; x1: number; y1: number; x2: number; y2: number; esp: number; cor: string }
+  | { k: "ret"; x: number; y: number; w: number; h: number; fundo?: string; borda?: string };
 
 interface Pagina {
   ops: Op[];
@@ -118,118 +129,132 @@ function paginar(blocos: Bloco[]): Pagina[] {
   const nova = () => { paginas.push({ ops: [] }); y = TOPO_CORPO; };
   const cabe = (h: number) => y + h <= BASE_CORPO;
   const garantir = (h: number) => { if (!cabe(h)) nova(); };
-  const texto = (x: number, yy: number, s: string, tam = TAM, neg = false, cinza?: number) => atual().ops.push({ k: "txt", x, y: yy, s, tam, neg, cinza });
+  const texto = (x: number, yy: number, s: string, tam = TAM, neg = false, cor = PRETO, tw?: number) => atual().ops.push({ k: "txt", x, y: yy, s, tam, neg, cor, tw });
+  const linha = (x1: number, yy: number, x2: number, cor: string, esp: number) => atual().ops.push({ k: "linha", x1, y1: yy, x2, y2: yy, esp, cor });
+  const ret = (x: number, yy: number, w: number, h: number, fundo?: string, borda?: string) => atual().ops.push({ k: "ret", x, y: yy, w, h, fundo, borda });
+
+  /** Texto corrido justificado (a última linha fica solta); `marca` é o número do item, só na primeira linha. */
+  const corrido = (x: number, largura: number, t: string, neg: boolean, marca?: { x: number; s: string }) => {
+    const ls = quebrar(t, largura, TAM, neg);
+    ls.forEach((l, i) => {
+      garantir(ENTRELINHA * Math.min(2, ls.length - i));
+      const espacos = l.split(" ").length - 1;
+      const sobra = largura - medir(l, TAM, neg);
+      // Só justifica linha quase cheia: espichar uma linha curta abre buracos.
+      const tw = i < ls.length - 1 && espacos > 0 && sobra < largura * 0.2 ? sobra / espacos : undefined;
+      if (i === 0 && marca) texto(marca.x, y + TAM, marca.s, TAM, true, MARINHO);
+      texto(x, y + TAM, l, TAM, neg, PRETO, tw);
+      y += ENTRELINHA;
+    });
+  };
 
   for (const b of blocos) {
     switch (b.t) {
       case "quebra": nova(); break;
       case "espaco": y += b.altura; break;
       case "titulo": {
-        garantir(b.linhas.length * 24 + 12);
+        garantir(b.linhas.length * 22 + 12);
         for (const l of b.linhas) {
-          const tam = 15;
-          texto((LARG - medir(l, tam, true)) / 2, y + tam, l, tam, true);
-          y += 21;
+          texto((LARG - medir(l, 16, true)) / 2, y + 16, l, 16, true, MARINHO);
+          y += 22;
         }
-        y += 8;
+        y += 6;
         break;
       }
       case "subtitulo": {
-        garantir(24);
-        texto((LARG - medir(b.texto, 10)) / 2, y + 10, b.texto, 10, false, 0.35);
-        y += 24;
+        garantir(30);
+        texto(MARGEM, y + 11, b.texto, 11, false, CINZA);
+        y += 20;
+        linha(MARGEM, y, LARG - MARGEM, MARINHO, 1.6);
+        y += 18;
         break;
       }
       case "secao": {
-        garantir(ENTRELINHA * 3 + 18);
-        y += 10;
-        texto(MARGEM, y + 11, b.texto, 11, true);
-        y += 16;
-        atual().ops.push({ k: "linha", x1: MARGEM, y1: y, x2: LARG - MARGEM, y2: y, esp: 0.6, cinza: 0.6 });
+        garantir(ENTRELINHA * 3 + 22);
         y += 8;
+        for (const l of quebrar(b.texto, LARG_UTIL, 11, true)) { texto(MARGEM, y + 11, l, 11, true, MARINHO); y += 15; }
+        // Anexos e assinaturas levam um fio claro embaixo; cláusulas não.
+        if (!b.texto.startsWith("CLÁUSULA")) { y += 3; linha(MARGEM, y, LARG - MARGEM, BORDA, 1); y += 4; }
+        y += 6;
         break;
       }
       case "paragrafo": {
-        const ls = quebrar(b.texto, LARG_UTIL, TAM, !!b.negrito);
-        let i = 0;
-        while (i < ls.length) {
-          garantir(ENTRELINHA * Math.min(2, ls.length - i));
-          const livres = Math.max(1, Math.floor((BASE_CORPO - y) / ENTRELINHA));
-          for (const l of ls.slice(i, i + livres)) { texto(MARGEM, y + TAM, l, TAM, !!b.negrito); y += ENTRELINHA; }
-          i += livres;
-        }
-        y += 5;
+        corrido(MARGEM, LARG_UTIL, b.texto, !!b.negrito);
+        y += 6;
         break;
       }
       case "item": {
-        const recuo = b.nivel === 2 ? 56 : 28;
-        const x0 = MARGEM + (b.nivel === 2 ? 26 : 0);
-        const ls = quebrar(b.texto, LARG_UTIL - recuo - (b.nivel === 2 ? 0 : 0), TAM);
-        let i = 0;
-        let primeira = true;
-        while (i < ls.length) {
-          garantir(ENTRELINHA * Math.min(2, ls.length - i));
-          const livres = Math.max(1, Math.floor((BASE_CORPO - y) / ENTRELINHA));
-          for (const l of ls.slice(i, i + livres)) {
-            if (primeira) { texto(x0, y + TAM, b.numero, TAM, true); primeira = false; }
-            texto(MARGEM + recuo, y + TAM, l);
-            y += ENTRELINHA;
-          }
-          i += livres;
-        }
+        const x0 = MARGEM + (b.nivel === 2 ? 40 : 0);
+        const x = x0 + Math.max(b.nivel === 2 ? 16 : 24, medir(b.numero, TAM, true) + 6);
+        corrido(x, LARG - MARGEM - x, b.texto, false, { x: x0, s: b.numero });
         y += 4;
         break;
       }
       case "campos": {
-        const col1 = 128;
-        const linhas = b.pares.map(([r, v]) => ({ r, v: quebrar(v || "_".repeat(40), LARG_UTIL - col1 - 16, TAM) }));
-        const hTotal = 24 + linhas.reduce((s, l) => s + Math.max(1, l.v.length) * ENTRELINHA + 8, 0);
-        garantir(Math.min(hTotal, 200));
-        atual().ops.push({ k: "ret", x: MARGEM, y, w: LARG_UTIL, h: 20, preenchimento: 0.93 });
-        texto(MARGEM + 8, y + 14, b.titulo, 9, true);
-        y += 24;
-        for (const l of linhas) {
-          const h = Math.max(1, l.v.length) * ENTRELINHA + 8;
+        const col1 = 132;
+        const linhas = b.pares.map(([r, v]) => ({ r, v: quebrar(v || "_".repeat(40), LARG_UTIL - col1 - 16, 9) }));
+        garantir(100);
+        texto(MARGEM, y + 9, b.titulo, 9, true, MARINHO);
+        y += 14;
+        linhas.forEach((l, n) => {
+          const h = Math.max(1, l.v.length) * 12 + 11;
           garantir(h);
-          texto(MARGEM + 8, y + 12, l.r, 8, true, 0.4);
-          l.v.forEach((t, i) => texto(MARGEM + col1, y + 12 + i * ENTRELINHA, t));
+          ret(MARGEM, y, col1, h, MARINHO, BORDA);
+          ret(MARGEM + col1, y, LARG_UTIL - col1, h, n % 2 ? ZEBRA : undefined, BORDA);
+          texto(MARGEM + 7, y + h / 2 + 3, l.r, 8.5, true, BRANCO);
+          l.v.forEach((t, i) => texto(MARGEM + col1 + 8, y + 14 + i * 12, t, 9, false, CINZA));
           y += h;
-          atual().ops.push({ k: "linha", x1: MARGEM, y1: y, x2: LARG - MARGEM, y2: y, esp: 0.3, cinza: 0.8 });
-        }
-        y += 12;
+        });
+        y += 10;
         break;
       }
       case "tabela": {
         const larguras = b.larguras.map((f) => f * LARG_UTIL);
-        const celulas = (linha: string[], neg: boolean) => linha.map((c, i) => quebrar(c, larguras[i]! - 12, 9, neg));
-        const desenhar = (linha: string[], cab: boolean) => {
-          const cs = celulas(linha, cab);
-          const h = Math.max(...cs.map((c) => c.length)) * 12.5 + 10;
-          garantir(h + (cab ? 12.5 + 10 : 0));
+        // Primeira coluna em destaque só quando é rótulo curto (número, gravidade); frase longa fica normal.
+        const destaca = (c: string, i: number, forte: boolean) => forte || (i === 0 && c.length <= 40);
+        const desenhar = (celulas: string[], tipo: "cab" | "total" | "linha", n = 0) => {
+          const forte = tipo !== "linha";
+          const cs = celulas.map((c, i) => quebrar(c, larguras[i]! - 12, 9, destaca(c, i, forte)));
+          const h = Math.max(...cs.map((c) => c.length)) * 12 + 11;
+          if (tipo === "cab") garantir(h + 23);
+          else if (!cabe(h)) { nova(); desenhar(b.colunas, "cab"); }
           let x = MARGEM;
           cs.forEach((ls, i) => {
-            atual().ops.push({ k: "ret", x, y, w: larguras[i]!, h, preenchimento: cab ? 0.93 : undefined, borda: true });
-            ls.forEach((l, j) => texto(x + 6, y + 14 + j * 12.5, l, 9, cab));
+            ret(x, y, larguras[i]!, h, forte ? MARINHO : n % 2 ? ZEBRA : undefined, BORDA);
+            const cor = forte ? BRANCO : destaca(celulas[i]!, i, forte) ? MARINHO : CINZA;
+            ls.forEach((l, j) => texto(x + 6, y + 14 + j * 12, l, 9, destaca(celulas[i]!, i, forte), cor));
             x += larguras[i]!;
           });
           y += h;
         };
-        desenhar(b.colunas, true);
-        for (const l of b.linhas) {
-          const antes = paginas.length;
-          desenhar(l, false);
-          if (paginas.length > antes) { /* linha foi para a página nova; cabeçalho da tabela se repete na próxima quebra */ }
-        }
+        desenhar(b.colunas, "cab");
+        b.linhas.forEach((l, n) => desenhar(l, "linha", n));
+        if (b.total) desenhar(b.total, "total");
         y += 12;
         break;
       }
       case "assinatura": {
-        garantir(70);
+        garantir(72);
         y += 34;
-        atual().ops.push({ k: "linha", x1: MARGEM, y1: y, x2: MARGEM + 250, y2: y, esp: 0.7, cinza: 0 });
-        texto(MARGEM, y + 14, b.rotulo, TAM, true);
-        if (b.detalhe) texto(MARGEM, y + 28, b.detalhe, 9, false, 0.35);
-        y += b.detalhe ? 40 : 28;
+        linha(MARGEM, y, MARGEM + 280, PRETO, 0.7);
+        texto(MARGEM, y + 14, b.rotulo, TAM, true, MARINHO);
+        if (b.detalhe) texto(MARGEM, y + 28, b.detalhe, 9, false, CINZA);
+        y += b.detalhe ? 36 : 24;
+        break;
+      }
+      case "testemunhas": {
+        garantir(96);
+        y += 16;
+        texto(MARGEM, y + 11, "Testemunhas", 11, true, MARINHO);
+        y += 16;
+        linha(MARGEM, y, LARG - MARGEM, PRETO, 0.7);
+        y += 18;
+        [MARGEM, MARGEM + LARG_UTIL / 2 + 8].forEach((x, i) => {
+          texto(x, y + 10, `Testemunha ${i + 1}`, TAM, true, MARINHO);
+          texto(x, y + 26, "Nome: ______________________________", 9, false, CINZA);
+          texto(x, y + 40, "CPF: ________________________________", 9, false, CINZA);
+        });
+        y += 46;
         break;
       }
     }
@@ -240,21 +265,37 @@ function paginar(blocos: Bloco[]): Pagina[] {
 function conteudo(p: Pagina, i: number, total: number, o: OpcoesPdf): string {
   const ops: string[] = [];
   const Y = (y: number) => n2(ALT - y);
-  const txt = (x: number, y: number, s: string, tam: number, neg: boolean, cinza = 0) =>
-    ops.push(`BT ${n2(cinza)} g /${neg ? "F2" : "F1"} ${tam} Tf ${n2(x)} ${Y(y)} Td (${esc(s)}) Tj ET`);
-  // cabeçalho em todas as páginas
-  txt(MARGEM, 48, o.cabecalhoEsquerda, 8, true);
-  const dir = `${o.cabecalhoDireita}    Pág. ${i + 1}/${total}`;
-  txt(LARG - MARGEM - medir(dir, 8), 48, dir, 8, false, 0.35);
-  txt(MARGEM, 66, o.subcabecalho, 8, false, 0.35);
-  ops.push(`0.5 w 0.6 G ${n2(MARGEM)} ${Y(76)} m ${n2(LARG - MARGEM)} ${Y(76)} l S`);
+  const txt = (x: number, y: number, s: string, tam: number, neg: boolean, cor: string, tw = 0) =>
+    ops.push(`BT ${cor} rg /${neg ? "F2" : "F1"} ${tam} Tf ${n2(tw)} Tw ${n2(x)} ${Y(y)} Td (${esc(s)}) Tj ET`);
+  const ret = (x: number, y: number, w: number, h: number, fundo?: string, borda?: string) => {
+    if (fundo) ops.push(`${fundo} rg ${n2(x)} ${Y(y + h)} ${n2(w)} ${n2(h)} re f`);
+    if (borda) ops.push(`0.5 w ${borda} RG ${n2(x)} ${Y(y + h)} ${n2(w)} ${n2(h)} re S`);
+  };
+  const traco = (x1: number, y1: number, x2: number, y2: number, esp: number, cor: string) => ops.push(`${n2(esp)} w ${cor} RG ${n2(x1)} ${Y(y1)} m ${n2(x2)} ${Y(y2)} l S`);
+  // Texto de uma linha que precisa caber: diminui a fonte até caber.
+  const ajustar = (s: string, max: number, tam: number, neg: boolean) => { while (tam > 5 && medir(s, tam, neg) > max) tam -= 0.5; return tam; };
+
+  // Cabeçalho: caixa da marca (cinza) e faixa azul-marinho.
+  const caixa = 122;
+  const faixa = LARG_UTIL * 0.86 - caixa;
+  ret(MARGEM, 34, caixa, 50, LOGO, CINZA);
+  ret(MARGEM + caixa, 34, faixa, 50, MARINHO);
+  const marca = o.marca ?? o.cabecalhoEsquerda;
+  quebrar(marca, caixa - 14, 8.5, true).slice(0, 3).forEach((l, n, ls) => txt(MARGEM + (caixa - medir(l, 8.5, true)) / 2, 62 - (ls.length - 1) * 5.5 + n * 11, l, 8.5, true, PRETO));
+  const tf = ajustar(o.subcabecalho, faixa - 16, 8.5, true);
+  txt(MARGEM + caixa + (faixa - medir(o.subcabecalho, tf, true)) / 2, 62, o.subcabecalho, tf, true, BRANCO);
+
+  // Rodapé: fio azul, contratada, confidencialidade e página.
+  traco(MARGEM, ALT - 52, LARG - MARGEM, ALT - 52, 1.4, MARINHO);
+  const resto = `${o.cabecalhoDireita}    Pág. ${i + 1}/${total}`;
+  const te = ajustar(o.cabecalhoEsquerda, LARG_UTIL - medir(resto, 7) - 16, 7, true);
+  txt(MARGEM, ALT - 38, o.cabecalhoEsquerda, te, true, MARINHO);
+  txt(LARG - MARGEM - medir(resto, 7), ALT - 38, resto, 7, false, CINZA);
+
   for (const op of p.ops) {
-    if (op.k === "txt") txt(op.x, op.y, op.s, op.tam, op.neg, op.cinza ?? 0);
-    else if (op.k === "linha") ops.push(`${n2(op.esp)} w ${n2(op.cinza)} G ${n2(op.x1)} ${Y(op.y1)} m ${n2(op.x2)} ${Y(op.y2)} l S`);
-    else {
-      if (op.preenchimento !== undefined) ops.push(`${n2(op.preenchimento)} g ${n2(op.x)} ${Y(op.y + op.h)} ${n2(op.w)} ${n2(op.h)} re f 0 g`);
-      if (op.borda) ops.push(`0.5 w 0.6 G ${n2(op.x)} ${Y(op.y + op.h)} ${n2(op.w)} ${n2(op.h)} re S`);
-    }
+    if (op.k === "txt") txt(op.x, op.y, op.s, op.tam, op.neg, op.cor, op.tw);
+    else if (op.k === "linha") traco(op.x1, op.y1, op.x2, op.y2, op.esp, op.cor);
+    else ret(op.x, op.y, op.w, op.h, op.fundo, op.borda);
   }
   return ops.join("\n");
 }

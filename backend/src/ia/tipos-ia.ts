@@ -40,6 +40,8 @@ export interface MinutaIA {
   clausulas: { titulo: string; texto: string }[];
   /** Resposta curta ao usuário (até 600 caracteres). */
   resposta: string;
+  /** Dados essenciais que a IA encontrou (ver faltando.ts). */
+  informados?: string[];
 }
 
 /** Mensagem da conversa de elaboração (depois da primeira minuta). A IA responde e PROPÕE novo texto para cláusulas; a rota só aplica nas ainda não aprovadas. */
@@ -54,6 +56,7 @@ export interface EntradaConversa {
 export interface RespostaConversa {
   resposta: string;
   alteracoes: { numero: string; texto: string }[];
+  informados?: string[];
 }
 
 /** Pedidos enviados por dia (UTC). */

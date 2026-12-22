@@ -91,6 +91,7 @@ export function criarBancoSimulado(): BancoContratos {
   const copia = <T,>(v: T): T => structuredClone(v);
 
   const eventos: { codigo: string; quando: string; autor: string; acao: string; detalhe?: string }[] = [];
+  const anexos: { codigo: string; arquivo: string; texto: string }[] = [];
 
   return {
     async registrarEvento(codigo, autor, acao, detalhe) {
@@ -128,6 +129,12 @@ export function criarBancoSimulado(): BancoContratos {
       c.atualizadoEm = hoje();
       return copia(c);
     },
+    async guardarAnexo(codigo, arquivo, texto) {
+      const i = anexos.findIndex((a) => a.codigo === codigo && a.arquivo === arquivo);
+      if (i < 0) anexos.push({ codigo, arquivo, texto });
+      else anexos[i]!.texto = texto;
+    },
+    lerAnexos: async (codigo) => anexos.filter((a) => a.codigo === codigo).map(({ arquivo, texto }) => ({ arquivo, texto })),
     async avancarEtapa(codigo) {
       const c = obter(codigo);
       avancarEtapaRegra(c);

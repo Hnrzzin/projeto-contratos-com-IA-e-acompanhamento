@@ -68,7 +68,7 @@ test("reiniciar o processo mantém os dados (reabrir o arquivo)", async () => {
     b.fechar();
 
     const bd = new DatabaseSync(t.caminho);
-    assert.equal((bd.prepare("SELECT COUNT(*) AS n FROM migracoes_aplicadas").get() as { n: number }).n, 4, "cada migração aplicada uma vez (001 a 004)");
+    assert.equal((bd.prepare("SELECT COUNT(*) AS n FROM migracoes_aplicadas").get() as { n: number }).n, 5, "cada migração aplicada uma vez (001 a 005)");
     bd.close();
   } finally {
     t.limpar();

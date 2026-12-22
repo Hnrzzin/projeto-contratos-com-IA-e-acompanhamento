@@ -38,16 +38,16 @@ export type Contrato = {
 const chamar = <T>(caminho: string, metodo = "GET", corpo?: unknown) => chamarApi<T>(caminho, { metodo, corpo });
 
 /** O texto do anexo só segue para a IA externa se o backend permitir (IA_DOCUMENTOS) e a pessoa confirmar. */
-async function confirmarEnvioIA(anexo?: { arquivo: string }): Promise<boolean> {
-  if (!anexo) return false;
+async function confirmarEnvioIA(anexos?: { arquivo: string }[]): Promise<boolean> {
+  if (!anexos?.length) return false;
   const saude = (await chamar("/health").catch(() => null)) as { iaDocumentos?: boolean } | null;
-  return !!saude?.iaDocumentos && window.confirm(`Enviar o texto de "${anexo.arquivo}" a um provedor de IA externo? Use só documento fictício ou sem dados reais.`);
+  return !!saude?.iaDocumentos && window.confirm(`Enviar o texto de "${anexos.map((a) => a.arquivo).join('", "')}" a um provedor de IA externo? O texto fica guardado neste contrato e volta a ser enviado nas próximas mensagens e na geração do PDF. Use só documento fictício ou sem dados reais.`);
 }
 
 export const api = {
   listar: () => chamar<Contrato[]>("/contratos"),
   buscar: (codigo: string) => chamar<Contrato>(`/contratos/${codigo}`),
-  criar: async (mensagem: string, anexo?: AnexoLido) => chamar<Contrato>("/elaboracoes", "POST", { mensagem, anexo: anexo && { arquivo: anexo.arquivo, tamanho: anexo.tamanho, texto: anexo.texto }, confirmaEnvioIA: await confirmarEnvioIA(anexo) }),
+  criar: async (mensagem: string, anexos?: AnexoLido[]) => chamar<Contrato>("/elaboracoes", "POST", { mensagem, anexo: anexos?.map((a) => ({ arquivo: a.arquivo, tamanho: a.tamanho, texto: a.texto })), confirmaEnvioIA: await confirmarEnvioIA(anexos) }),
   /** Envia o arquivo (PDF, Word .docx, Markdown ou texto); o texto é lido no computador, sem ir a provedor de IA. */
   lerAnexo: async (arquivo: File): Promise<AnexoLido> => {
     const r = await pedir("/elaboracoes/anexo", { method: "POST", headers: { authorization: `Bearer ${sessao.token() ?? ""}`, "content-type": "application/octet-stream", "x-nome-arquivo": encodeURIComponent(arquivo.name) }, body: arquivo });
@@ -55,8 +55,8 @@ export const api = {
     if (!r.ok) throw new Error((dados as { erro?: string }).erro ?? erroPadrao(r.status));
     return dados as AnexoLido;
   },
-  enviarMensagem: async (codigo: string, mensagem: string, anexo?: AnexoLido) =>
-    chamar<Contrato>(`/contratos/${codigo}/mensagens`, "POST", { mensagem, anexo: anexo && { arquivo: anexo.arquivo, tamanho: anexo.tamanho, texto: anexo.texto }, confirmaEnvioIA: await confirmarEnvioIA(anexo) }),
+  enviarMensagem: async (codigo: string, mensagem: string, anexos?: AnexoLido[]) =>
+    chamar<Contrato>(`/contratos/${codigo}/mensagens`, "POST", { mensagem, anexo: anexos?.map((a) => ({ arquivo: a.arquivo, tamanho: a.tamanho, texto: a.texto })), confirmaEnvioIA: await confirmarEnvioIA(anexos) }),
   avancarEtapa: (codigo: string, de: string) => chamar<Contrato>(`/contratos/${codigo}/avancar-etapa`, "POST", { de }),
   avancarSituacao: (codigo: string, de: string | undefined) => chamar<Contrato>(`/contratos/${codigo}/avancar-situacao`, "POST", { de }),
   aprovarClausula: (codigo: string, numero: string) => chamar<Contrato>(`/contratos/${codigo}/clausulas/${numero}/aprovar`, "POST"),

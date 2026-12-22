@@ -29,7 +29,7 @@ if (!auth && process.env.PERMITIR_SEM_LOGIN !== "1") {
 }
 const banco = criarBancoSqlite(caminhoBanco);
 const provedorIA = provedorDoAmbiente(process.env, (e) => console.log(JSON.stringify({ evento: "uso_ia", ...e })), criarContadorSqlite(caminhoBanco));
-const app = criarApp(banco, true, auth, empresa, gestao, envio, acomp, criarServicoDados(provedorIA, { enviarDocumentos: process.env.IA_DOCUMENTOS === "1" }), cadastros, cfgSupabase ? criarFontesConferencia(cfgSupabase) : undefined);
+const app = criarApp(banco, true, auth, empresa, gestao, envio, acomp, criarServicoDados(provedorIA, { enviarDocumentos: process.env.IA_DOCUMENTOS === "1", lerAnexos: banco.lerAnexos }), cadastros, cfgSupabase ? criarFontesConferencia(cfgSupabase) : undefined);
 app.log.info({ ia: provedorIA.nome }, "IA do contrato");
 if (!auth) app.log.warn("Login desligado (PERMITIR_SEM_LOGIN=1).");
 

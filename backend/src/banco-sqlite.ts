@@ -193,6 +193,10 @@ export function criarBancoSqlite(caminho: string, opcoes: OpcoesSqlite = {}): Ba
         return obter(codigo);
       });
     },
+    async guardarAnexo(codigo, arquivo, texto) {
+      db.prepare("INSERT INTO anexos_texto (contrato_codigo, arquivo, texto) VALUES (?, ?, ?) ON CONFLICT (contrato_codigo, arquivo) DO UPDATE SET texto = excluded.texto").run(codigo, arquivo, texto);
+    },
+    lerAnexos: async (codigo) => (db.prepare("SELECT arquivo, texto FROM anexos_texto WHERE contrato_codigo = ? ORDER BY rowid").all(codigo) as Linha[]).map((l) => ({ arquivo: String(l.arquivo), texto: String(l.texto) })),
     async avancarEtapa(codigo) {
       return mutar(codigo, avancarEtapaRegra);
     },

@@ -29,14 +29,23 @@ function parte(v: unknown, onde: string, padrao: string): Parte {
   };
 }
 
+/** Tabelas complementares: linha sem a primeira coluna ou fora do limite é descartada, sem derrubar o resto da leitura. */
+function tabela<C extends string>(v: unknown, campos: readonly C[]): Record<C, string>[] {
+  return (Array.isArray(v) ? v : []).slice(0, 30).flatMap((l) => {
+    const x = l && typeof l === "object" ? (l as Record<string, unknown>) : {};
+    const linha = Object.fromEntries(campos.map((c) => [c, typeof x[c] === "string" ? (x[c] as string).replace(/\s+/g, " ").trim().slice(0, 120) : ""])) as Record<C, string>;
+    return linha[campos[0]!] ? [linha] : [];
+  });
+}
+
 export function validarDados(bruto: unknown): DadosContrato {
   const o = obj(bruto, "raiz");
-  const modulos = lista(o.modulos, "modulos", 12).map((m, i) => {
+  const modulos = lista(o.modulos, "modulos", 40).map((m, i) => {
     const x = obj(m, `modulos[${i}]`);
-    return { n: i + 1, frente: texto(x.frente, `modulos[${i}].frente`, 120, true)!, abrangencia: texto(x.abrangencia, `modulos[${i}].abrangencia`, 600) ?? "" };
+    return { n: i + 1, frente: texto(x.frente, `modulos[${i}].frente`, 120, true)!, abrangencia: texto(x.abrangencia, `modulos[${i}].abrangencia`, 1200) ?? "" };
   });
   if (modulos.length === 0) falha("é preciso ao menos um módulo");
-  const cronograma = lista(o.cronograma, "cronograma", 12).map((m, i) => {
+  const cronograma = lista(o.cronograma, "cronograma", 40).map((m, i) => {
     const x = obj(m, `cronograma[${i}]`);
     return { n: i + 1, entrega: texto(x.entrega, `cronograma[${i}].entrega`, 120, true)!, data: texto(x.data, `cronograma[${i}].data`, 40) ?? "", validacao: texto(x.validacao, `cronograma[${i}].validacao`, 80) ?? "" };
   });
@@ -56,6 +65,9 @@ export function validarDados(bruto: unknown): DadosContrato {
     pagamentos,
     concorrentes,
     valorTotal: texto(o.valorTotal, "valorTotal", 40),
+    itensPreco: tabela(o.itensPreco, ["item", "valor"]),
+    mensalidades: tabela(o.mensalidades, ["faixa", "valor"]),
+    niveisServico: tabela(o.niveisServico, ["gravidade", "resposta", "restabelecimento"]),
     local: texto(o.local, "local", 120) ?? "",
   };
 }
@@ -148,6 +160,9 @@ export function validarImportacao(v: unknown): DadosImportacao {
 }
 
 /** Valida a primeira minuta: título, empresa e de 1 a 8 cláusulas com título e texto; qualquer falha recusa a resposta (a rota volta à minuta simulada). */
+/** Lista de chaves marcadas pela IA; ausente ou fora do formato não derruba a resposta. */
+const chaves = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 40) : undefined);
+
 export function validarMinuta(v: unknown): MinutaIA {
   const o = obj(v, "minuta");
   const clausulas = lista(o.clausulas, "clausulas", 8).map((c, i) => {
@@ -160,6 +175,7 @@ export function validarMinuta(v: unknown): MinutaIA {
     empresa: texto(o.empresa, "empresa", 200) ?? "Empresa a definir",
     clausulas,
     resposta: texto(o.resposta, "resposta", 600) ?? "Preparei uma minuta inicial. Revise as cláusulas no painel ao lado.",
+    informados: chaves(o.informados),
   };
 }
 
@@ -174,5 +190,5 @@ export function validarConversa(v: unknown): RespostaConversa {
     const t = typeof x.texto === "string" ? x.texto.replace(/\s+/g, " ").trim() : "";
     return /^\d{2}$/.test(numero) && t && t.length <= 1500 ? [{ numero, texto: t }] : [];
   });
-  return { resposta, alteracoes };
+  return { resposta, alteracoes, informados: chaves(o.informados) };
 }

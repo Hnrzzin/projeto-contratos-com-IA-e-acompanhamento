@@ -1,3 +1,4 @@
+import { respostaComPergunta } from "./ia/faltando.js";
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import type { BancoContratos } from "./banco.js";
@@ -8,6 +9,7 @@ import { mascararUrl, registrarRotasEmpresa } from "./empresa/rotas-empresa.js";
 import type { DependenciasEmpresa } from "./empresa/tipos-empresa.js";
 import { registrarRotasEnvio, type DependenciasEnvio } from "./envio/rotas-envio.js";
 import type { ServicoDados } from "./ia/servico.js";
+import { blocoDeAnexos } from "./ia/servico.js";
 import { registrarRotasAcomp } from "./acompanhamento/rotas-acomp.js";
 import type { DependenciasAcomp } from "./acompanhamento/tipos-acomp.js";
 import { registrarRotasImportacao } from "./importacao/rotas-importacao.js";
@@ -40,6 +42,16 @@ function anexoValido(v: unknown): AnexoLido | null {
   if (typeof o.arquivo !== "string" || !o.arquivo.trim() || o.arquivo.length > 200 || typeof o.tamanho !== "string" || o.tamanho.length > 20 || typeof o.texto !== "string" || o.texto.length > LIMITE_TEXTO_ANEXO)
     throw new ErroDominio("Anexo inválido. Anexe o arquivo de novo.", 422);
   return { arquivo: o.arquivo.trim().replace(/[\u0000-\u001f]/g, " "), tamanho: o.tamanho, texto: o.texto };
+}
+
+/** Um ou mais arquivos na mesma mensagem, tratados como um anexo só; `partes` é o que se guarda, arquivo por arquivo. */
+function anexosValidos(v: unknown): (AnexoLido & { partes: AnexoLido[] }) | null {
+  const partes = (Array.isArray(v) ? v : [v]).map(anexoValido).filter((a): a is AnexoLido => a !== null);
+  if (partes.length === 0) return null;
+  if (partes.length > 5 || partes.reduce((t, a) => t + a.texto.length, 0) > 2 * LIMITE_TEXTO_ANEXO)
+    throw new ErroDominio("Envie até 5 arquivos, com no máximo 60 mil caracteres juntos; o restante vai em outra mensagem.", 422);
+  if (partes.length === 1) return { ...partes[0]!, partes };
+  return { arquivo: partes.map((a) => a.arquivo).join(", "), tamanho: partes.map((a) => a.tamanho).join(", "), texto: blocoDeAnexos(partes), partes };
 }
 
 /** Mensagem do usuário; com anexo, o texto pode vir vazio. */
@@ -206,7 +218,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     }
   });
   async function elaborar(req: FastifyRequest<{ Body: { mensagem?: unknown; anexo?: unknown } }>, resposta: FastifyReply) {
-    const anexo = anexoValido(req.body?.anexo);
+    const anexo = anexosValidos(req.body?.anexo);
     const texto = mensagemComAnexo(req.body?.mensagem, anexo);
     // Só a primeira minuta usa a IA real (se ligada); qualquer falha ou limite volta ao modelo simulado, dizendo isso na resposta.
     let minuta = montarMinuta(anexo ? `${texto}\n${anexo.texto}` : texto);
@@ -217,7 +229,7 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
         const enviado = documentoParaIa(anexo, req.body);
         const ia = await servicoDados.elaborarMinuta({ mensagem: texto, anexo: enviado });
         minuta = { titulo: ia.titulo, empresa: ia.empresa, clausulas: ia.clausulas.map((c, i) => ({ numero: String(i + 1).padStart(2, "0"), titulo: c.titulo, texto: c.texto, estado: "Pendente" as const })) };
-        resp = ia.resposta + (anexo ? avisoAnexo(anexo, true, enviado === undefined) : "");
+        resp = respostaComPergunta(ia.resposta, ia.informados) + (anexo ? avisoAnexo(anexo, true, enviado === undefined) : "");
         simulada = false;
       } catch (e) {
         req.log.warn({ motivo: e instanceof ErroDominio ? e.message : "falha" }, "IA indisponível na elaboração; usei a minuta simulada");
@@ -238,12 +250,14 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
       mensagens,
       ...(simulada ? { minutaSimulada: true } : {}),
     });
+    const confirmado = documentoParaIa(anexo, req.body);
+    if (confirmado !== undefined) for (const a of anexo!.partes) await banco.guardarAnexo(c.codigo, a.arquivo, a.texto);
     await auditar(req, c.codigo, "criou_contrato", simulada ? "minuta simulada" : "minuta da IA");
     return resposta.status(201).send(c);
   }
 
   app.post<{ Params: { codigo: string }; Body: { mensagem?: unknown; anexo?: unknown } }>("/contratos/:codigo/mensagens", async (req) => {
-    const anexo = anexoValido(req.body?.anexo);
+    const anexo = anexosValidos(req.body?.anexo);
     const texto = mensagemComAnexo(req.body?.mensagem, anexo);
     const atual = await banco.buscarContrato(req.params.codigo);
     if (!atual) throw new ErroDominio("Contrato não encontrado.", 404);
@@ -251,11 +265,14 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
     const respostas = atual.mensagens.filter((m) => m.papel === "assistente").length;
     let resp = await responderAssistente(texto, respostas);
     let usouIA = false;
+    const confirmado = documentoParaIa(anexo, req.body);
+    if (confirmado !== undefined) for (const a of anexo!.partes) await banco.guardarAnexo(atual.codigo, a.arquivo, a.texto);
     if (servicoDados?.conversar) {
       try {
+        const guardados = servicoDados.enviaDocumentos ? await banco.lerAnexos(atual.codigo) : [];
         const ia = await servicoDados.conversar({
           mensagem: texto,
-          anexo: documentoParaIa(anexo, req.body),
+          anexo: blocoDeAnexos(guardados) || undefined,
           titulo: atual.titulo,
           empresa: atual.empresa,
           clausulas: atual.clausulas.map((c) => ({ numero: c.numero, titulo: c.titulo, texto: c.texto, estado: c.estado })),
@@ -273,7 +290,9 @@ export function criarApp(banco: BancoContratos = criarBancoSimulado(), logger = 
             // texto igual ao atual ou cláusula não editável: ignora esta edição
           }
         }
-        resp = ia.resposta + (aplicadas.length > 0 ? ` (Reescrevi a cláusula ${aplicadas.join(", ")} no rascunho; confira o texto no painel.)` : "");
+        resp = respostaComPergunta(ia.resposta, ia.informados, atual.mensagens.filter((m) => m.papel === "assistente").map((m) => m.texto)) + (aplicadas.length > 0 ? ` (Reescrevi a cláusula ${aplicadas.join(", ")} no rascunho; confira o texto no painel.)` : "");
+        // O modelo gratuito às vezes anuncia a mudança sem mandar o texto novo (ou o texto é recusado pelo tamanho).
+        if (aplicadas.length === 0 && /\b(reescrevi|alterei|atualizei|ajustei|inclu[íi])/i.test(ia.resposta)) resp += " Atenção: nenhuma cláusula foi alterada. Cláusulas aprovadas não mudam; nas pendentes, peça de novo, uma por vez e com texto mais curto.";
         usouIA = true;
       } catch (e) {
         req.log.warn({ motivo: e instanceof ErroDominio ? e.message : "falha" }, "IA indisponível na conversa; usei resposta pronta");

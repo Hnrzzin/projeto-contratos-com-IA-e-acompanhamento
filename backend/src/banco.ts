@@ -3,6 +3,8 @@ import type { Contrato, Mensagem } from "./tipos.js";
 /** Interface de acesso aos dados. Trocar para o Supabase depois muda só a implementação desta interface. */
 export interface EventoContrato { quando: string; autor: string; acao: string; detalhe?: string }
 
+export interface AnexoGuardado { arquivo: string; texto: string }
+
 export interface BancoContratos {
   /** Trilha da elaboração: só inclusão. Falha aqui nunca desfaz a ação já feita (a rota registra no log). */
   registrarEvento(codigo: string, autor: string, acao: string, detalhe?: string): Promise<void>;
@@ -16,6 +18,9 @@ export interface BancoContratos {
   encerrarImportacao(codigo: string, resultado: "concluida" | "desistida"): Promise<void>;
   buscarContrato(codigo: string): Promise<Contrato | undefined>;
   adicionarMensagens(codigo: string, mensagens: Mensagem[]): Promise<Contrato>;
+  /** Texto de anexo que o usuário confirmou enviar à IA (mesmo nome de arquivo substitui). Nunca faz parte do contrato devolvido à tela. */
+  guardarAnexo(codigo: string, arquivo: string, texto: string): Promise<void>;
+  lerAnexos(codigo: string): Promise<AnexoGuardado[]>;
   avancarEtapa(codigo: string): Promise<Contrato>;
   avancarSituacao(codigo: string): Promise<Contrato>;
   aprovarClausula(codigo: string, numero: string): Promise<Contrato>;

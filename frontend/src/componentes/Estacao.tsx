@@ -24,39 +24,42 @@ export function PainelConversa({
   children: ReactNode;
   placeholder: string;
   /** `false`: não foi enviado; o texto e o anexo ficam para tentar de novo. */
-  onEnviar?: (texto: string, anexo?: AnexoLido) => unknown;
+  onEnviar?: (texto: string, anexos?: AnexoLido[]) => unknown;
   desabilitado?: boolean;
 }) {
   const [texto, setTexto] = useState("");
-  const [anexo, setAnexo] = useState<AnexoLido | null>(null);
+  const [anexos, setAnexos] = useState<AnexoLido[]>([]);
   const [lendo, setLendo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erroAnexo, setErroAnexo] = useState<string | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
   const ativo = !!onEnviar && !desabilitado;
-  const podeEnviar = ativo && !lendo && !enviando && (!!texto.trim() || !!anexo);
+  const podeEnviar = ativo && !lendo && !enviando && (!!texto.trim() || anexos.length > 0);
   const enviar = async () => {
     const t = texto.trim();
     if (!podeEnviar) return;
-    const a = anexo ?? undefined;
+    const a = anexos.length ? anexos : undefined;
     setEnviando(true);
     try {
       if ((await onEnviar?.(t, a)) !== false) {
         setTexto("");
-        setAnexo(null);
+        setAnexos([]);
       }
     } finally {
       setEnviando(false);
     }
   };
-  const escolher = async (arquivo: File | undefined) => {
-    if (!arquivo) return;
+  const escolher = async (arquivos: File[]) => {
+    if (!arquivos.length) return;
     setErroAnexo(null);
     setLendo(true);
     try {
-      setAnexo(await api.lerAnexo(arquivo));
+      for (const arquivo of arquivos) {
+        const lido = await api.lerAnexo(arquivo);
+        // Escolher de novo o mesmo nome troca o arquivo, sem duplicar.
+        setAnexos((atuais) => [...atuais.filter((a) => a.arquivo !== lido.arquivo), lido]);
+      }
     } catch (e) {
-      setAnexo(null);
       setErroAnexo((e as Error).message);
     } finally {
       setLendo(false);
@@ -93,21 +96,21 @@ export function PainelConversa({
             aria-label="Mensagem para o assistente"
             className="w-full resize-none bg-transparent text-[13px] leading-[19px] text-nv-ink outline-none placeholder:text-nv-muted disabled:cursor-not-allowed"
           />
-          {(anexo || lendo || erroAnexo) && (
+          {(anexos.length > 0 || lendo || erroAnexo) && (
             <div className="flex flex-wrap items-center gap-2 text-[11px] leading-4" aria-live="polite">
               {lendo && <span className="text-nv-muted">Lendo o arquivo…</span>}
-              {anexo && (
-                <span className="flex items-center gap-[6px] rounded-[7px] border border-nv-btn-line bg-white px-[9px] py-[5px] font-medium text-nv-btn-ink">
+              {anexos.map((anexo) => (
+                <span key={anexo.arquivo} className="flex items-center gap-[6px] rounded-[7px] border border-nv-btn-line bg-white px-[9px] py-[5px] font-medium text-nv-btn-ink">
                   {anexo.arquivo} <span className="text-[10px] text-nv-attach">{anexo.tamanho}</span>
                   {anexo.truncado && <span className="text-nv-pend-fg">· só o começo foi lido</span>}
-                  <button type="button" onClick={() => setAnexo(null)} aria-label="Remover anexo" className="cursor-pointer text-nv-muted hover:text-nv-ink"><X size={12} /></button>
+                  <button type="button" onClick={() => setAnexos((atuais) => atuais.filter((a) => a.arquivo !== anexo.arquivo))} aria-label={`Remover ${anexo.arquivo}`} className="cursor-pointer text-nv-muted hover:text-nv-ink"><X size={12} /></button>
                 </span>
-              )}
+              ))}
               {erroAnexo && <span role="alert" className="text-nv-pend-fg">{erroAnexo}</span>}
             </div>
           )}
           <div className="flex items-center gap-2">
-            <input ref={entrada} type="file" accept=".pdf,.docx,.md,.markdown,.txt,application/pdf" className="hidden" onChange={(e) => { void escolher(e.target.files?.[0]); e.target.value = ""; }} />
+            <input ref={entrada} type="file" multiple accept=".pdf,.docx,.md,.markdown,.txt,application/pdf" className="hidden" onChange={(e) => { void escolher(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
             <button
               type="button"
               onClick={() => entrada.current?.click()}

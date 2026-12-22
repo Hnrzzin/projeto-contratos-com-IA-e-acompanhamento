@@ -25,6 +25,10 @@ export interface DadosContrato {
   pagamentos: { descricao: string; data: string; valor: string }[];
   concorrentes: string[];
   valorTotal?: string;
+  /** Composição do preço, tabela da mensalidade e níveis de serviço: só quando o material traz. */
+  itensPreco?: { item: string; valor: string }[];
+  mensalidades?: { faixa: string; valor: string }[];
+  niveisServico?: { gravidade: string; resposta: string; restabelecimento: string }[];
   local: string;
 }
 
@@ -48,22 +52,36 @@ export function montarBlocos(d: DadosContrato): Bloco[] {
   b.push({ t: "campos", titulo: "CONTRATANTE", pares: campos(d.contratante, true) });
   b.push({ t: "paragrafo", texto: "As partes acima qualificadas, doravante denominadas CONTRATADA e CONTRATANTE, celebram o presente Contrato, que se regerá pelas cláusulas e condições seguintes." });
 
+  // Cada tabela entra uma vez, na primeira cláusula cujo título trata do assunto; sem cláusula assim, vai para o Anexo II.
+  const pendentes: { onde: RegExp; blocos: Bloco[] }[] = [
+    { onde: /pre[çc]o|pagamento|valor/i, blocos: tabelasDePreco(d) },
+    { onde: /disponibilidade|n[íi]ve(l|is) de servi|sla|atendimento|suporte|obriga/i, blocos: tabelaDeServico(d) },
+  ];
   d.clausulas.forEach((c, i) => {
     const n = i + 1;
-    b.push({ t: "secao", texto: `CLÁUSULA ${n}${ORDINAL} — ${c.titulo.toUpperCase()}` });
-    c.itens.forEach((t, j) => b.push({ t: "item", numero: `${n}.${j + 1}`, texto: t }));
+    b.push({ t: "secao", texto: `CLÁUSULA ${n}${ORDINAL} - ${c.titulo.toUpperCase()}` });
+    c.itens.forEach((t, j) => {
+      const [caput, ...alineas] = t.split(ALINEA);
+      b.push({ t: "item", numero: `${n}.${j + 1}`, texto: caput! });
+      for (const a of alineas) {
+        const [, marca, resto] = a.match(/^(\S+\))\s+([\s\S]*)$/) ?? [];
+        b.push({ t: "item", numero: marca ?? "-", texto: resto ?? a, nivel: 2 });
+      }
+    });
+    for (const p of pendentes) if (p.blocos.length && p.onde.test(c.titulo)) b.push(...p.blocos.splice(0));
   });
 
   b.push({ t: "quebra" });
   b.push({ t: "secao", texto: "ANEXO I — ORGANIZAÇÃO DA ENTREGA" });
   b.push({ t: "paragrafo", texto: "Este Anexo organiza a entrega em módulos e vincula a cada módulo a sua abrangência. O conteúdo de cada requisito é o descrito no documento de escopo." });
-  b.push({ t: "tabela", colunas: ["Módulo", "Frente", "Abrangência"], larguras: [0.1, 0.25, 0.65], linhas: linhasOuADefinir(d.modulos.map((m) => [String(m.n), m.frente, m.abrangencia]), 3) });
+  b.push({ t: "tabela", colunas: ["Módulo", "Frente", "Abrangência"], larguras: [0.1, 0.25, 0.65], linhas: linhasOuADefinir(d.modulos.map((m) => [String(m.n), semModulo(m.frente), m.abrangencia]), 3) });
 
   b.push({ t: "secao", texto: "ANEXO II — CRONOGRAMA DE ETAPAS" });
   b.push({ t: "paragrafo", texto: "Este Anexo define as datas de entrega dos módulos e o calendário de pagamento." });
-  b.push({ t: "tabela", colunas: ["Módulo", "Entrega", "Data", "Validação"], larguras: [0.12, 0.43, 0.2, 0.25], linhas: linhasOuADefinir(d.cronograma.map((m) => [String(m.n), m.entrega, m.data, m.validacao]), 4) });
+  b.push({ t: "tabela", colunas: ["Módulo", "Entrega", "Data", "Validação"], larguras: [0.12, 0.43, 0.2, 0.25], linhas: linhasOuADefinir(d.cronograma.map((m) => [String(m.n), semModulo(m.entrega), m.data, m.validacao]), 4) });
   b.push({ t: "paragrafo", texto: "Calendário de pagamento da implantação", negrito: true });
-  b.push({ t: "tabela", colunas: ["Parcela", "Vencimento", "Valor"], larguras: [0.5, 0.25, 0.25], linhas: linhasOuADefinir(d.pagamentos.map((p) => [p.descricao, p.data, p.valor]), 3) });
+  b.push({ t: "tabela", colunas: ["Parcela", "Vencimento", "Valor"], larguras: [0.5, 0.25, 0.25], linhas: linhasOuADefinir(d.pagamentos.filter((p) => !/mensalidade/i.test(p.descricao)).map((p) => [p.descricao, /assinatura/i.test(p.descricao) && !/aceite/i.test(p.descricao) ? "Na assinatura" : p.data, p.valor]), 3), ...(d.valorTotal ? { total: ["Total de implantação", "", d.valorTotal] } : {}) });
+  for (const p of pendentes) b.push(...p.blocos); // tabela sem cláusula do assunto não se perde
 
   b.push({ t: "secao", texto: "ANEXO III — CONCORRENTES DIRETOS" });
   b.push({ t: "paragrafo", texto: "Relação das empresas consideradas concorrentes diretas pela CONTRATANTE, limitada a 10 (dez) empresas. A ser preenchida pela CONTRATANTE." });
@@ -75,8 +93,7 @@ export function montarBlocos(d: DadosContrato): Bloco[] {
   b.push({ t: "paragrafo", texto: "Local e data: ____________, ____ de __________ de ______" });
   b.push({ t: "assinatura", rotulo: `CONTRATADA · ${d.contratada.razaoSocial}`, detalhe: `${d.contratada.representante || "Representante"}   ·   Cargo: ________________` });
   b.push({ t: "assinatura", rotulo: `CONTRATANTE · ${d.contratante.razaoSocial}`, detalhe: `${d.contratante.representante || "Representante"}   ·   Cargo: ________________` });
-  b.push({ t: "paragrafo", texto: "Testemunhas", negrito: true });
-  for (const n of [1, 2]) b.push({ t: "paragrafo", texto: `Testemunha ${n}   Nome: ____________________________   CPF: ______________________` });
+  b.push({ t: "testemunhas" });
   return b;
 }
 
@@ -86,10 +103,27 @@ export function pdfDoContrato(d: DadosContrato, codigo?: string, simulado = fals
   const aviso: Bloco[] = simulado ? [{ t: "paragrafo", texto: `${AVISO_SIMULACAO}. Documento de demonstração: não assinar nem enviar como contrato.`, negrito: true }] : [];
   return gerarPdf([...aviso, ...montarBlocos(d)], {
     titulo: d.titulo,
-    cabecalhoEsquerda: `${d.contratada.razaoSocial}${d.contratada.cnpj ? `  |  CNPJ: ${d.contratada.cnpj}` : ""}`,
+    marca: d.contratada.fantasia || d.contratada.razaoSocial,
+    cabecalhoEsquerda: `${d.contratada.fantasia ? `${d.contratada.fantasia} - ` : ""}${d.contratada.razaoSocial}${d.contratada.cnpj ? `  |  CNPJ: ${d.contratada.cnpj}` : ""}`,
     cabecalhoDireita: simulado ? AVISO_SIMULACAO : "Documento Confidencial",
     subcabecalho: ["Contrato", d.programa, codigo, simulado ? AVISO_SIMULACAO : ""].filter(Boolean).join("  ·  "),
   });
+}
+
+/** Alíneas escritas no meio do texto ("...: a) x; b) y") viram linhas próprias. */
+const ALINEA = /(?<=[:;])\s+(?=(?:[a-z]|[ivx]{1,4})\)\s|\((?:[a-z]|[ivx]{1,4})\)\s)/;
+/** A tabela já tem a coluna do módulo: "Módulo 1 — Fundação" vira "Fundação". */
+const semModulo = (s: string) => s.replace(/^\s*m[óo]dulo\s+\d+\s*[-–—:.]\s*/i, "") || s;
+
+function tabelasDePreco(d: DadosContrato): Bloco[] {
+  const b: Bloco[] = [];
+  if (d.itensPreco?.length) b.push({ t: "tabela", colunas: ["Item", "Valor"], larguras: [0.6, 0.4], linhas: linhasOuADefinir(d.itensPreco.map((p) => [p.item, p.valor]), 2), ...(d.valorTotal ? { total: ["Valor total de implantação", d.valorTotal] } : {}) });
+  if (d.mensalidades?.length) b.push({ t: "tabela", colunas: ["Usuários ativos no mês", "Mensalidade"], larguras: [0.6, 0.4], linhas: linhasOuADefinir(d.mensalidades.map((m) => [m.faixa, m.valor]), 2) });
+  return b;
+}
+
+function tabelaDeServico(d: DadosContrato): Bloco[] {
+  return d.niveisServico?.length ? [{ t: "tabela", colunas: ["Gravidade", "Primeira resposta", "Restabelecimento"], larguras: [0.34, 0.33, 0.33], linhas: linhasOuADefinir(d.niveisServico.map((n) => [n.gravidade, n.resposta, n.restabelecimento]), 3) }] : [];
 }
 
 /** Célula ou tabela sem dado aparece como "A definir", nunca em branco. */
@@ -121,7 +155,8 @@ export function dadosComClausulasDoContrato(base: DadosContrato, c: Contrato): D
   return {
     ...base,
     titulo: c.titulo,
-    contratante: { ...base.contratante, razaoSocial: c.empresa },
+    // "Empresa a definir" é marcador da minuta: não apaga o nome que a leitura achou nos documentos.
+    contratante: { ...base.contratante, razaoSocial: /a definir/i.test(c.empresa) ? base.contratante.razaoSocial : c.empresa },
     clausulas: doSistema.length ? doSistema : base.clausulas,
   };
 }

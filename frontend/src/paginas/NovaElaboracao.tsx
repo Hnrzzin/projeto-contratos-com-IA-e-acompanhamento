@@ -8,10 +8,10 @@ import { Etiqueta } from "../componentes/ui";
 export function NovaElaboracao() {
   const navegar = useNavigate();
   const [erro, setErro] = useState<string | null>(null);
-  const criar = async (mensagem: string, anexo?: AnexoLido) => {
+  const criar = async (mensagem: string, anexos?: AnexoLido[]) => {
     setErro(null);
     try {
-      const c = await api.criar(mensagem, anexo);
+      const c = await api.criar(mensagem, anexos);
       navegar(`/elaboracao/contrato/${c.codigo}`);
     } catch (e) {
       setErro((e as Error).message);
@@ -28,7 +28,7 @@ export function NovaElaboracao() {
             <div className="flex flex-col gap-[5px] px-1 py-px text-[12px] leading-[17px]">
               <p className="font-semibold text-nv-ink">O que vale informar</p>
               <p className="text-nv-muted">Partes envolvidas, objeto, vigência e valores.</p>
-              <p className="mt-1 text-nv-muted">Atenção: a primeira minuta pode ser feita por um serviço de IA externo, que recebe a sua mensagem e o texto do anexo. Use apenas dados fictícios ou anonimizados.</p>
+              <p className="mt-1 text-nv-muted">Atenção: a primeira minuta pode ser feita por um serviço de IA externo, que recebe a sua mensagem e o texto dos anexos. Use apenas dados fictícios ou anonimizados.</p>
             </div>
           </div>
         </PainelConversa>
